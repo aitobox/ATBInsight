@@ -5,6 +5,132 @@
     <link>https://insight.aitobox.com/</link>
     <description>AI Insight Pipeline &amp; Tech Blog</description>
     <item>
+      <title>Laserweb：在浏览器中直接解码与播放 4K UHD 蓝光光盘</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-11-30/Laserweb-在浏览器中直接解码与播放-4K-UHD-蓝光光盘/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-11-30/Laserweb-在浏览器中直接解码与播放-4K-UHD-蓝光光盘/</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>如今的现代网页浏览器已经演进为一个近乎全能的操作系统，而 Laserweb 项目则将这一底层能力推向了令人惊叹的极致——直接在浏览器标签页中驱动实体光驱，流畅解码播放 4K UHD 蓝光与 DVD 光盘。该项目巧妙融合了 WebAssembly (Wasm) 、WebCodecs 以及 WebSockets 技术，在无需对视频流进行二次重编码的情况下，直接调取设备底层 GPU 算力实现硬件加速解码。作者通过在本地运行轻量守护进程透传 SCSI 驱动指令，不仅让现代 PC 能够原盘直出，甚至连发布近 9 年的老旧安卓平板都能焕发新生、流畅播放超高清画面。这项概念验证项目不仅展现了现代 Web 标准的惊人潜力，更为推动数字版权法案中争取消费者合法使用权提供了极具说服力的技术实证。
+
+---
+
+## 核心摘要
+
+&gt; ## Summary
+
+**Laserweb** 是一个实验性的概念验证项目，它充分利用了包括 WebAssembly (Wasm) 、WebCodecs 和 WebSockets 在内的现代 Web 技术，无需进行二次转码，就能在网页浏览器中直接依靠硬件加速解码并播放 DVD、标准蓝光 (Blu-ray) 以及 4K UHD 蓝光光盘。通过在本地运行一个负责转发光驱 SCSI 指令的守护进程，Laserweb 让 Windows、Linux、Android、iOS 以及 ChromeOS 等各类现代设备与老旧设备都能获得高质量的实体介质播放体验。
+
+&gt; **Laserweb** is an experimental proof-of-concept project that leverages modern web technologies—including WebAssembly, WebCodecs, and WebSockets—to decode and play DVDs, standard Blu-rays, and 4K UHD Blu-rays directly inside a web browser with hardware acceleration and no re-encoding. Operated via a local daemon that forwards SCSI commands from an optical drive, Laserweb brings high-quality physical media playback to modern and legacy devices alike, spanning platforms like Windows, Linux, Android, iOS, and ChromeOS.
+
+---
+
+## 项目引言
+
+&gt; ## Introduction
+
+大语言模型 (Large Language Model, LLM) 是一项奇妙的技术，它能让我把那些听起来有些傻气、实现起来极为复杂，但在技术上完全可行的狂想，变成一个个略显离谱却能真正跑通的概念验证 (Proof of Concept, PoC) 原型。
+
+&gt; LLMs are a wonderful technology that lets me turn dumb, difficult, but technically possible ideas into dumb but functional proofs of concept.
+
+当我在推进 [Optical Endgame](https://opticalendgame.jayd.ml/) 项目 (向美国国会图书馆提交申请，呼吁允许绕过实体光盘的数字版权管理 DRM 限制) 时，我突然意识到：如今的现代网页浏览器，其实早已具备了在浏览器内部解码并播放 DVD、蓝光和 4K UHD 蓝光光盘所需的全部核心能力：
+
+&gt; It occurred to me when I was working on [Optical Endgame](https://opticalendgame.jayd.ml/) (my petitions to the Library of Congress to allow circumventing DRM on optical media) that a web browser should have everything it needs to decode and play DVD, Blu-ray, and 4K UHD Blu-ray in the browser:
+
+* **WebAssembly**：允许我们直接复用现有的 `libbluray` 和 `libdvdread` 开源库，从而解析光盘文件系统并发送底层 SCSI 指令；
+* **WebSockets**：为光驱与浏览器之间构建了一条双向数据通信隧道；
+* **WebCodecs**：支持利用硬件加速能力，直接流畅解码 1080p 及 4K 规格的 H.264 与 H.265 (HEVC) 视频流；
+* 对于其他浏览器原生不支持的编码格式，我们完全可以将 FFmpeg 编译为 Wasm 模块来进行软件解码兜底；
+* 我们只需精心设计一套数据缓冲与音视频流同步逻辑，就能确保画面与声音严丝合缝、完全同步。
+
+&gt; * **WebAssembly** allows you to use existing `libbluray` and `libdvdread` to parse the disc’s filesystem and issue SCSI commands.
+&gt; * **Websockets** allow you to have a bidirectional tunnel for data.
+&gt; * **WebCodecs** allow you to decode 1080p/4K H.264 and H.265 with hardware acceleration.
+&gt; * We can just compile ffmpeg to wasm for other codecs that don’t work.
+&gt; * We just need a bunch of careful buffering and stream synchronization logic to make sure audio and video stay in sync.
+
+借助一个本地后台守护进程 (Daemon) ，浏览器不仅能与之建立连接，还能把 SCSI 指令直接透传给实体光驱。这意味着浏览器能够远程接管并驱动物理光驱，在完全无需重编码的情况下，为你带来原汁原味的高画质与极致流畅的呈现效果。正因这一切都直接运行在浏览器内部，只要设备配备了支持硬件加速解码的现代浏览器，就能立刻原盘直出播放大片！
+
+&gt; With the help of a daemon that the browser connects to and forwards SCSI commands to the drive, the web browser can operate the optical drive remotely, giving you a maximum quality, efficient presentation in your browser with no re-encoding. And since it just runs in a browser, any relatively up-to-date browser on a device with hardware-accelerated decoding can now play a movie.
+
+隆重登场：Laserweb！
+
+&gt; Presenting: Laserweb!
+
+![Laserweb dvd style logo](./images/777a0627982e.png)
+
+&lt;iframe width="560" height="315" src="https://www.youtube-nocookie.com/embed/M2-owak_3Cs?si=nNpBS4iraaPap_m9" frameborder="0" allowfullscreen="" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"&gt;&lt;/iframe&gt;
+
+当你只是在浏览器里新建了一个标签页，耳边却随即传来实体光驱电机加速旋转、磁头咔哒寻道的机械声，这种奇妙的体验令人忍俊不禁。用最前沿的现代 Web 技术，去操控一个仿佛属于上世纪古老米黄色台式机时代的光盘驱动器，这种时空交错的反差萌简直妙不可言。
+
+&gt; There is something deeply amusing about opening a browser tab and hearing an optical disc drive spin up and start seeking. The anachronism is delicious to be using this modern webtech to drive a disc drive like we’re in the beige PC era.
+
+Laserweb 已经在以下格式介质上完成了实测：
+* DVD
+* 1080p 分辨率的 H.264 蓝光光盘
+* 4K UHD 超高清蓝光光盘
+
+&gt; Laserweb has been tested with:
+&gt; * DVD
+&gt; * H.264 Blu-ray at 1080p
+&gt; * 4K UHD Blu-ray
+
+测试覆盖的平台与设备包括：
+* Chrome 与 Firefox 浏览器 (请注意，在 Linux 平台下可能需要进行额外折腾才能开启 H.265 硬件解码支持)
+* Linux, Windows 10, ChromeOS, MacOS 系统
+* 一台发布已近 9 年、运行 Android 系统的三星 Galaxy Tab S3 平板
+* 搭载 iOS 27 的 iPhone 12 (注：原文版本号或为幽默夸张)
+* 运行最新 LineageOS 的 Moto G (2021) 手机
+
+&gt; On:
+&gt; * Chrome and Firefox (note that on Linux, you may have to do hackery to enable H.265 decoding)
+&gt; * Linux, Windows 10, ChromeOS, MacOS
+&gt; * A 9-year-old Galaxy Tab S3 running Android
+&gt; * iPhone 12 on iOS 27
+&gt; * Moto G 2021 running the latest LineageOS
+
+令人惊叹的是，为了让 `libbluray` 和 `libdvdread` 能够在浏览器中通过网络远程运作，实际上所需改动的代码极其微小，这充分印证了这些底层库本身的架构设计是何等优雅。事实上，对它们进行的大部分代码修补，反而是在剥离对 `libdvdcss` 和 `libaacs` 解密库的支持 (详见后文说明) 。
+
+&gt; I was impressed with how few changes `libbluray` and `libdvdread` needed to work in a browser remotely over a network. That points to excellent library design. Most of the patching that had to be done to them was actually to remove support for `libdvdcss` and `libaacs` (see below).
+
+---
+
+## 顺带倡议：支持 Optical Endgame 行动
+
+&gt; ## Quick Plug: Optical Endgame
+
+制作这个项目的初衷，其实是为我向美国版权局 (Copyright Office) 提交请愿材料提供实证依据，旨在为广大消费者争取合法绕过光盘数字版权管理 (DRM) 的权利。材料提交的截止日期仅剩大约一周，我现在迫切需要征集更多真实用户的声音，希望大家能提交反馈，陈述 DRM 技术是如何阻碍消费者对自己花钱买来的实体介质进行合法、合理使用的。
+
+&gt; This was created to serve as evidence for my filings with the Copyright Office advocating for consumers to be able to bypass disc DRM. The filing deadline is in about a week, and what I’m missing now are people willing to submit a comment describing how DRM is blocking reasonable and lawful use of media they paid for.
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; **如果您符合以下任何一种情况，请尽快通过邮件联系我：`opticalendgame@jayd.ml`！**
+&gt;
+&gt; **If any of the following applies to you, please reach out to me at `opticalendgame@jayd.ml`! ASAP**
+
+* 你是否曾经在 PC 电脑上通过 CyberLink PowerDVD 或 Corel WinDVD UHD BD 播放过超高清 (UHD) 4K 蓝光光盘？
+* 你手头是否有不借助 VLC 就无法在电脑或移动设备上播放的光盘 (例如在 ChromeOS, SteamOS, Linux, MacOS, Android, iOS, iPadOS 上) ？
+* 你是否拥有正在逐渐损坏失效的光盘 (例如《怪奇物语 / Stranger Things》套装) ，迫切需要制作个人数字备份？
+* 你是否曾购买过附带数字兑换码的光盘，结果发现兑换码无法使用或后续被发行方强行注销 (例如 Funimation 的事件) ？
+* 你是否拥有一台早已停产的 PC 光驱 (如内置 4K UHD 蓝光光驱、DVD 光驱或 HD-DVD 光驱) ，想赶在光盘盘片老化降解前完成影片备份？
+* 你是否购买过含有敏感成人镜头、并希望通过 Clearplay 或 Vidangel 等工具进行适龄过滤播放的电影？
+* 你是否收藏了已进入或即将进入公有领域的电影光盘，并希望对其进行合法拷贝？
+* 你是否需要从 4K UHD 蓝光光盘中提取一小段视频片段用于二创内容 (如视频杂谈、纪录片、YouTube 视频) ？
+
+&gt; * Did you ever play Ultra High Definition (UHD) 4K Blu-rays on PC via CyberLink PowerDVD or Corel WinDVD UHD BD?
+&gt; * Do you own discs that you can’t play on your computer without VLC - like on ChromeOS, SteamOS, Linux, Mac OS, Android, iOS, iPad OS?
+&gt; * Do you have discs that are actively failing (like Stranger Things box sets) where you need to make a personal backup?
+&gt; * Did you buy a disc with a digital movie code that didn’t work or was later revoked (like what Funimation did)?
+&gt; * Do you own a PC disc drive that is out of production - like a PC 4K UHD Blu-ray drive, DVD drive, or HD-DVD drive and want to back up your movies before they start to degrade?
+&gt; * Do you have movies with explicit content that you’d like to filter - like using Clearplay or Vidangel?
+&gt; * Do you own a movie on disc that is in the public domain or about to enter the public domain you’d like to copy?
+&gt; * Do you need a short clip from a 4K UHD Blu-ray to make content (video essay, documentary, YouTube video)?
+
+---
+
+## 技术内幕与实战洞察
+
+&gt; ## Technical Insights</description>
+    </item>
+    <item>
       <title>腾讯开源 DFly2：共享目标稀疏 KV Cache 的创新投机解码技术</title>
       <link>https://insight.aitobox.com/blog/posts/2026-11-28/腾讯开源-DFly2-投机解码框架/</link>
       <guid>https://insight.aitobox.com/blog/posts/2026-11-28/腾讯开源-DFly2-投机解码框架/</guid>
@@ -5309,65 +5435,6 @@ $X \text{ XOR } Y = X \cdot Y' + X' \cdot Y$
       <description>在计算机科学中，“打印自身源代码”的自产生程序 (Quine) 一直是令程序员着迷的智力游戏。那么，这种“自己包含自己”的自指逻辑，能否拓展到日常使用的数据压缩包中呢？本文从物理学家 Stephen Hawking 著作中经典的“世界是一只只乌龟层层相叠”轶事切入，巧妙利用 Lempel-Ziv 与 DEFLATE 压缩算法的底层匹配机制，详细推导了如何构造一个在解压后能够生成与自身完全一致的压缩包文件。通过巧妙设计 5 字节固定长度的操作码并借助暴力破解突破 CRC32 校验和的限制，作者成功创造出了能够在操作系统中无限层层展开、包含自身的奇异压缩文件。
 
 ---</description>
-    </item>
-    <item>
-      <title>快速未舍入缩放算法：基于 Ivy 的形式化正确性证明</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-06/快速未舍入缩放算法-基于-Ivy-的形式化正确性证明/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-06/快速未舍入缩放算法-基于-Ivy-的形式化正确性证明/</guid>
-      <pubDate>Fri, 06 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在高性能浮点数转换算法中，“快速未舍入缩放” (Fast Unrounded Scaling) 是保障输出结果兼具极致吞吐与零舍入误差的底层核心支柱。由于该算法巧妙利用了 128 位定点浮点近似与进位跳过优化，替代了传统沉重的高精度大数算术，其在边界条件与极大/极小指数范围下的数学正确性便成了至关重要的安全红线。本文基于形式化验证工具 Ivy，对该缩放算法展开了严谨完备的数学推导与形式化机器验证。通过实数模型对照、四类指数区间穷尽情况分析以及对数时间复杂度的模算术极值搜索，证明了该算法在 float64 转换所需的所有输入取值范围内完全等价于精确数学运算，为现代基础系统库中的高性能浮点数转换构筑了坚不可摧的形式化可信证明。
-
----
-
-本文对“快速未舍入缩放” (Fast Unrounded Scaling) 操作提供了严密的形式化证明，该操作是高效浮点数打印与解析算法中的基石级核心组件。
-
-&gt; This post provides a formal proof for the "Fast Unrounded Scaling" operation, a critical component of efficient floating-point printing and parsing.
-
-## 概要
-
-&gt; ## Summary
-
-`uscale(x, e, p)` 操作负责准确计算实数 $x \cdot 2^e \cdot 10^p$ 的未舍入形式。通过为 $10^p$ 引入 128 位浮点近似表示，我们仅凭一次单宽度的 64×128 位乘法即可完成缩放，从而彻底避免了代价极其昂贵的任意精度大数算术。本证明严格展示了该算法在标准浮点数转换算法（`FixedWidth`、`Short` 和 `Parse`）所需的全部取值区间内均具备绝对的功能正确性。
-
-&gt; The `uscale(x, e, p)` operation computes the unrounded form of $x \cdot 2^e \cdot 10^p$. By using a 128-bit floating-point approximation for $10^p$, we can perform this scaling using a single 64×128-bit multiplication, avoiding expensive arbitrary-precision arithmetic. This proof demonstrates that the algorithm is correct for the ranges required by standard floating-point conversion algorithms (`FixedWidth`, `Short`, and `Parse`).
-
----
-
-## 核心数学定义
-
-&gt; ## Definitions
-
-未舍入形式 $\langle x \rangle$ 定义为整数 $\lfloor 2x \rfloor$ 与一个用于标记 $2x \neq \lfloor 2x \rfloor$ 是否成立的“粘滞位” (Sticky bit) 的拼接表示。
-
-&gt; The unrounded form $\langle x \rangle$ is defined as the integer $\lfloor 2x \rfloor$ concatenated with a "sticky bit" indicating if $2x \neq \lfloor 2x \rfloor$.
-
-`uscale` 算子的数学定义如下：
-
-&gt; The `uscale` operation is defined as:
-
-$$\text{uscale}(x, e, p) = \langle x \cdot 2^e \cdot 10^p \rangle$$
-
-我们针对整数 $x, e, p$ 定义具体的 `Scale` 算法流程如下：
-1. $pe = -127 - \lceil \log_2 10^{-p} \rceil$
-2. $pm = \lceil 10^p / 2^{pe} \rceil$
-3. $b = \text{bits}(x)$
-4. $m = e + pe + b - 1$
-5. $top = \lfloor x \cdot pm / 2^m / 2^b \rfloor$，$middle = \lfloor x \cdot pm / 2^b \rfloor \pmod{2^m}$，$bottom = x \cdot pm \pmod{2^b}$
-6. 返回 $\langle (top \parallel middle) / 2^{m+1} \rangle$，在具体实现中通过 $top \parallel (middle \neq 0)$ 或优化判定式 $top \parallel (middle \geq 2)$ 高效求得。
-
-&gt; We define the `Scale` algorithm using integers $x, e, p$:
-&gt; 1. $pe = -127 - \lceil \log_2 10^{-p} \rceil$
-&gt; 2. $pm = \lceil 10^p / 2^{pe} \rceil$
-&gt; 3. $b = \text{bits}(x)$
-&gt; 4. $m = e + pe + b - 1$
-&gt; 5. $top = \lfloor x \cdot pm / 2^m / 2^b \rfloor$, $middle = \lfloor x \cdot pm / 2^b \rfloor \pmod{2^m}$, $bottom = x \cdot pm \pmod{2^b}$
-&gt; 6. Return $\langle (top \parallel middle) / 2^{m+1} \rangle$, computed as $top \parallel (middle \neq 0)$ or $top \parallel (middle \geq 2)$.
-
----
-
-## 正确性证明
-
-&gt; ## Proof of Correctness</description>
     </item>
   </channel>
 </rss>
