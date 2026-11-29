@@ -85,6 +85,10 @@ title: 标签浏览
 
 - [4-bit 旋转量化技术深度剖析：消除离群值的极致压缩艺术](blog/posts/2026-09-18-4-bit-旋转量化技术深度剖析-消除离群值的极致压缩艺术.md)
 
+## 4K UHD
+
+- [Laserweb：在浏览器中直接解码与播放 4K UHD 蓝光光盘](blog/posts/2026-11-30-Laserweb-在浏览器中直接解码与播放-4K-UHD-蓝光光盘.md)
+
 ## 5G
 
 - [放置、切片与调度：系留毫米波无人机基站的分层 O-RAN 控制](blog/posts/2026-08-27-放置、切片与调度：系留毫米波无人机基站的分层 O-RAN 控制.md)
@@ -5657,6 +5661,11 @@ title: 标签浏览
 - [在 Postgres 中使用 Wasm 外部数据包装器（Foreign Data Wrappers）](blog/posts/2026-08-13-在 Postgres 中使用 Wasm 外部数据包装器（Foreign Data Wrappers）.md)
 - [Zeta-Lite：面向智能体记忆的并发、可分支浏览器内 SQL 数据库](blog/posts/2026-09-04-Zeta-Lite：面向智能体记忆的并发、可分支浏览器内 SQL 数据库.md)
 - [耗时一年：WebAssembly 终于登陆 Anubis](blog/posts/2026-09-08-耗时一年：WebAssembly 终于登陆 Anubis.md)
+- [Laserweb：在浏览器中直接解码与播放 4K UHD 蓝光光盘](blog/posts/2026-11-30-Laserweb-在浏览器中直接解码与播放-4K-UHD-蓝光光盘.md)
+
+## WebCodecs
+
+- [Laserweb：在浏览器中直接解码与播放 4K UHD 蓝光光盘](blog/posts/2026-11-30-Laserweb-在浏览器中直接解码与播放-4K-UHD-蓝光光盘.md)
 
 ## WebGPU
 
@@ -21335,6 +21344,10 @@ title: 标签浏览
 
 - [构建一个可放入登机箱的迷你家庭实验室](blog/posts/2026-08-30-构建一个可放入登机箱的迷你家庭实验室.md)
 
+## 硬件解码
+
+- [Laserweb：在浏览器中直接解码与播放 4K UHD 蓝光光盘](blog/posts/2026-11-30-Laserweb-在浏览器中直接解码与播放-4K-UHD-蓝光光盘.md)
+
 ## 硬件设计
 
 - [大语言模型用于Verilog代码生成：文献综述与未来之路](blog/posts/2026-08-21-大语言模型用于Verilog代码生成：文献综述与未来之路.md)
@@ -24269,6 +24282,10 @@ title: 标签浏览
 
 - [AgentFold：用于蛋白质折叠模型设计的闭环智能体搜索](blog/posts/2026-08-29-AgentFold：用于蛋白质折叠模型设计的闭环智能体搜索.md)
 - [自对弈中近似价值迭代的惊人有效性](blog/posts/2026-09-10-自对弈中近似价值迭代的惊人有效性.md)
+
+## 蓝光播放
+
+- [Laserweb：在浏览器中直接解码与播放 4K UHD 蓝光光盘](blog/posts/2026-11-30-Laserweb-在浏览器中直接解码与播放-4K-UHD-蓝光光盘.md)
 
 ## 虚假图像检测
 
