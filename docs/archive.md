@@ -2,6 +2,15 @@
 
 这里按发布日期整理了所有的历史文章，方便您按时间线回顾动态。
 
+## 2026-12
+
+- **2026-12-01**: [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
+- **2026-12-01**: [利用 AI 挖掘并修复服务器固件中潜藏 18 年的关键高危漏洞](blog/posts/2026-12-01-利用-AI-挖掘并修复服务器固件中潜藏-18-年的关键高危漏洞.md)
+- **2026-12-01**: [Pinecone 告别 Postgres：将 77 个数据平面迁移至 FoundationDB 与对象存储](blog/posts/2026-12-01-Pinecone-告别-Postgres-将-77-个数据平面迁移至-FoundationDB-与对象存储.md)
+- **2026-12-01**: [Google TPU7x Ironwood 八千卡规模训练 DeepSeek-V3 基准实测](blog/posts/2026-12-01-Google-TPU7x-Ironwood-八千卡规模训练-DeepSeek-V3-基准实测.md)
+- **2026-12-01**: [Ai2 开源 Olmicro：高效混合架构小语言模型](blog/posts/2026-12-01-Ai2-开源-Olmicro-高效混合架构小语言模型.md)
+- **2026-12-01**: [NVIDIA AutoFA：靶向分析与定位大模型失效机理](blog/posts/2026-12-01-NVIDIA-AutoFA-靶向分析与定位大模型失效机理.md)
+- **2026-12-01**: [Mistral Multimodal Embed：开源统一图文多模态嵌入模型](blog/posts/2026-12-01-Mistral-Multimodal-Embed-开源统一图文多模态嵌入模型.md)
 ## 2026-11
 
 - **2026-11-30**: [Laserweb：在浏览器中直接解码与播放 4K UHD 蓝光光盘](blog/posts/2026-11-30-Laserweb-在浏览器中直接解码与播放-4K-UHD-蓝光光盘.md)

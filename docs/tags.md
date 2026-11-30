@@ -288,6 +288,10 @@ title: 标签浏览
 
 - [FormalFlow：面向 MIP* = RE 核心定理的长程自动化形式化证明](blog/posts/2026-09-19-FormalFlow-面向-MIP-RE-核心定理的长程自动化形式化证明.md)
 
+## AI 辅助安全
+
+- [利用 AI 挖掘并修复服务器固件中潜藏 18 年的关键高危漏洞](blog/posts/2026-12-01-利用-AI-挖掘并修复服务器固件中潜藏-18-年的关键高危漏洞.md)
+
 ## AI-greement
 
 - [共识算法研究的终结？AI 智能体如何自主发现新一代分布式共识协议](blog/posts/2026-10-23-共识算法研究的终结-AI-智能体如何自主发现新一代分布式共识协议.md)
@@ -766,6 +770,10 @@ title: 标签浏览
 
 - [揭秘智能体技能（Agent Skills）：它们为何奏效——以及何时会失效](blog/posts/2026-08-18-揭秘智能体技能（Agent Skills）：它们为何奏效——以及何时会失效.md)
 
+## Ai2
+
+- [Ai2 开源 Olmicro：高效混合架构小语言模型](blog/posts/2026-12-01-Ai2-开源-Olmicro-高效混合架构小语言模型.md)
+
 ## Airlock
 
 - [携带证明合约 (PC2)：AI 智能体无法违背的硬性承诺](blog/posts/2026-10-22-携带证明合约-PC2-AI-智能体无法违背的硬性承诺.md)
@@ -831,6 +839,7 @@ title: 标签浏览
 - [智能体记忆与做梦：通过离线整理让 AI 实现跨会话长期进化](blog/posts/2026-11-10-智能体记忆与做梦-通过离线整理让-AI-实现跨会话长期进化.md)
 - [构建全天候 AI 智能体：驱动持久自主运行的五大核心原语](blog/posts/2026-11-15-构建全天候-AI-智能体-驱动持久自主运行的五大核心原语.md)
 - [将我们的 Messages API 迁移到 Rust：Anthropic 高并发架构演进与验证实战](blog/posts/2026-11-26-将我们的-Messages-API-迁移到-Rust.md)
+- [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
 
 ## Anthropic Labs
 
@@ -910,6 +919,10 @@ title: 标签浏览
 ## Auto-Research
 
 - [ARAC：端到端科研中自动化研究对齐与完整性的基准测试](blog/posts/2026-08-16-ARAC：端到端科研中自动化研究对齐与完整性的基准测试.md)
+
+## AutoFA
+
+- [NVIDIA AutoFA：靶向分析与定位大模型失效机理](blog/posts/2026-12-01-NVIDIA-AutoFA-靶向分析与定位大模型失效机理.md)
 
 ## AutoFyn
 
@@ -1345,6 +1358,10 @@ title: 标签浏览
 - [关系核心图分析：以SQL规模查询图数据，以及为什么节点/边模型是性能税而非连接数据的真实写照](blog/posts/2026-09-03-关系核心图分析：以SQL规模查询图数据，以及为什么节点-边模型是性能税而非连接数据的真实写照.md)
 - [ClickHouse 会在大规模场景下让你悄无声息地踩坑：从实战中总结的排坑与调优指南](blog/posts/2026-10-21-ClickHouse-会在大规模场景下让你悄无声息地踩坑.md)
 
+## Clipstral
+
+- [Mistral Multimodal Embed：开源统一图文多模态嵌入模型](blog/posts/2026-12-01-Mistral-Multimodal-Embed-开源统一图文多模态嵌入模型.md)
+
 ## Clojure
 
 - [Hegel-clj 发布：面向 Clojure 的下一代生成式测试库](blog/posts/2026-11-16-Hegel-clj-发布-面向-Clojure-的下一代生成式测试库.md)
@@ -1586,6 +1603,10 @@ title: 标签浏览
 
 - [投机接受率不会随位置衰减：长思维链独立草稿全长度诊断分析](blog/posts/2026-10-24-投机接受率不会随位置衰减-长思维链独立草稿全长度诊断分析.md)
 
+## DeepSeek-V3
+
+- [Google TPU7x Ironwood 八千卡规模训练 DeepSeek-V3 基准实测](blog/posts/2026-12-01-Google-TPU7x-Ironwood-八千卡规模训练-DeepSeek-V3-基准实测.md)
+
 ## DeepSeek-V4-Flash
 
 - [mHC 如何使用其残差流：选择性路由与近恒等混合](blog/posts/2026-09-08-mHC 如何使用其残差流：选择性路由与近恒等混合.md)
@@ -1690,6 +1711,10 @@ title: 标签浏览
 - [数字EDA中的大语言模型：从生成到编排的角色转变视角](blog/posts/2026-08-29-数字EDA中的大语言模型：从生成到编排的角色转变视角.md)
 - [Analog-DB：面向Agent的模拟集成电路数据库，从模块到系统](blog/posts/2026-09-03-Analog-DB：面向Agent的模拟集成电路数据库，从模块到系统.md)
 - [LevelSyn：基于层异步图神经网络的物理感知逻辑综合](blog/posts/2026-09-05-LevelSyn：基于层异步图神经网络的物理感知逻辑综合.md)
+
+## EDK II
+
+- [利用 AI 挖掘并修复服务器固件中潜藏 18 年的关键高危漏洞](blog/posts/2026-12-01-利用-AI-挖掘并修复服务器固件中潜藏-18-年的关键高危漏洞.md)
 
 ## EEG
 
@@ -1933,6 +1958,10 @@ title: 标签浏览
 - [Fortran 通用转译器：概念验证](blog/posts/2026-08-11-Fortran 通用转译器：概念验证.md)
 - [面向遗留HPC现代化的智能体工作流：GAMESS双电子积分核心的转换](blog/posts/2026-08-14-面向遗留HPC现代化的智能体工作流：GAMESS双电子积分核心的转换.md)
 
+## FoundationDB
+
+- [Pinecone 告别 Postgres：将 77 个数据平面迁移至 FoundationDB 与对象存储](blog/posts/2026-12-01-Pinecone-告别-Postgres-将-77-个数据平面迁移至-FoundationDB-与对象存储.md)
+
 ## FraudBench
 
 - [FraudBench：金融风险评估中对抗鲁棒性的协议敏感型基准测试](blog/posts/2026-08-27-FraudBench：金融风险评估中对抗鲁棒性的协议敏感型基准测试.md)
@@ -2169,6 +2198,7 @@ title: 标签浏览
 
 - [为什么门控DeltaNet能在4位量化下存活：混合27B大模型循环部分的NVFP4 W4A4技术解析](blog/posts/2026-09-05-为什么门控DeltaNet能在4位量化下存活：混合27B大模型循环部分的NVFP4 W4A4技术解析.md)
 - [TreeWY：门控 DeltaNet 混合架构的免快照推测验证机制](blog/posts/2026-10-27-TreeWY-门控-DeltaNet-混合架构的免快照推测验证机制.md)
+- [Ai2 开源 Olmicro：高效混合架构小语言模型](blog/posts/2026-12-01-Ai2-开源-Olmicro-高效混合架构小语言模型.md)
 
 ## Gated-BEPO
 
@@ -2274,6 +2304,7 @@ title: 标签浏览
 - [Google Cloud 携手巨头发布 llm-d 1.0：面向 TPU 与 GPU 集群的缓存感知分布式推理技术栈](blog/posts/2026-10-22-Google-Cloud-携手巨头发布-llm-d-1.0-面向-TPU-与-GPU-集群的缓存感知分布式推理技术栈.md)
 - [每任务成本优化：使用轻量级分类器实现 Gemini 多模型与思考层级动态路由](blog/posts/2026-11-04-每任务成本优化-使用轻量级分类器实现-Gemini-多模型与思考层级动态路由.md)
 - [Google Cloud Pathways 运行时在 GKE 上正式商用：为超大规模 TPU 集群打造统一控制平面](blog/posts/2026-11-11-Google-Cloud-Pathways-运行时在-GKE-上正式商用.md)
+- [Google TPU7x Ironwood 八千卡规模训练 DeepSeek-V3 基准实测](blog/posts/2026-12-01-Google-TPU7x-Ironwood-八千卡规模训练-DeepSeek-V3-基准实测.md)
 
 ## Google DeepMind
 
@@ -2580,6 +2611,10 @@ title: 标签浏览
 ## InvestLogicBench
 
 - [评估大语言模型中的投资逻辑：迈向个性化金融智能体的真实世界基准](blog/posts/2026-08-07-评估大语言模型中的投资逻辑：迈向个性化金融智能体的真实世界基准.md)
+
+## Ironwood
+
+- [Google TPU7x Ironwood 八千卡规模训练 DeepSeek-V3 基准实测](blog/posts/2026-12-01-Google-TPU7x-Ironwood-八千卡规模训练-DeepSeek-V3-基准实测.md)
 
 ## Isabelle/HOL
 
@@ -3408,6 +3443,10 @@ title: 标签浏览
 
 - [检索失效于开始之前：智能体记忆中作为保持失败的结构性间接前置条件驱逐](blog/posts/2026-08-25-检索失效于开始之前：智能体记忆中作为保持失败的结构性间接前置条件驱逐.md)
 
+## Messages API
+
+- [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
+
 ## Meta
 
 - [Meta：推出 Muse Code 与 Muse Spark 1.2](blog/posts/2026-08-09-Meta：推出 Muse Code 与 Muse Spark 1.2.md)
@@ -3431,6 +3470,10 @@ title: 标签浏览
 ## MiniZinc
 
 - [大模型引导的图生成方法用于基于结构的局部改进优化](blog/posts/2026-08-20-大模型引导的图生成方法用于基于结构的局部改进优化.md)
+
+## Mistral
+
+- [Mistral Multimodal Embed：开源统一图文多模态嵌入模型](blog/posts/2026-12-01-Mistral-Multimodal-Embed-开源统一图文多模态嵌入模型.md)
 
 ## Mitchell Hashimoto
 
@@ -3460,6 +3503,7 @@ title: 标签浏览
 - [扩展 Raschka 的 GPT-2：在 RTX 3090 上从头训练专家混合（MoE）模型](blog/posts/2026-09-11-扩展 Raschka 的 GPT-2：在 RTX 3090 上从头训练专家混合（MoE）模型.md)
 - [SpecFit 破局 MoE 离线推理：草稿 Token 成本差异化与子模优化加速](blog/posts/2026-10-15-SpecFit-破局-MoE-离线推理-草稿-Token-成本差异化与子模优化加速.md)
 - [百度发布 ERNIE 5.5 Flash Base：拥有 2800 亿参数与 140 亿激活参数的 MoE 基座模型](blog/posts/2026-11-07-百度发布-ERNIE-5.5-Flash-Base-拥有-2800亿参数的-MoE-基座模型.md)
+- [Google TPU7x Ironwood 八千卡规模训练 DeepSeek-V3 基准实测](blog/posts/2026-12-01-Google-TPU7x-Ironwood-八千卡规模训练-DeepSeek-V3-基准实测.md)
 
 ## MoE 算子
 
@@ -3608,6 +3652,7 @@ title: 标签浏览
 - [NVIDIA Vera CPU 在智能体速度与能效上全面超越传统 x86](blog/posts/2026-11-06-NVIDIA-Vera-CPU-在智能体速度与能效上全面超越传统-x86.md)
 - [不仅是更优的工具调用：Nemotron 从强化学习中学到了真正的专业判断力](blog/posts/2026-11-25-不仅是更优的工具调用-Nemotron从强化学习中学到了真正的专业判断力.md)
 - [基于 Nemotron 3.5 Parse 构建文档模型：开源数据、微调配方与极速推理](blog/posts/2026-11-27-基于-Nemotron-3-5-Parse-构建文档模型-开源数据-微调配方与极速推理.md)
+- [NVIDIA AutoFA：靶向分析与定位大模型失效机理](blog/posts/2026-12-01-NVIDIA-AutoFA-靶向分析与定位大模型失效机理.md)
 
 ## NVIDIA A100
 
@@ -3776,6 +3821,10 @@ title: 标签浏览
 ## OWL 2 EL
 
 - [Moose：$mathcal{EL}^{++}$ 中具备推理捷径感知能力的潜在概念学习](blog/posts/2026-08-16-Moose：-mathcal{EL}^{++}- 中具备推理捷径感知能力的潜在概念学习.md)
+
+## Olmicro
+
+- [Ai2 开源 Olmicro：高效混合架构小语言模型](blog/posts/2026-12-01-Ai2-开源-Olmicro-高效混合架构小语言模型.md)
 
 ## Omega-正则目标
 
@@ -4045,6 +4094,7 @@ title: 标签浏览
 ## Pinecone
 
 - [Pinecone 发布 pg_pinecone：在 Postgres 中实现原生高性能向量检索](blog/posts/2026-10-28-Pinecone-发布-pg_pinecone-在-Postgres-中实现原生高性能向量检索.md)
+- [Pinecone 告别 Postgres：将 77 个数据平面迁移至 FoundationDB 与对象存储](blog/posts/2026-12-01-Pinecone-告别-Postgres-将-77-个数据平面迁移至-FoundationDB-与对象存储.md)
 
 ## PlanBench
 
@@ -4103,6 +4153,7 @@ title: 标签浏览
 - [使用 DBOS 在 Postgres 中运行持久化工作流](blog/posts/2026-08-13-使用 DBOS 在 Postgres 中运行持久化工作流.md)
 - [Postgres 语言服务器：初始版本正式发布](blog/posts/2026-08-13-Postgres 语言服务器：初始版本正式发布.md)
 - [database.build（前身 postgres.new）：配备 AI 交互界面的浏览器端 Postgres 数据库](blog/posts/2026-08-13-database.build（前身 postgres.new）：配备 AI 交互界面的浏览器端 Postgres 数据库.md)
+- [Pinecone 告别 Postgres：将 77 个数据平面迁移至 FoundationDB 与对象存储](blog/posts/2026-12-01-Pinecone-告别-Postgres-将-77-个数据平面迁移至-FoundationDB-与对象存储.md)
 
 ## Pretraining
 
@@ -4196,6 +4247,7 @@ title: 标签浏览
 - [NVIDIA Nsight Python 实战教程：如何系统剖析 GPU 算子内核性能](blog/posts/2026-10-23-NVIDIA-Nsight-Python-实战教程-如何系统剖析-GPU-算子内核性能.md)
 - [CKKS 同态加密：重缩放技术与模数切换原理解析](blog/posts/2026-11-13-CKKS-同态加密-重缩放技术与模数切换原理解析.md)
 - [告别侵入式验证码：利用轻量级工作量证明 (PoW) 防御 Web 表单垃圾机器人](blog/posts/2026-11-28-利用工作量证明防御表单垃圾机器人.md)
+- [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
 
 ## Python 库
 
@@ -4630,6 +4682,7 @@ title: 标签浏览
 - [将我们的 Messages API 迁移到 Rust：Anthropic 高并发架构演进与验证实战](blog/posts/2026-11-26-将我们的-Messages-API-迁移到-Rust.md)
 - [废除 Lock Poisoning：Rust 并发编程的反思与演进](blog/posts/2026-11-26-废除-Lock-Poisoning-锁中毒机制-Rust-并发编程的反思.md)
 - [Opus 5.5 与 Fable 5.2 实战：借助 AI 智能体将过度优化的 Rust 代码推向硬件极限](blog/posts/2026-11-28-Opus-5.5-与-Fable-5.2-极致优化-Rust-代码实战.md)
+- [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
 
 ## R语言
 
@@ -5171,6 +5224,7 @@ title: 标签浏览
 - [MaxText 推出上下文并行技术：在 TPU 上实现数百万 Token 级别长上下文训练](blog/posts/2026-11-11-MaxText-推出上下文并行技术-在-TPU-上实现长上下文训练.md)
 - [Google Cloud Pathways 运行时在 GKE 上正式商用：为超大规模 TPU 集群打造统一控制平面](blog/posts/2026-11-11-Google-Cloud-Pathways-运行时在-GKE-上正式商用.md)
 - [在 TPU 上实现位级零误差的同策略强化学习](blog/posts/2026-11-17-在-TPU-上实现位级零误差的同策略强化学习.md)
+- [Google TPU7x Ironwood 八千卡规模训练 DeepSeek-V3 基准实测](blog/posts/2026-12-01-Google-TPU7x-Ironwood-八千卡规模训练-DeepSeek-V3-基准实测.md)
 
 ## TRL
 
@@ -5480,6 +5534,10 @@ title: 标签浏览
 ## UAV
 
 - [放置、切片与调度：系留毫米波无人机基站的分层 O-RAN 控制](blog/posts/2026-08-27-放置、切片与调度：系留毫米波无人机基站的分层 O-RAN 控制.md)
+
+## UEFI
+
+- [利用 AI 挖掘并修复服务器固件中潜藏 18 年的关键高危漏洞](blog/posts/2026-12-01-利用-AI-挖掘并修复服务器固件中潜藏-18-年的关键高危漏洞.md)
 
 ## UI组件
 
@@ -8593,6 +8651,7 @@ title: 标签浏览
 - [HyScale：突破百万级上下文可学习稀疏注意力的长文本训练系统](blog/posts/2026-10-27-HyScale-突破百万级上下文可学习稀疏注意力的长文本训练系统.md)
 - [什么是 Pathways？Google 大模型单控制器分布式训练系统深度解析](blog/posts/2026-11-10-什么是-Pathways-Google-大模型单控制器分布式训练系统深度解析.md)
 - [Google Cloud Pathways 运行时在 GKE 上正式商用：为超大规模 TPU 集群打造统一控制平面](blog/posts/2026-11-11-Google-Cloud-Pathways-运行时在-GKE-上正式商用.md)
+- [Google TPU7x Ironwood 八千卡规模训练 DeepSeek-V3 基准实测](blog/posts/2026-12-01-Google-TPU7x-Ironwood-八千卡规模训练-DeepSeek-V3-基准实测.md)
 
 ## 分布式验证
 
@@ -10040,6 +10099,10 @@ title: 标签浏览
 
 - [困惑度与智能：OpenAI 首席科学家详解模型能力的底层度量衡](blog/posts/2026-11-23-困惑度与智能-OpenAI首席科学家详解模型能力的底层度量衡.md)
 
+## 固件安全
+
+- [利用 AI 挖掘并修复服务器固件中潜藏 18 年的关键高危漏洞](blog/posts/2026-12-01-利用-AI-挖掘并修复服务器固件中潜藏-18-年的关键高危漏洞.md)
+
 ## 固件逆向
 
 - [修复 NZXT Signal 4K30 采集卡 (第二部分)：攻克绿粉色画面显示异常](blog/posts/2026-09-15-修复-NZXT-Signal-4K30-采集卡-第二部分-攻克绿粉色画面显示异常.md)
@@ -10809,6 +10872,7 @@ title: 标签浏览
 - [大语言模型时代的医学推理：增强技术与应用系统的全面综述](blog/posts/2026-09-05-大语言模型时代的医学推理：增强技术与应用系统的全面综述.md)
 - [Cloudflare 正式发布 Clef-omni：支持音视频与图文的全模态 30B 决策大模型](blog/posts/2026-10-13-Cloudflare-正式发布-Clef-omni-全模态-30B-决策大模型.md)
 - [百度开源 Unlimited OCR 2：支持百页超长文档端到端解析](blog/posts/2026-10-28-百度开源-Unlimited-OCR-2-支持百页超长文档端到端解析.md)
+- [Mistral Multimodal Embed：开源统一图文多模态嵌入模型](blog/posts/2026-12-01-Mistral-Multimodal-Embed-开源统一图文多模态嵌入模型.md)
 
 ## 多模态AI
 
@@ -11385,6 +11449,7 @@ title: 标签浏览
 - [TSQueryBench：用于时间序列解释的大模型裁判评测基准](blog/posts/2026-08-20-TSQueryBench：用于时间序列解释的大模型裁判评测基准.md)
 - [解题不等于画图：奥数几何图示推理基准](blog/posts/2026-08-21-解题不等于画图：奥数几何图示推理基准.md)
 - [当名称跨越文字：蒙古世界历史实体对齐的源头依据基准](blog/posts/2026-08-26-当名称跨越文字：蒙古世界历史实体对齐的源头依据基准.md)
+- [NVIDIA AutoFA：靶向分析与定位大模型失效机理](blog/posts/2026-12-01-NVIDIA-AutoFA-靶向分析与定位大模型失效机理.md)
 
 ## 大模型遗忘
 
@@ -12980,6 +13045,7 @@ title: 标签浏览
 
 - [开放数据标准：Postgres、OTel 与 Iceberg](blog/posts/2026-08-13-开放数据标准：Postgres、OTel 与 Iceberg.md)
 - [重构 Packfile：在对象存储上直接运行 Git 的架构实践](blog/posts/2026-09-18-重构-Packfile-在对象存储上直接运行-Git-的架构实践.md)
+- [Pinecone 告别 Postgres：将 77 个数据平面迁移至 FoundationDB 与对象存储](blog/posts/2026-12-01-Pinecone-告别-Postgres-将-77-个数据平面迁移至-FoundationDB-与对象存储.md)
 
 ## 对象幻觉
 
@@ -13162,6 +13228,7 @@ title: 标签浏览
 - [土耳其语 RAG 系统分块与嵌入策略的对比研究](blog/posts/2026-09-01-土耳其语 RAG 系统分块与嵌入策略的对比研究.md)
 - [ExecRetrieval：衡量代码嵌入检索中的功能正确性差距](blog/posts/2026-09-05-ExecRetrieval：衡量代码嵌入检索中的功能正确性差距.md)
 - [Perplexity 详解其 GPU 嵌入技术栈：Ivy、Tulip 和 ROSE 如何支撑 pplx-embed](blog/posts/2026-09-07-Perplexity 详解其 GPU 嵌入技术栈：Ivy、Tulip 和 ROSE 如何支撑 pplx-embed.md)
+- [Mistral Multimodal Embed：开源统一图文多模态嵌入模型](blog/posts/2026-12-01-Mistral-Multimodal-Embed-开源统一图文多模态嵌入模型.md)
 
 ## 嵌入演化距离
 
@@ -13701,6 +13768,7 @@ title: 标签浏览
 - [NVIDIA 发布开源语音大模型 Nemotron 3.5 Transcribe 与 46 万小时语音数据集 Granary v2](blog/posts/2026-10-29-NVIDIA-发布开源语音大模型-Nemotron-3-5-Transcribe-与-46-万小时语音数据集.md)
 - [NVIDIA 发布 Nemotron 3.5 Transcribe：30B 开源多语种语音转录 MoE 大模型](blog/posts/2026-10-30-NVIDIA-发布-Nemotron-3.5-Transcribe-30B-开源多语种转录-MoE-大模型.md)
 - [百度发布 ERNIE 5.5 Flash Base：拥有 2800 亿参数与 140 亿激活参数的 MoE 基座模型](blog/posts/2026-11-07-百度发布-ERNIE-5.5-Flash-Base-拥有-2800亿参数的-MoE-基座模型.md)
+- [Ai2 开源 Olmicro：高效混合架构小语言模型](blog/posts/2026-12-01-Ai2-开源-Olmicro-高效混合架构小语言模型.md)
 
 ## 开源治理
 
@@ -15580,6 +15648,10 @@ title: 标签浏览
 
 - [通过CT阅片过程中的3D注视模式预测放射科医生的专业水平](blog/posts/2026-08-27-通过CT阅片过程中的3D注视模式预测放射科医生的专业水平.md)
 
+## 故障分析
+
+- [NVIDIA AutoFA：靶向分析与定位大模型失效机理](blog/posts/2026-12-01-NVIDIA-AutoFA-靶向分析与定位大模型失效机理.md)
+
 ## 故障安全
 
 - [面向智能体AI的运行时治理：具有可信溯源与故障安全执行的动作边界控制](blog/posts/2026-08-20-面向智能体AI的运行时治理：具有可信溯源与故障安全执行的动作边界控制.md)
@@ -15873,6 +15945,10 @@ title: 标签浏览
 - [文档计数不等于文本计数：Web-PDF 语料库统计中的单位偏差](blog/posts/2026-08-19-文档计数不等于文本计数：Web-PDF 语料库统计中的单位偏差.md)
 - [从语料库到协同进化能力：面向通用图像生成的以能力为中心的数据设计](blog/posts/2026-08-27-从语料库到协同进化能力：面向通用图像生成的以能力为中心的数据设计.md)
 - [预训练进展主要来源于数据](blog/posts/2026-09-09-预训练进展主要来源于数据.md)
+
+## 数据平面
+
+- [Pinecone 告别 Postgres：将 77 个数据平面迁移至 FoundationDB 与对象存储](blog/posts/2026-12-01-Pinecone-告别-Postgres-将-77-个数据平面迁移至-FoundationDB-与对象存储.md)
 
 ## 数据库
 
@@ -17786,6 +17862,8 @@ title: 标签浏览
 
 - [为什么 GPT 风格模型无法直接迁移到符号音乐：错误坐标系下的压缩问题](blog/posts/2026-08-20-为什么 GPT 风格模型无法直接迁移到符号音乐：错误坐标系下的压缩问题.md)
 - [将我们的 Messages API 迁移到 Rust：Anthropic 高并发架构演进与验证实战](blog/posts/2026-11-26-将我们的-Messages-API-迁移到-Rust.md)
+- [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
+- [Pinecone 告别 Postgres：将 77 个数据平面迁移至 FoundationDB 与对象存储](blog/posts/2026-12-01-Pinecone-告别-Postgres-将-77-个数据平面迁移至-FoundationDB-与对象存储.md)
 
 ## 架构重构
 
@@ -18438,6 +18516,7 @@ title: 标签浏览
 - [量化放大确定性而非偏见：服务时权重压缩的尺度依赖行为效应](blog/posts/2026-09-10-量化放大确定性而非偏见：服务时权重压缩的尺度依赖行为效应.md)
 - [你无法偏好未曾采样的情感：DPO微调大语言模型中的强度不足现象](blog/posts/2026-09-10-你无法偏好未曾采样的情感：DPO微调大语言模型中的强度不足现象.md)
 - [防御蒸馏黑魔法：无监督发现与消除大语言模型中的潜意识学习特征](blog/posts/2026-10-13-防御蒸馏黑魔法-无监督发现与消除大语言模型中的潜意识学习特征.md)
+- [NVIDIA AutoFA：靶向分析与定位大模型失效机理](blog/posts/2026-12-01-NVIDIA-AutoFA-靶向分析与定位大模型失效机理.md)
 
 ## 模型小型化
 
@@ -19757,6 +19836,7 @@ title: 标签浏览
 - [大规模供应链运营中可靠的LLM驱动决策引擎：架构、安全性与性能保证](blog/posts/2026-08-29-大规模供应链运营中可靠的LLM驱动决策引擎：架构、安全性与性能保证.md)
 - [HeadWiseKV：混合长上下文语言模型的按头预算化缓存驻留机制](blog/posts/2026-09-04-HeadWiseKV：混合长上下文语言模型的按头预算化缓存驻留机制.md)
 - [为什么门控DeltaNet能在4位量化下存活：混合27B大模型循环部分的NVFP4 W4A4技术解析](blog/posts/2026-09-05-为什么门控DeltaNet能在4位量化下存活：混合27B大模型循环部分的NVFP4 W4A4技术解析.md)
+- [Ai2 开源 Olmicro：高效混合架构小语言模型](blog/posts/2026-12-01-Ai2-开源-Olmicro-高效混合架构小语言模型.md)
 
 ## 混合检索
 
@@ -19899,6 +19979,7 @@ title: 标签浏览
 - [RedEvoAgent：基于经验驱动技能演化的自动化红队测试智能体](blog/posts/2026-08-29-RedEvoAgent：基于经验驱动技能演化的自动化红队测试智能体.md)
 - [SoK：AI 增强型二进制逆向工程知识系统化研究](blog/posts/2026-09-08-SoK：AI 增强型二进制逆向工程知识系统化研究.md)
 - [Racer：利用符号等价性检查捕获 GPU 算子内核漏洞](blog/posts/2026-10-22-Racer-利用符号等价性检查捕获-GPU-算子内核漏洞.md)
+- [利用 AI 挖掘并修复服务器固件中潜藏 18 年的关键高危漏洞](blog/posts/2026-12-01-利用-AI-挖掘并修复服务器固件中潜藏-18-年的关键高危漏洞.md)
 
 ## 漏洞检测
 
@@ -22592,6 +22673,7 @@ title: 标签浏览
 ## 系统性能
 
 - [就绪与下发解耦：面向智能体大模型工作流的长尾感知调度](blog/posts/2026-09-13-就绪与下发解耦-面向智能体大模型工作流的长尾感知调度.md)
+- [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
 
 ## 系统架构
 
@@ -28080,6 +28162,10 @@ title: 标签浏览
 
 - [TinyCast：基于计算周期的概率化零样本预测模型](blog/posts/2026-08-19-TinyCast：基于计算周期的概率化零样本预测模型.md)
 - [以具现化作为可迁移词表：使用原生图神经网络实现零样本链接预测](blog/posts/2026-09-13-以具现化作为可迁移词表-使用原生图神经网络实现零样本链接预测.md)
+
+## 零样本检索
+
+- [Mistral Multimodal Embed：开源统一图文多模态嵌入模型](blog/posts/2026-12-01-Mistral-Multimodal-Embed-开源统一图文多模态嵌入模型.md)
 
 ## 零样本泛化
 
