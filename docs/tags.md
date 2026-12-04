@@ -58,6 +58,10 @@ title: 标签浏览
 
 - [挤出长丝形状对3D混凝土打印可打印性的影响：基于几何信息的深度学习-有限元方法](blog/posts/2026-09-05-挤出长丝形状对3D混凝土打印可打印性的影响：基于几何信息的深度学习-有限元方法.md)
 
+## 3D理解
+
+- [Molmo 3：为开源视觉语言模型注入 3D 理解与视觉定位能力](blog/posts/2026-12-04-Molmo-3-为开源视觉语言模型注入-3D-理解与视觉定位能力.md)
+
 ## 3D生成
 
 - [VibeWorlding：多模态智能体能否端到端构建3D开放世界？](blog/posts/2026-08-21-VibeWorlding：多模态智能体能否端到端构建3D开放世界？.md)
@@ -213,6 +217,7 @@ title: 标签浏览
 
 - [防御蒸馏黑魔法：无监督发现与消除大语言模型中的潜意识学习特征](blog/posts/2026-10-13-防御蒸馏黑魔法-无监督发现与消除大语言模型中的潜意识学习特征.md)
 - [Eclypsium 最新研究：受损计算硬件可在运行时篡改 AI 模型输出](blog/posts/2026-10-30-Eclypsium-最新研究-受损硬件可在运行时篡改-AI-模型权重.md)
+- [利用蜜罐令牌遏制 AI 智能体越界](blog/posts/2026-12-04-利用蜜罐令牌遏制-AI-智能体越界.md)
 
 ## AI 形式化验证
 
@@ -264,6 +269,8 @@ title: 标签浏览
 - [AWS Emulator 正式发布：当 AI 智能体编写代码时，软件工程师的角色如何演变？](blog/posts/2026-11-12-AWS-Emulator-发布-当-AI-智能体编写代码时软件工程师的角色演变.md)
 - [利用大模型将 Rockbox 固件移植到 9 美元 AliExpress MP3 播放器](blog/posts/2026-11-22-利用大模型将-Rockbox-固件移植到-9-美元-AliExpress-MP3-播放器.md)
 - [不仅是更优的工具调用：Nemotron 从强化学习中学到了真正的专业判断力](blog/posts/2026-11-25-不仅是更优的工具调用-Nemotron从强化学习中学到了真正的专业判断力.md)
+- [利用蜜罐令牌遏制 AI 智能体越界](blog/posts/2026-12-04-利用蜜罐令牌遏制-AI-智能体越界.md)
+- [在 Hub 上评测 AI 智能体：无需自有机器的基准测试实践](blog/posts/2026-12-04-在-Hub-上评测-AI-智能体-无需自有机器的基准测试实践.md)
 
 ## AI 智能体安全
 
@@ -703,6 +710,7 @@ title: 标签浏览
 - [AWS Strands Labs 开源 Strands Decider 2B：115毫秒极速响应的单次前向决策大模型](blog/posts/2026-10-03-AWS-Strands-Labs-开源-Strands-Decider-2B-115毫秒极速响应的单次前向决策大模型.md)
 - [AWS Emulator 正式发布：当 AI 智能体编写代码时，软件工程师的角色如何演变？](blog/posts/2026-11-12-AWS-Emulator-发布-当-AI-智能体编写代码时软件工程师的角色演变.md)
 - [AWS 发布本地模拟器 AWS Emulator：由 AI 智能体全自主编写的 200+ 服务本地运行时](blog/posts/2026-11-13-AWS-发布本地模拟器-AWS-Emulator-由-AI-智能体自主编写的-200-服务本地运行时.md)
+- [持续重塑：按需贴合的 Amazon EBS 存储卷](blog/posts/2026-12-04-持续重塑-按需贴合的-Amazon-EBS-存储卷.md)
 
 ## AWS Trainium
 
@@ -1701,6 +1709,10 @@ title: 标签浏览
 
 - [E2B 评测 NVIDIA Vera：高密度 AI 智能体沙盒集群的性能基准](blog/posts/2026-11-11-E2B-评测-NVIDIA-Vera-高密度-AI-智能体沙盒集群的性能基准.md)
 
+## EBS
+
+- [持续重塑：按需贴合的 Amazon EBS 存储卷](blog/posts/2026-12-04-持续重塑-按需贴合的-Amazon-EBS-存储卷.md)
+
 ## ECCV 2026
 
 - [SegPAR：面向语义分割的以类别为中心的基于决策的稀疏攻击](blog/posts/2026-08-14-SegPAR：面向语义分割的以类别为中心的基于决策的稀疏攻击.md)
@@ -2448,6 +2460,10 @@ title: 标签浏览
 
 - [构建一个可放入登机箱的迷你家庭实验室](blog/posts/2026-08-30-构建一个可放入登机箱的迷你家庭实验室.md)
 
+## Honeytokens
+
+- [利用蜜罐令牌遏制 AI 智能体越界](blog/posts/2026-12-04-利用蜜罐令牌遏制-AI-智能体越界.md)
+
 ## Hopfield网络
 
 - [基于能量的 Transformer 作为阅读难度预测指标](blog/posts/2026-09-03-基于能量的 Transformer 作为阅读难度预测指标.md)
@@ -2471,6 +2487,7 @@ title: 标签浏览
 - [Hugging Face 携手 TorchTPU：让 TPU 获得原生 PyTorch 支持](blog/posts/2026-10-21-Hugging-Face-携手-TorchTPU-让-TPU-获得原生-PyTorch-支持.md)
 - [Transformers 模型集成契约：构建轻量化 CPU 级自动化回归测试体系](blog/posts/2026-11-04-Transformers-模型集成契约-轻量化-CPU-自动化回归测试框架.md)
 - [集群、鸟群与协作组：如何构建、训练与评估多智能体系统](blog/posts/2026-11-27-集群-鸟群与协作组-如何构建-训练与评估多智能体系统.md)
+- [在 Hub 上评测 AI 智能体：无需自有机器的基准测试实践](blog/posts/2026-12-04-在-Hub-上评测-AI-智能体-无需自有机器的基准测试实践.md)
 
 ## Humanize
 
@@ -3653,6 +3670,7 @@ title: 标签浏览
 - [不仅是更优的工具调用：Nemotron 从强化学习中学到了真正的专业判断力](blog/posts/2026-11-25-不仅是更优的工具调用-Nemotron从强化学习中学到了真正的专业判断力.md)
 - [基于 Nemotron 3.5 Parse 构建文档模型：开源数据、微调配方与极速推理](blog/posts/2026-11-27-基于-Nemotron-3-5-Parse-构建文档模型-开源数据-微调配方与极速推理.md)
 - [NVIDIA AutoFA：靶向分析与定位大模型失效机理](blog/posts/2026-12-01-NVIDIA-AutoFA-靶向分析与定位大模型失效机理.md)
+- [NVIDIA 开源 Kumo Engine：直接基于关系型数据库训练图神经网络](blog/posts/2026-12-04-NVIDIA-开源-Kumo-Engine-直接基于关系型数据库训练图神经网络.md)
 
 ## NVIDIA A100
 
@@ -4041,6 +4059,10 @@ title: 标签浏览
 
 - [终端程序状态协议 OSC 7501：为后台任务与 AI 智能体打造原生终端状态通信标准](blog/posts/2026-10-08-终端程序状态协议-OSC-7501-为后台任务与-AI-智能体打造原生终端状态通信标准.md)
 
+## PURL
+
+- [PURL 与 VERS 实战中的现实挑战](blog/posts/2026-12-04-PURL-与-VERS-实战中的现实挑战.md)
+
 ## Package Manager
 
 - [强化覆盖标志：命令行工具如何防止危险操作被滥用](blog/posts/2026-08-26-强化覆盖标志：命令行工具如何防止危险操作被滥用.md)
@@ -4377,6 +4399,10 @@ title: 标签浏览
 ## Qwen3.8-Flash-Next
 
 - [GLM-5.3-Flash 对比 Qwen3.8-Flash-Next：两家中国 AI 实验室如何独立收敛于相同的模型架构](blog/posts/2026-08-30-GLM-5.3-Flash 对比 Qwen3.8-Flash-Next：两家中国 AI 实验室如何独立收敛于相同的模型架构.md)
+
+## Qwen4
+
+- [欢迎 Qwen 4：端侧设备上的前沿智能](blog/posts/2026-12-04-欢迎-Qwen-4-端侧设备上的前沿智能.md)
 
 ## Q学习
 
@@ -5490,9 +5516,9 @@ title: 标签浏览
 
 ## Transformers.js
 
-- [在 Transformers.js 中体验提议中的跨域存储 API](blog/posts/2026-08-07-在 Transformers.js 中体验提议中的跨域存储 API.md)
 - [如何在 Chrome 扩展程序中使用 Transformers.js](blog/posts/2026-08-07-如何在 Chrome 扩展程序中使用 Transformers.js.md)
 - [使用 PGlite 和 Transformers.js 在浏览器中实现语义 AI 搜索](blog/posts/2026-08-13-使用 PGlite 和 Transformers.js 在浏览器中实现语义 AI 搜索.md)
+- [在 Transformers.js 中体验提议中的跨域存储 API](blog/posts/2026-08-07-在 Transformers.js 中体验提议中的跨域存储 API.md)
 
 ## Transformer加速
 
@@ -5598,6 +5624,10 @@ title: 标签浏览
 ## Unlimited OCR 2
 
 - [百度开源 Unlimited OCR 2：支持百页超长文档端到端解析](blog/posts/2026-10-28-百度开源-Unlimited-OCR-2-支持百页超长文档端到端解析.md)
+
+## VERS
+
+- [PURL 与 VERS 实战中的现实挑战](blog/posts/2026-12-04-PURL-与-VERS-实战中的现实挑战.md)
 
 ## VLA
 
@@ -8146,6 +8176,7 @@ title: 标签浏览
 ## 关系型数据库
 
 - [关系核心图分析：以SQL规模查询图数据，以及为什么节点/边模型是性能税而非连接数据的真实写照](blog/posts/2026-09-03-关系核心图分析：以SQL规模查询图数据，以及为什么节点-边模型是性能税而非连接数据的真实写照.md)
+- [NVIDIA 开源 Kumo Engine：直接基于关系型数据库训练图神经网络](blog/posts/2026-12-04-NVIDIA-开源-Kumo-Engine-直接基于关系型数据库训练图神经网络.md)
 
 ## 关系学习
 
@@ -8607,6 +8638,7 @@ title: 标签浏览
 ## 分布式存储
 
 - [大规模 Git 架构演进：Cursor 的 Continuity 架构解析](blog/posts/2026-08-23-大规模 Git 架构演进：Cursor 的 Continuity 架构解析.md)
+- [持续重塑：按需贴合的 Amazon EBS 存储卷](blog/posts/2026-12-04-持续重塑-按需贴合的-Amazon-EBS-存储卷.md)
 
 ## 分布式推理
 
@@ -10266,6 +10298,7 @@ title: 标签浏览
 - [SENTINEL-RL：将拓扑推理从安全运营中心（SOC）的LLM智能体中剥离](blog/posts/2026-09-05-SENTINEL-RL：将拓扑推理从安全运营中心（SOC）的LLM智能体中剥离.md)
 - [LEED：用于GNN过平滑估计与虚拟节点选择的局部嵌入演化距离](blog/posts/2026-09-08-LEED：用于GNN过平滑估计与虚拟节点选择的局部嵌入演化距离.md)
 - [以具现化作为可迁移词表：使用原生图神经网络实现零样本链接预测](blog/posts/2026-09-13-以具现化作为可迁移词表-使用原生图神经网络实现零样本链接预测.md)
+- [NVIDIA 开源 Kumo Engine：直接基于关系型数据库训练图神经网络](blog/posts/2026-12-04-NVIDIA-开源-Kumo-Engine-直接基于关系型数据库训练图神经网络.md)
 
 ## 图约束
 
@@ -10524,6 +10557,7 @@ title: 标签浏览
 - [VQ-bench：可组合式矢量量化框架与评测基准](blog/posts/2026-09-18-VQ-bench-可组合式矢量量化框架与评测基准.md)
 - [评测工具隐形错误如何颠覆智能体排行榜排名](blog/posts/2026-11-05-评测工具隐形错误如何颠覆智能体排行榜排名.md)
 - [E2B 评测 NVIDIA Vera：高密度 AI 智能体沙盒集群的性能基准](blog/posts/2026-11-11-E2B-评测-NVIDIA-Vera-高密度-AI-智能体沙盒集群的性能基准.md)
+- [在 Hub 上评测 AI 智能体：无需自有机器的基准测试实践](blog/posts/2026-12-04-在-Hub-上评测-AI-智能体-无需自有机器的基准测试实践.md)
 
 ## 基准测试合成
 
@@ -10943,6 +10977,7 @@ title: 标签浏览
 - [迁移安全意识：多模态大语言模型中的跨模态安全漂移](blog/posts/2026-09-05-迁移安全意识：多模态大语言模型中的跨模态安全漂移.md)
 - [问两次，看两次：提示词回显解决了视觉语言模型中的“问题前置悖论”](blog/posts/2026-09-05-问两次，看两次：提示词回显解决了视觉语言模型中的“问题前置悖论”.md)
 - [Liquid AI 发布 LFM3 系列：六款 2B 级多模态全能开源权重基座模型](blog/posts/2026-10-28-Liquid-AI-发布-LFM3-系列-六款-2B-级多模态全能开源权重基座模型.md)
+- [欢迎 Qwen 4：端侧设备上的前沿智能](blog/posts/2026-12-04-欢迎-Qwen-4-端侧设备上的前沿智能.md)
 
 ## 多模态大语言模型
 
@@ -13769,6 +13804,7 @@ title: 标签浏览
 - [NVIDIA 发布 Nemotron 3.5 Transcribe：30B 开源多语种语音转录 MoE 大模型](blog/posts/2026-10-30-NVIDIA-发布-Nemotron-3.5-Transcribe-30B-开源多语种转录-MoE-大模型.md)
 - [百度发布 ERNIE 5.5 Flash Base：拥有 2800 亿参数与 140 亿激活参数的 MoE 基座模型](blog/posts/2026-11-07-百度发布-ERNIE-5.5-Flash-Base-拥有-2800亿参数的-MoE-基座模型.md)
 - [Ai2 开源 Olmicro：高效混合架构小语言模型](blog/posts/2026-12-01-Ai2-开源-Olmicro-高效混合架构小语言模型.md)
+- [Molmo 3：为开源视觉语言模型注入 3D 理解与视觉定位能力](blog/posts/2026-12-04-Molmo-3-为开源视觉语言模型注入-3D-理解与视觉定位能力.md)
 
 ## 开源治理
 
@@ -14525,7 +14561,6 @@ title: 标签浏览
 - [CUDA-L2：通过强化学习超越 cuBLAS 的矩阵乘法性能](blog/posts/2026-08-07-CUDA-L2：通过强化学习超越 cuBLAS 的矩阵乘法性能.md)
 - [将 Nunchaku 4-bit 扩散推理引入 Diffusers](blog/posts/2026-08-07-将 Nunchaku 4-bit 扩散推理引入 Diffusers.md)
 - [将 hf CLI 设计为面向智能体的 Hub 交互优化工具](blog/posts/2026-08-07-将 hf CLI 设计为面向智能体的 Hub 交互优化工具.md)
-- [在 Transformers.js 中体验提议中的跨域存储 API](blog/posts/2026-08-07-在 Transformers.js 中体验提议中的跨域存储 API.md)
 - [PyTorch 性能分析（第二部分）：从 nn.Linear 到融合 MLP](blog/posts/2026-08-07-PyTorch 性能分析（第二部分）：从 nn.Linear 到融合 MLP.md)
 - [PyTorch 性能剖析（第一篇）：`torch.profiler` 新手入门指南](blog/posts/2026-08-07-PyTorch 性能剖析（第一篇）：`torch.profiler` 新手入门指南.md)
 - [LLMVisor：面向多租户大模型推理的实时延迟归因模型](blog/posts/2026-08-12-LLMVisor：面向多租户大模型推理的实时延迟归因模型.md)
@@ -14553,6 +14588,7 @@ title: 标签浏览
 - [GAUSS：面向大语言模型推理服务的负载感知与蒙特卡洛仿真器](blog/posts/2026-10-31-GAUSS-面向大语言模型推理服务的负载感知仿真器.md)
 - [浮点数打印与解析亦可兼得极简与极致速度](blog/posts/2026-11-06-浮点数打印与解析亦可兼得极简与极致速度.md)
 - [Opus 5.5 与 Fable 5.2 实战：借助 AI 智能体将过度优化的 Rust 代码推向硬件极限](blog/posts/2026-11-28-Opus-5.5-与-Fable-5.2-极致优化-Rust-代码实战.md)
+- [在 Transformers.js 中体验提议中的跨域存储 API](blog/posts/2026-08-07-在 Transformers.js 中体验提议中的跨域存储 API.md)
 
 ## 性能分析
 
@@ -22221,6 +22257,10 @@ title: 标签浏览
 
 - [PrismML 发布三值大模型 Ternary Bonsai 2 27B：仅 5.9GB 体积保留 98.2% 顶尖性能](blog/posts/2026-09-20-PrismML-发布三值大模型-Ternary-Bonsai-2-27B-仅-5.9GB-保留-98.2-性能.md)
 
+## 端侧推理
+
+- [欢迎 Qwen 4：端侧设备上的前沿智能](blog/posts/2026-12-04-欢迎-Qwen-4-端侧设备上的前沿智能.md)
+
 ## 端侧模型
 
 - [自信地出错且悄无声息：对已部署端侧语言模型不可检测故障的审计](blog/posts/2026-08-28-自信地出错且悄无声息：对已部署端侧语言模型不可检测故障的审计.md)
@@ -24893,6 +24933,7 @@ title: 标签浏览
 - [大型视觉语言模型中涌现的目标导向注意力](blog/posts/2026-09-10-大型视觉语言模型中涌现的目标导向注意力.md)
 - [更大的文本编码器可能会损害 CLIP 的零样本性能](blog/posts/2026-09-10-更大的文本编码器可能会损害 CLIP 的零样本性能.md)
 - [视觉语言模型中思维链忠实度的反事实测试评估](blog/posts/2026-09-10-视觉语言模型中思维链忠实度的反事实测试评估.md)
+- [Molmo 3：为开源视觉语言模型注入 3D 理解与视觉定位能力](blog/posts/2026-12-04-Molmo-3-为开源视觉语言模型注入-3D-理解与视觉定位能力.md)
 
 ## 视觉语音识别
 
@@ -26692,6 +26733,7 @@ title: 标签浏览
 ## 软件包管理
 
 - [软件包管理规范全景图：标准组织、生态提案与碎片化现实](blog/posts/2026-10-08-软件包管理规范全景图-标准组织-生态提案与碎片化现实.md)
+- [PURL 与 VERS 实战中的现实挑战](blog/posts/2026-12-04-PURL-与-VERS-实战中的现实挑战.md)
 
 ## 软件可重现性
 

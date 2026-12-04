@@ -4,6 +4,13 @@
 
 ## 2026-12
 
+- **2026-12-04**: [利用蜜罐令牌遏制 AI 智能体越界](blog/posts/2026-12-04-利用蜜罐令牌遏制-AI-智能体越界.md)
+- **2026-12-04**: [持续重塑：按需贴合的 Amazon EBS 存储卷](blog/posts/2026-12-04-持续重塑-按需贴合的-Amazon-EBS-存储卷.md)
+- **2026-12-04**: [在 Hub 上评测 AI 智能体：无需自有机器的基准测试实践](blog/posts/2026-12-04-在-Hub-上评测-AI-智能体-无需自有机器的基准测试实践.md)
+- **2026-12-04**: [欢迎 Qwen 4：端侧设备上的前沿智能](blog/posts/2026-12-04-欢迎-Qwen-4-端侧设备上的前沿智能.md)
+- **2026-12-04**: [PURL 与 VERS 实战中的现实挑战](blog/posts/2026-12-04-PURL-与-VERS-实战中的现实挑战.md)
+- **2026-12-04**: [NVIDIA 开源 Kumo Engine：直接基于关系型数据库训练图神经网络](blog/posts/2026-12-04-NVIDIA-开源-Kumo-Engine-直接基于关系型数据库训练图神经网络.md)
+- **2026-12-04**: [Molmo 3：为开源视觉语言模型注入 3D 理解与视觉定位能力](blog/posts/2026-12-04-Molmo-3-为开源视觉语言模型注入-3D-理解与视觉定位能力.md)
 - **2026-12-01**: [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
 - **2026-12-01**: [利用 AI 挖掘并修复服务器固件中潜藏 18 年的关键高危漏洞](blog/posts/2026-12-01-利用-AI-挖掘并修复服务器固件中潜藏-18-年的关键高危漏洞.md)
 - **2026-12-01**: [Pinecone 告别 Postgres：将 77 个数据平面迁移至 FoundationDB 与对象存储](blog/posts/2026-12-01-Pinecone-告别-Postgres-将-77-个数据平面迁移至-FoundationDB-与对象存储.md)
@@ -2404,7 +2411,6 @@
 - **2026-08-07**: [为 Reachy Mini 添加 MCP 工具支持](blog/posts/2026-08-07-为 Reachy Mini 添加 MCP 工具支持.md)
 - **2026-08-07**: [将 hf CLI 设计为面向智能体的 Hub 交互优化工具](blog/posts/2026-08-07-将 hf CLI 设计为面向智能体的 Hub 交互优化工具.md)
 - **2026-08-07**: [使用 Hugging Face Bucket 传输万亿参数：TRL 中的 Delta 权重同步机制](blog/posts/2026-08-07-使用 Hugging Face Bucket 传输万亿参数：TRL 中的 Delta 权重同步机制.md)
-- **2026-08-07**: [在 Transformers.js 中体验提议中的跨域存储 API](blog/posts/2026-08-07-在 Transformers.js 中体验提议中的跨域存储 API.md)
 - **2026-08-07**: [PyTorch 性能剖析（第三篇）：注意力机制（Attention）全解析](blog/posts/2026-08-07-PyTorch 性能剖析（第三篇）：注意力机制（Attention）全解析.md)
 - **2026-08-07**: [PaddleOCR 3.5：使用 Transformers 后端运行 OCR 与文档解析任务](blog/posts/2026-08-07-PaddleOCR 3.5：使用 Transformers 后端运行 OCR 与文档解析任务.md)
 - **2026-08-07**: [vLLM V0 到 V1 迁移：在强化学习中纠正偏差前，先确保后端正确性](blog/posts/2026-08-07-vLLM V0 到 V1 迁移：在强化学习中纠正偏差前，先确保后端正确性.md)
@@ -2421,6 +2427,7 @@
 - **2026-08-07**: [您自己本来也想提的 Pull Request：用代码智能体加速 MLX 语言模型移植](blog/posts/2026-08-07-您自己本来也想提的 Pull Request：用代码智能体加速 MLX 语言模型移植.md)
 - **2026-08-07**: [仅需 165 美元，跨越 25 个物种训练 mRNA 语言模型](blog/posts/2026-08-07-仅需 165 美元，跨越 25 个物种训练 mRNA 语言模型.md)
 - **2026-08-07**: [使用 Sentence Transformers 训练和微调多模态嵌入与重排模型](blog/posts/2026-08-07-使用 Sentence Transformers 训练和微调多模态嵌入与重排模型.md)
+- **2026-08-07**: [在 Transformers.js 中体验提议中的跨域存储 API](blog/posts/2026-08-07-在 Transformers.js 中体验提议中的跨域存储 API.md)
 - **2026-08-06**: [关键开源包中 AI 披露的过去一年](blog/posts/2026-08-06-关键开源包中AI披露的过去一年.md)
 - **2026-08-06**: [分析 Linux 上 Go 1.27 程序的内存映射](blog/posts/2026-08-06-分析Linux上Go1.27程序的内存映射.md)
 - **2026-08-06**: [构建仅在宿主套间内起效的伪敏捷包装器（第三部分）](blog/posts/2026-08-06-构建仅在宿主套间内起效的伪敏捷包装器（第三部分）.md)
