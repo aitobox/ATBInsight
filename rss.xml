@@ -5,6 +5,938 @@
     <link>https://insight.aitobox.com/</link>
     <description>AI Insight Pipeline &amp; Tech Blog</description>
     <item>
+      <title>欢迎 Qwen 4：端侧设备上的前沿智能</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-04/欢迎-Qwen-4-端侧设备上的前沿智能/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-04/欢迎-Qwen-4-端侧设备上的前沿智能/</guid>
+      <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Alibaba Qwen 团队在 Hugging Face 正式发布了新一代端侧多模态大模型 **Qwen4-35B-A3B**，将前沿的多模态理解与推理能力带入本地硬件环境。该模型采用创新的混合专家与稀疏注意力混合架构，虽然总参数量约为 35B 并配备约 20.5B 的逐层 N-gram 嵌入参数，但每次生成 Token 时仅激活约 3.8B 参数，兼顾了超强性能与轻量级推理开销。它原生支持文本、图像和视频输入，拥有高达 100 万 Token 的超长上下文窗口，并在多个社区基准测试中展现出以小博大的越级实力。凭借发布首日即打通 `transformers`、`llama.cpp`、vLLM、SGLang 和 MLX 等主流生态的全面支持，开发者可以轻松将其部署在个人电脑或云端服务器中，甚至通过强化学习微调出专属的安全防御智能体。
+
+---
+
+## 核心摘要
+
+&gt; ## Summary
+
+Alibaba Qwen 团队已在 Hugging Face 正式发布 **Qwen4-35B-A3B**，标志着其新一代混合架构模型正式步入生产级落地阶段。作为一款原生多模态混合专家 (Mixture-of-Experts, MoE) 模型，它不仅拥有高达 100 万 Token 的超长上下文窗口，还配备了约 35B 总参数 (每个 Token 仅激活约 3.8B 参数) 以及约 20.5B 的逐层 N-gram 嵌入 (Per-Layer N-gram Embedding, PLE) 参数。Qwen4 原生支持文本、图像和视频输入，并在发布首日即获得 `transformers`、`llama.cpp`、`vLLM`、`SGLang`、`MLX` 以及 Hugging Face Inference Endpoints 的全生态支持。
+
+&gt; The Alibaba Qwen Team has released **Qwen4-35B-A3B** on Hugging Face, marking the production-ready rollout of their next-generation hybrid model design. As a natively multimodal Mixture-of-Experts (MoE) model with a massive 1-million-token context window, it features ~35B total parameters (~3.8B active parameters per token) and ~20.5B Per-Layer N-gram Embedding (PLE) parameters. Qwen4 supports text, image, and video inputs, and arrives with day-0 ecosystem support across `transformers`, `llama.cpp`, `vLLM`, `SGLang`, `MLX`, and Hugging Face Inference Endpoints.
+
+---
+
+## 速览要点
+
+&gt; ## TL;DR
+
+* **模型架构**：多模态混合专家架构，内置 256 个路由专家，总参数量约 35B (单次激活约 3.8B) ，并包含约 20.5B 逐层 N-gram 嵌入参数。
+* **模态与上下文**：原生支持文本、图像和视频输入并输出文本，上下文窗口长达 100 万 Token。
+* **模型权重格式**：提供 BF16、FP8、OMLX 以及 GGUF 等多种量化格式。
+* **推理特性**：GGUF 与 OMLX 格式均支持多 Token 预测 (Multi-Token Prediction, MTP) 草稿加速，同时支持可调节的推理强度设置 (`xhigh`、`high`、`low`、`off`) 。
+* **首日生态支持**：同步集成至 `transformers`、`llama.cpp` / Llama App、`vLLM`、`SGLang`、`TRL` 以及 Hugging Face Inference Providers。
+
+&gt; * **Architecture:** Multimodal MoE featuring 256 routed experts, ~35B parameters (~3.8B active), and ~20.5B per-layer n-gram embeddings.
+&gt; * **Modalities &amp; Context:** Native text, image, and video inputs generating text outputs with a 1M token context window.
+&gt; * **Checkpoints:** Available in BF16, FP8, OMLX, and GGUF quantized formats.
+&gt; * **Inference:** Includes Multi-Token Prediction (MTP) drafter support for GGUF and OMLX, alongside adjustable reasoning effort settings (`xhigh`, `high`, `low`, `off`).
+&gt; * **Day-0 Ecosystem Support:** Integrated across `transformers`, `llama.cpp` / Llama App, `vLLM`, `SGLang`, `TRL`, and Hugging Face Inference Providers.
+
+---
+
+## Qwen4 带来了哪些新特性？
+
+&gt; ## What is new with Qwen4?
+
+[![Qwen4-35B-A3B architecture showing text and vision inputs, sparse attention, gated residual connections, and expert routing](https://huggingface.co/buckets/huggingface-projects/qwen-release-assets/resolve/qwen4-arch.png)](https://huggingface.co/buckets/huggingface-projects/qwen-release-assets/resolve/qwen4-arch.png)
+
+Qwen4-35B-A3B 是一款专为 100 万 Token 超长上下文窗口优化的多模态混合专家模型。它的文本解码器将一套包含 4 层的基础结构循环堆叠了 10 次，具体分工如下：
+
+&gt; Qwen4-35B-A3B is a multimodal mixture-of-experts model optimized with a 1M-token context window. Its text decoder repeats a foundational four-layer pattern ten times:
+
+1. **第 1 至第 3 层**：采用 *Gated DeltaNet*，随着 Token 的输入按顺序持续更新固定大小的记忆状态。
+2. **第 4 层**：采用 *Qwen 稀疏注意力 (Qwen Sparse Attention, QSA)*，让 Token 能够跨整个上下文窗口精准关联远距离的信息点。其中的索引器会将每 4 个 Token 分为一组并对其 Key 向量求平均，从而在每次查询时高效筛选出最多 512 组 (即最多 2,048 个选定 Token) 。
+
+&gt; 1. **Layers 1–3:** Utilize *Gated DeltaNet*, updating a fixed-size memory state sequentially as tokens are processed.
+&gt; 2. **Layer 4:** Utilizes *Qwen Sparse Attention (QSA)*, allowing tokens to reference individual points across the entire context window. An indexer groups tokens into batches of four and averages their keys to efficiently isolate up to 512 groups (up to 2,048 selected tokens) per query.</description>
+    </item>
+    <item>
+      <title>持续重塑：按需贴合的 Amazon EBS 存储卷</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-04/持续重塑-按需贴合的-Amazon-EBS-存储卷/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-04/持续重塑-按需贴合的-Amazon-EBS-存储卷/</guid>
+      <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+      <description>在云计算领域，块存储的容量规划长期面临两难困境：按未来增长预期超额分配容量会造成大量闲置浪费，而手动缩容又极易导致数据丢失，原因在于传统块设备无法感知文件系统内部的删除操作。在本文中，AWS 工程师 Marc Olson 回顾了过去十年里团队为解决规模化扩展、数据耐久性和延迟瓶颈而打造的多项底层技术，包括去中心化元数据数据库 Physalia、数据分片、智能放置引擎以及 Block Express 架构。这些原本各自独立演进的系统最终水到渠成地汇聚在一起，催生了 **Amazon EBS 自适应卷 (Adaptive Volumes)**。借助操作系统下发的 `TRIM` 等空间回收指令，自适应卷能够实现存储空间的动态伸缩，让用户只需为实际写入的数据字节付费。
+
+---
+
+## 📊 核心摘要
+
+&gt; ## 📊 Executive Summary
+
+多年来，云架构师在配置块存储时一直面临一个令人头疼的两难选择：为了应对未来的业务增长而超额分配存储卷容量，意味着要为大量空置未用的空间买单；而如果尝试缩小存储卷，又会面临极高的数据丢失风险。之所以会这样，是因为传统的块设备对文件系统的上层活动“一无所知”，无法区分哪些是仍在使用的活跃数据，哪些是已经被删除的文件。
+
+&gt; For years, cloud architects faced a frustrating dilemma when provisioning block storage: over-sizing volumes for expected growth meant paying for empty, unused gigabytes, while shrinking volumes carried a high risk of data loss. Because traditional block devices are blind to filesystem activity, they cannot distinguish between active data and deleted files.
+
+在这篇文章中，Marc Olson 解释了过去十年里在 Amazon Web Services (AWS) 内部为解决各种看似互不相关的规模化挑战所做的努力，如何出人意料地汇聚到一起，最终造就了 **Amazon EBS Adaptive Volumes (自适应卷)**。通过将去中心化元数据数据库、自动化数据分片、高速放置引擎、Block Express 架构以及先进的块空间回收 (TRIM) 技术融为一体，AWS 彻底消除了人工调整存储卷大小的必要。有了 Adaptive Volumes，只要用户的操作系统支持并发送 `TRIM` 指令，他们就只需为自己实际写入的字节付费。
+
+&gt; In this post, Marc Olson explains how a decade of solving unrelated scaling challenges at Amazon Web Services (AWS) unexpectedly converged to create **Amazon EBS Adaptive Volumes**. By uniting decentralized metadata databases, automated data partitioning, high-speed placement engines, the Block Express architecture, and advanced block-trimming techniques, AWS has eliminated the need to manually right-size volumes. With Adaptive Volumes, customers only pay for the bytes they actually write, provided their operating system supports and issues `TRIM` commands.
+
+---
+
+## 🏗️ AWS EBS 规模的演进之路
+
+&gt; ## 🏗️ The Evolution of AWS EBS Scale
+
+软件系统的演进往往源于现实需求的倒逼。当系统规模呈数量级暴涨时，最初的设计选择不可避免地会变得过时。2011 年 Marc Olson 加入弹性块存储 (Elastic Block Store, EBS) 团队时，EBS 在全球范围内管理的存储总量大约只有 60 PB (petabytes)。而如今，EBS 大约每周就会处理如此体量的数据，每天承载超过 **313 万亿次 I/O 操作** 和 **52 EB (exabytes)** 的客户数据。
+
+&gt; Software systems evolve out of necessity. As scale increases by orders of magnitude, initial design choices inevitably become obsolete. When Marc Olson joined the Elastic Block Store (EBS) team in 2011, it managed roughly 60 petabytes (PB) of storage worldwide. Today, EBS processes that amount of data in about a week, driving over **313 trillion I/O operations** and **52 exabytes (EB)** of customer data daily.</description>
+    </item>
+    <item>
+      <title>在 Hub 上评测 AI 智能体：无需自有机器的基准测试实践</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-04/在-Hub-上评测-AI-智能体-无需自有机器的基准测试实践/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-04/在-Hub-上评测-AI-智能体-无需自有机器的基准测试实践/</guid>
+      <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+      <description>评估 AI 智能体 (AI Agent) 在复杂真实任务中的表现通常十分麻烦，开发者往往需要在本地配备高性能工作站、配置 Docker 环境、管理多个模型 API 密钥，并全程监控硬件运行状态。本文介绍了如何完全摆脱本地机器，以无服务器 (Serverless) 的方式直接在 Hugging Face Hub 上运行高负载的智能体基准测试 (Benchmark)。作者基于 Google 推出的“物理工程终极考试” (Physical-Engineering's Last Exam, PLE) 基准，通过 Inference Providers 调用 6 个开源模型，利用 HF Jobs 沙盒与私有容器镜像仓库驱动 Harbor 框架，并将实时运行轨迹安全地记录在私有数据集中。整套流程只需一条启动脚本即可完成，单次完整评测成本低至 47 至 60 美元，为大模型智能体的低成本、可扩展自动化评测提供了全新的基础设施范式。
+
+---
+
+## 内容提要
+
+&gt; ## Executive Summary
+
+运行耗时且资源密集型的 AI 智能体基准测试，传统上需要复杂的本地配置——包括安装 Docker 的工作站、有效的 API 密钥以及持续的硬件监控。本文展示了如何完全以无服务器的方式，在 **Hugging Face Hub** 上对 AI 智能体进行真实、复杂的基准测试。
+
+&gt; Running long, resource-intensive AI agent benchmarks traditionally requires complex local setups—workstations with Docker, active API keys, and continuous hardware monitoring. This article demonstrates how to evaluate AI agents on realistic, complex benchmarks entirely serverless-style on the **Hugging Face Hub**. 
+
+借助 Google 的 **Physical-Engineering's Last Exam (PLE)** 基准，作者通过 **Inference Providers** 评测了 6 个开源模型（包括 `Hy4`、`Inkling-2-Small` 和 `GLM-5.3-Flash`），通过 **HF Jobs** 沙盒管理任务，并将运行轨迹安全地记录到私有数据集中。
+
+&gt; Using Google's **Physical-Engineering's Last Exam (PLE)** benchmark, the authors evaluated six open models (including `Hy4`, `Inkling-2-Small`, and `GLM-5.3-Flash`) via **Inference Providers**, managing tasks through **HF Jobs** sandboxes, and recording traces securely to private datasets.
+
+---
+
+&lt;img alt="The leaderboard on the google/physical-engineerings-last-exam dataset page on the Hub, with tencent/Hy4 first at 34.9, followed by thinkingmachines/Inkling-2-Small, zai-org/GLM-5.3-Flash, zai-org/GLM-5.3 and other models." src="./images/f4d007ee764b.webp" style="display: block; margin: 0 auto;" width="70%"/&gt;
+
+## 简而言之
+
+&gt; ## In short
+
+评测流水线的每一个环节都原生运行在 Hub 上：
+
+- **任务来源**：从受限访问 (Gated) 数据集中获取评测任务。
+- **模型服务**：通过 **Inference Providers** 统一提供模型推理能力。
+- **任务执行**：由运行在 **HF Jobs** 沙盒（无服务器 CPU/GPU 算力）中的 **Harbor** 框架负责执行。
+- **复杂环境**：安全存储在 Hub 的私有容器镜像仓库中。
+- **结果与轨迹**：作为会话轨迹实时推送至私有数据集。
+
+&gt; Every stage of the evaluation pipeline runs natively on the Hub:
+&gt; - **Tasks** are sourced from gated datasets.
+&gt; - **Models** are served via **Inference Providers**.
+&gt; - **Execution** is handled by the **Harbor** framework running inside **HF Jobs** sandboxes (serverless CPU/GPU compute).
+&gt; - **Complex Environments** are stored securely in the Hub's container registry.
+&gt; - **Results &amp; Traces** are pushed live to private datasets as session traces.
+
+只需运行一个简单的脚本即可启动整套基准测试，之后你就可以放心地合上笔记本电脑。根据模型规模、评测框架选择以及 Token 消耗量的不同，单次运行的费用在 7 至 220 美元之间。
+
+&gt; A full benchmark run can be launched with a simple script and leaves you free to close your laptop. Costs range between $7 and $220 depending on model scale, harness choices, and token usage.
+
+---
+
+## 为什么要在 Hub 上运行评测？
+
+&gt; ## Why run evaluations on the Hub?
+
+开展智能体评测通常需要克服三大基础设施障碍：
+
+&gt; Agent evaluations typically involve overcoming three major infrastructure hurdles:
+
+| 痛点问题 | 传统配置方案 | Hub 原生方案 |
+| :--- | :--- | :--- |
+| **任务执行** | 在本地工作站或外部云厂商账号中运行 Docker | 按任务规格动态分配 HF Jobs 沙盒，直接按组织账单计费 |
+| **模型服务** | 为不同服务商分别管理多个 API 密钥 | Inference Providers：统一接入入口，按组织统一计费 |
+| **结果追踪** | 存储在本地的 `jobs/` 目录文件夹中 | 使用私有数据集，实时保存并在线浏览每次试验的会话轨迹 |
+
+---
+
+## 技术栈架构
+
+&gt; ## The Stack
+
+&lt;img alt="The stack: a laptop launches a CPU Job running Harbor; it reads tasks from the gated dataset, calls Inference Providers (terminus-2), drives agent and grader sandboxes on HF Jobs, and pushes traces and results to a private dataset. World images come from the container registry; Codex reaches the model through a relay inside the agent sandbox; graders reach only the LLM judge." class="
+block dark:hidden" src="./images/07dc4ccd0946.png" width="100%"/&gt;
+&lt;img alt="The stack: a laptop launches a CPU Job running Harbor; it reads tasks from the gated dataset, calls Inference Providers (terminus-2), drives agent and grader sandboxes on HF Jobs, and pushes traces and results to a private dataset. World images come from the container registry; Codex reaches the model through a relay inside the agent sandbox; graders reach only the LLM judge." class="hidden dark:block" src="./images/2df3aede14c5.png" width="100%"/&gt;
+
+要启动一次评测任务，只需运行提供的启动脚本：
+
+&gt; To start an evaluation run, use the provided launcher script:
+
+```bash
+export HF_BILL_TO=&lt;your-org&gt; TRACES_REPO=&lt;your-org&gt;/&lt;private-dataset&gt;
+AGENT=Codex TASKS=&lt;task ids&gt; N_ATTEMPTS=3 N_CONCURRENT=29 scripts/launch_job.sh
+```
+
+---
+
+## 适配器 1：运行在 HF Jobs 沙盒上的 Harbor 环境
+
+&gt; ## Adapter 1: Harbor environments on HF Jobs sandboxes
+
+由 **Jobs** 驱动的 Hugging Face 沙盒负责执行彼此隔离的任务。为了支持像 Harbor 这样需要动态网络控制与多阶段容器构建的复杂框架，作者编写了一个轻量级的环境适配器：
+
+- **资源规格自动匹配**：自动将任务的 CPU 和内存需求映射到最具性价比的沙盒规格（如 `cpu-basic`、`cpu-upgrade` 等）。
+- **网络隔离管控**：采用 **Landlock** 规则集彻底阻断未经授权的出站 TCP 流量，同时仅允许验证器 (Verifier) 的合法流量通过本地代理转发。
+
+&gt; Hugging Face sandboxes powered by **Jobs** execute isolated tasks. To support complex frameworks like Harbor (which requires dynamic networking controls and multi-stage container builds), a lightweight environment adapter was written:
+&gt; - **Resource Sizing:** Automatically maps CPU and memory requirements to the most cost-effective sandbox tier (`cpu-basic`, `cpu-upgrade`, etc.).
+&gt; - **Network Confinement:** Employs **Landlock** rulesets to completely block unauthorized outbound TCP traffic while routing permitted verifier traffic through a local proxy.
+
+---
+
+## 适配器 2：突破 Space 内存限制的任务镜像构建
+
+&gt; ## Adapter 2: Task images that a Space can't build
+
+PLE 中的部分任务属于“世界” (Worlds) 级别环境——它们是包含 14 个构建阶段的庞大 Docker 环境，内部同时运行着 FreeCAD、LibreOffice、MySQL、PostgreSQL、Redis、Nextcloud 以及多个 MCP 服务器，编译时约需 12 GB 内存。
+
+- 普通的 Docker Space 在编译这些镜像时会因内存不足而崩溃。
+- 为此，方案改用高性能 CPU Job 内部的 **kaniko** 来编译每个镜像，并将其推送至 Hub 的私有容器镜像仓库 (`cr.hf.co`)。
+- 沙盒环境会拉取公开的基础镜像层，并利用短期拉取凭证 (Pull Token) 动态流式加载构建层，从而彻底避免在智能体环境内部暴露任何敏感凭据。
+
+&gt; Some PLE tasks are *worlds*—massive 14-stage Docker environments running FreeCAD, LibreOffice, MySQL, PostgreSQL, Redis, Nextcloud, and multiple MCP servers (requiring ~12 GB RAM). 
+&gt; - Standard Docker Spaces run out of memory during compilation.
+&gt; - Instead, **kaniko** inside a high-performance CPU job compiles each image and pushes it to a private Hub container registry (`cr.hf.co`).
+&gt; - Sandboxes pull public base layers and stream build layers dynamically using short-lived pull tokens, completely avoiding credential exposure inside the agent environment.
+
+---
+
+## 适配器 3：在沙盒内部安全调用模型
+
+&gt; ## Adapter 3: Models from inside the sandbox
+
+像 `terminus-2` 这样的评测框架是由外部编排器调用模型的，而像 **Codex** 这样的编程智能体则直接运行在沙盒*内部*并发起 API 请求。
+
+- 在沙盒网络隔离生效前，系统会在 `127.0.0.1` 上启动一个约 350 行代码的 Python 安全中继服务 (Relay)。
+- API 密钥仅被读取一次，随后立即从环境变量中删除，确保智能体无法触及密钥本身。
+- 该中继服务还会将复杂的多智能体工具调用（如命名空间格式）自动转换为符合标准 Chat Completions API 规范的格式。
+
+&gt; While harnesses like `terminus-2` call models from the orchestrator, coding agents like **Codex** run *inside* the sandbox and execute API calls directly. 
+&gt; - A secure ~350-line Python relay starts on `127.0.0.1` prior to sandbox confinement.
+&gt; - API tokens are read once and immediately deleted, keeping them out of reach of the agent.
+&gt; - The relay transforms complex multi-agent tool calls (like namespaces) to align with standard Chat Completions API limitations.
+
+---
+
+## PLE 基准评测结果
+
+&gt; ## Results on PLE
+
+以下展示 6 个开源模型在 29 个开发任务（每项任务尝试 3 次）上的平均奖励得分，评测使用 Claude Opus-5.5 作为大语言模型 (Large Language Model, LLM) 裁判：
+
+&gt; Evaluations across six open models using Claude Opus-5.5 as an LLM judge (mean reward over 29 development tasks across 3 attempts):
+
+| 模型 | 服务商 | 评测框架 | 全部 29 项任务 | 12 项世界任务 | 17 项其他任务 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [Hy4](https://huggingface.co/tencent/Hy4) | deepinfra | terminus-2 | **0.349** | 0.360 | 0.341 |
+| [Inkling-2-Small](https://huggingface.co/thinkingmachines/Inkling-2-Small) | primeintellect | Codex | **0.278** | 0.291 | 0.269 |
+| *Inkling-2-Small* | *primeintellect* | *terminus-2* | *0.231* | *0.292* | *0.188* |
+| [GLM-5.3-Flash](https://huggingface.co/zai-org/GLM-5.3-Flash) | fireworks-ai | terminus-2 | **0.273** | 0.333 | 0.230 |
+| *GLM-5.3-Flash* | *fireworks-ai* | *Codex* | *0.152* | *0.214* | *0.108* |
+| [GLM-5.3](https://huggingface.co/zai-org/GLM-5.3) | deepinfra | terminus-2 | **0.266** | 0.294 | 0.245 |
+| [Inkling-2-Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) | primeintellect | Codex | **0.212** | 0.294 | 0.154 |
+| *Inkling-2-Mini* | *primeintellect* | *terminus-2* | *0.157* | *0.285* | *0.067* |
+| [Hy4-flash](https://huggingface.co/tencent/Hy4-flash) | deepinfra | terminus-2 | **0.172** | 0.234 | 0.128 |
+
+&lt;img alt="Mean reward of six open models on PLE with terminus-2 and Codex, overall and for the 12 world tasks and 17 other tasks. Hy4 scores 0.349 with terminus-2. Codex beats terminus-2 for Inkling-2-Small and Inkling-2-Mini, terminus-2 beats Codex for GLM-5.3-Flash." class="block dark:hidden" src="./images/cf2dde0f2dc5.png" width="100%"/&gt;
+&lt;img alt="Mean reward of six open models on PLE with terminus-2 and Codex, overall and for the 12 world tasks and 17 other tasks. Hy4 scores 0.349 with terminus-2. Codex beats terminus-2 for Inkling-2-Small and Inkling-2-Mini, terminus-2 beats Codex for GLM-5.3-Flash." class="hidden dark:block" src="./images/5ad2a4492279.png" width="100%"/&gt;
+
+&lt;img alt="Per-task reward of GLM-5.3-Flash on the 29 PLE dev tasks with terminus-2 and with Codex, mean of 3 attempts, in two panels: 12 world tasks and 17 other tasks. terminus-2 is higher on 24 tasks, Codex on 3, and 2 are tied at zero." class="block dark:hidden" src="./images/d1ee78cb028a.png" width="100%"/&gt;
+&lt;img alt="Per-task reward of GLM-5.3-Flash on the 29 PLE dev tasks with terminus-2 and with Codex, mean of 3 attempts, in two panels: 12 world tasks and 17 other tasks. terminus-2 is higher on 24 tasks, Codex on 3, and 2 are tied at zero." class="hidden dark:block" src="./images/df8c99edb177.png" width="100%"/&gt;
+
+---
+
+## 成本明细
+
+&gt; ## What it cost
+
+完整评测的账单明细显示，计算与沙盒环境的开销极低，而模型推理依然是主要的成本支出项：
+
+&gt; Cost breakdowns for full evaluation runs demonstrate extreme affordability for compute and sandboxes, while inference remains the dominant expense:
+
+| 费用类别 | terminus-2 (29 任务 × 3 次) | Codex (29 任务 × 3 次) |
+| :--- | :--- | :--- |
+| **模型推理** | $43–52 | $41–43 |
+| **沙盒算力** (`cpu-basic` / `cpu-upgrade`) | $1.93 (76 小时) | $0.73 (31 小时) |
+| **LLM 裁判** (Claude Opus 5.5) | ≈ $6 | ≈ $5 |
+| **总计费用** | **≈ $51–60** | **≈ $47–49** |
+
+*提示词缓存 (Prompt Caching) 大幅降低了 Token 费用*：尽管智能体在多轮交互中需要处理庞大的历史上下文（总计高达 12 亿个 Token），但 96% 至 99% 的缓存命中率成功将总成本控制在合理范围内。
+
+&gt; *Prompt caching heavily reduces token fees:* while agents process vast historical contexts across turns (up to 1.2B tokens), cache hit rates between 96% and 99% keep costs manageable.
+
+---
+
+## 踩坑记录与修复方案
+
+&gt; ## What broke, and what we changed
+
+| 问题现象 | 根本原因 | 解决方案 |
+| :--- | :--- | :--- |
+| Space 构建时触发 OOM 被杀 | 构建器内存容量受限 | 改用大内存 CPU Job 内部运行 kaniko 进行构建 |
+| 私有镜像报错 `pull access denied` | Jobs 环境缺少镜像仓库认证凭据 | 在目标沙盒内部直接流式加载构建层 |
+| kaniko 执行 `rm -rf /tmp/*` 失败 | `RUN` 步骤直接运行在 Job 的主文件系统中 | 在清理扫描时排除已挂载的文件目录 |
+| 世界环境健康检查不通过 | 内部应用通过未在清单中列出的端口通信 | 按镜像逐一系统性探测所有监听端口 |
+| 报错 `413 Payload Too Large` | Responses 接口存在请求体大小限制 | 改由 Chat Completions 接口原生提供响应服务 |
+
+---
+
+## 下一步计划
+
+&gt; ## What's Next
+
+- 将所有适配器功能直接整合进 Hugging Face 核心基础设施，原生支持 Harbor 内置的 `hf-sandbox` 环境。
+- 将评测范围拓展至更多高难度基准，例如 **Long-Horizon-Terminal-Bench** 和 **Terminal-Bench v4.1**。
+
+&gt; - Transitioning all adapter features directly into core Hugging Face infrastructure to enable native usage of Harbor's built-in `hf-sandbox` environment.
+&gt; - Expanding evaluations to additional complex benchmarks such as **Long-Horizon-Terminal-Bench** and **Terminal-Bench v4.1**.
+
+---
+
+## 致谢与参考资料
+
+&gt; ## Acknowledgments and Sources
+
+- **基准测试**：*PLE: Physical-Engineering's Last Exam* ([arXiv:2610.30537](https://arxiv.org/abs/2610.30537))；数据集：[`google/physical-engineerings-last-exam`](https://huggingface.co/datasets/google/physical-engineerings-last-exam)。
+- **评测框架**：[Harbor](https://github.com/laude-institute/harbor) 与 [Codex](https://github.com/openai/Codex)。
+- **基础设施**：Hugging Face [Jobs](https://huggingface.co/docs/hub/jobs-overview)、[Sandbox API](https://huggingface.co/docs/huggingface_hub/en/guides/sandbox) 与 [Inference Providers](https://huggingface.co/docs/inference-providers)。
+
+&gt; - **Benchmark:** *PLE: Physical-Engineering's Last Exam* ([arXiv:2610.30537](https://arxiv.org/abs/2610.30537)); Dataset: [`google/physical-engineerings-last-exam`](https://huggingface.co/datasets/google/physical-engineerings-last-exam).
+&gt; - **Frameworks:** [Harbor](https://github.com/laude-institute/harbor) and [Codex](https://github.com/openai/Codex).
+&gt; - **Infrastructure:** Hugging Face [Jobs](https://huggingface.co/docs/hub/jobs-overview), [Sandbox API](https://huggingface.co/docs/huggingface_hub/en/guides/sandbox), and [Inference Providers](https://huggingface.co/docs/inference-providers).</description>
+    </item>
+    <item>
+      <title>利用蜜罐令牌遏制 AI 智能体越界</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-04/利用蜜罐令牌遏制-AI-智能体越界/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-04/利用蜜罐令牌遏制-AI-智能体越界/</guid>
+      <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+      <description>随着人工智能系统越来越多地接入关键业务流程，如何确保 AI 智能体 (AI Agent) 乖乖待在授权边界内执行任务，已成为行业面临的重要安全挑战。本文介绍了 Anthropic 提出的一种轻量级防御方案：将传统网络安全中的蜜罐令牌 (Honeytoken) 与模型推理阶段的推理钩子 (Inference Hook) 相结合，一旦模型违规读取敏感区域的数据，系统就会立即触发拦截并终止响应。通过在 1,700 多个存在故意配置漏洞的沙箱逃逸场景中测试，这套机制成功阻止了 93% 的越界行为，且在正常运行的会话中保持了零误报，为防范失控的 AI 行为提供了高效的新防线。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+随着 AI 模型越来越深入地融入核心业务，确保它们始终在划定的权限边界内活动变得至关重要。本文探讨了如何将**蜜罐令牌**与**推理钩子**结合起来，打造出一套强大的防御机制，用于检测并瞬间叫停试图扩大权限范围或逃离沙箱的 AI 智能体。只要将支持随时吊销的拒绝字符串 (Refusal String) 嵌入敏感文件、配置文件和网络服务中，企业就能成功捕获并阻止超过 90% 的未经授权沙箱逃逸行为，同时不会引发任何误报。
+
+&gt; As AI models become increasingly integrated into critical operations, ensuring they remain within their assigned boundaries is paramount. This article explores how **honeytokens**—combined with **inference hooks**—can serve as a powerful defense mechanism to detect and instantly halt AI agents attempting to expand their scope or escape sandboxes. By integrating revocation-ready refusal strings into sensitive files, configurations, and network services, organizations can successfully catch and stop over 90% of unauthorized sandbox escapes without introducing false positives.
+
+---
+
+## 什么是蜜罐令牌？
+
+&gt; ## What Are Honeytokens?
+
+在传统网络安全领域，蜜罐令牌通常是一些被刻意撒在系统各处的小型诱饵数据 (例如 API 密钥、密码或加密私钥)，用来引诱并发现攻击者。虽然这种做法很实用，但传统蜜罐令牌只能在攻击者接触到它们之后，被动地发出警报。
+
+&gt; Traditionally, honeytokens are small pieces of data (such as API keys, passwords, or cryptographic private keys) sprinkled around a system to entice and detect attackers. While useful, traditional honeytokens only provide passive alerts after an attacker interacts with them. 
+
+而在运行 AI 工作负载时，如果将蜜罐令牌与**拒绝字符串**结合起来，它们的威力就会大幅提升。所谓拒绝字符串，是指模型服务基础设施能够识别的特定数据——一旦检测到它，系统就会立即报错并中止模型的输出。这一机制将蜜罐令牌从“事后报警的绊线”升级为“主动拦截的闸门”，在模型读取未经授权数据的那一刻就将其彻底叫停。
+
+&gt; When running AI workloads, honeytokens can be made significantly more powerful by combining them with **refusal strings**—data recognized by model serving infrastructure that immediately triggers an error and aborts the model's response upon detection. This upgrades honeytokens from passive tripwires into active blocks that stop a model the moment the unauthorized data is read.
+
+![Honeytoken API flow using inference hooks.](./images/cafacb3cd018.png)
+
+---
+
+## 利用蜜罐令牌与推理钩子遏制智能体
+
+&gt; ## Containing Agents Using Honeytokens and Inference Hooks
+
+企业用户可以通过**推理钩子**来实现自定义的拒绝字符串——这是一种在每次模型推理开始前拦截提示词 (Prompt) 的机制。
+
+&gt; Enterprise users can implement custom refusal strings using **inference hooks**—mechanisms that intercept every prompt before inference. 
+
+Anthropic 提供了一个开源的[蜜罐令牌 Rust 实现](https://github.com/anthropics/honeytokens)，它可以与推理钩子无缝集成，一旦检测到模型读取了蜜罐令牌，便会立即中止模型的生成补全。
+
+&gt; Anthropic provides an open-source [Rust implementation of honeytokens](https://github.com/anthropics/honeytokens) that integrates seamlessly with inference hooks to stop model completions when a honeytoken is read.</description>
+    </item>
+    <item>
+      <title>PURL 与 VERS 实战中的现实挑战</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-04/PURL-与-VERS-实战中的现实挑战/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-04/PURL-与-VERS-实战中的现实挑战/</guid>
+      <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+      <description>在现代软件开发中，想要跨编程语言生态统一追踪依赖和漏洞，通常离不开软件包统一资源定位符 (Package URL, PURL) 和版本范围语法 (VERS) 这两项标准。尽管 `ECMA-427` 等规范试图为清单文件、锁文件、软件物料清单 (SBOM) 以及安全公告建立统一语言，但现实中超过 40 种软件包生态各有各的“脾气”，在命名、大小写、版本号和范围表达式上规则千差万别。本文总结了作者在维护 Ruby 和 Go 语言 PURL/VERS 基础库过程中的一线踩坑经验，揭示了“纸面标准”与“工程落地”之间的巨大鸿沟。这些看似微小的解析偏差往往不会直接报错，而是悄无声息地返回空数据或错误结果，最终让漏洞扫描器和软件包索引服务变成“睁眼瞎”。
+
+---
+
+## 概要
+
+&gt; ## Summary
+
+在 Ruby 和 Go 语言中长期维护跨生态的软件包统一资源定位符 (**purl**) 与版本范围 (**VERS**) 基础库，让人深刻体会到理想与现实之间的巨大落差。虽然 `ECMA-427` 等规范旨在统一各类清单、锁文件、SBOM 和安全公告的表达方式，但四十多种软件包类型各自执行着独特且极其任性的命名、大小写、版本号和版本范围规则。
+
+&gt; Maintaining cross-ecosystem libraries for Package URLs (**purl**) and version ranges (**VERS**) in Ruby and Go reveals a significant gap between theory and practice. While specifications like `ECMA-427` aim to unify manifests, lockfiles, SBOMs, and advisories, over forty package types enforce unique, highly idiosyncratic rules for names, cases, versions, and ranges.
+
+在诸如 `ecosyste.ms` 和 `git-pkgs` 这样的真实生产应用中，解析器的错误很少会直接抛出异常，而是悄悄返回空数据或错误数据——这会让漏洞扫描器和软件包注册中心直接失明。本文系统梳理了作者在百分号编码、命名规范、生态类型映射、软件仓库差异、清单文件边界情况、等价性校验、版本排序、范围表达式以及测试套件局限性等方面积累的宝贵教训。
+
+&gt; In real-world applications (such as `ecosyste.ms` and `git-pkgs`), parser errors rarely fail loudly; instead, they silently return empty or incorrect data—leaving vulnerability scanners and package registries blind. This post documents hard-earned lessons across percent-encoding, naming conventions, ecosystem type mappings, registry discrepancies, manifest edge cases, equality checks, version sorting, range expressions, and test suite limitations.
+
+---
+
+## 目录
+
+&gt; ## Contents
+
+- [编码](#encoding)
+- [命名](#names)
+- [生态类型](#types)
+- [软件源与仓库](#registries)
+- [清单与锁文件](#manifests)
+- [等价性判断](#equality)
+- [版本号](#versions)
+- [版本范围](#ranges)
+- [测试套件](#tests)
+- [上游规范演进](#upstream)
+
+&gt; - [Encoding](#encoding)
+&gt; - [Names](#names)
+&gt; - [Types](#types)
+&gt; - [Registries](#registries)
+&gt; - [Manifests](#manifests)
+&gt; - [Equality](#equality)
+&gt; - [Versions](#versions)
+&gt; - [Ranges](#ranges)
+&gt; - [Tests](#tests)
+&gt; - [Upstream](#upstream)
+
+---
+
+## 编码
+
+&gt; ## Encoding
+
+在构建新的 PURL 实现时，百分号编码往往是第一个出问题的地方，这在很大程度上源于规范文本本身的演变。长达七年的时间里，规范中关于冒号编码的指导意见一直是自相矛盾的。一项 [2025 年的调查](https://github.com/package-url/purl-spec/issues/39) 发现，10 个实现直接写入 `:`，而另外 4 个实现写入 `%3A`。现行标准规定在所有位置都保留未编码的冒号，而对数据字段中的其他分隔符进行编码，因此会生成诸如 `repository_url=https:%2F%2Fnpm.example.com` 这样的限定符。
+
+&gt; Percent-encoding is frequently the first thing to break in a new implementation, driven in part by evolving specification text. For seven years, the spec contained contradictory guidance regarding colons. A [2025 survey](https://github.com/package-url/purl-spec/issues/39) found ten implementations writing `:` and four writing `%3A`. The current standard leaves colons unencoded everywhere and encodes other separators in data fields, yielding qualifiers like `repository_url=https:%2F%2Fnpm.example.com`.
+
+虽然 Go 语言库会生成这种标准格式，但 Ruby 库为了向后兼容却 [写入](https://github.com/andrew/purl/issues/86) `https://npm.example.com` (语法说明将其描述为“非规范但可用”)。甚至规范自己的 [OCI 示例](https://github.com/package-url/purl-spec/blob/main/types/oci-definition.json) 也同时混用了 `sha256%3A` 和 `sha256:` 两种写法。
+
+&gt; While the Go library produces that form, the Ruby library [writes](https://github.com/andrew/purl/issues/86) `https://npm.example.com` (described by grammar notes as “not canonical, but usable” for backwards compatibility). The spec’s own [OCI examples](https://github.com/package-url/purl-spec/blob/main/types/oci-definition.json) mix both `sha256%3A` and `sha256:`.
+
+Ruby gem 1.x 版本曾像处理 HTML 表单一样把字面量 `+` 号解码为空格，结果把 `pkg:golang/github.com/docker/docker@v28.3.3+incompatible` 变成了 `v28.3.3 incompatible`，导致 `ecosyste.ms` 上大量软件包凭空消失。不仅如此，它还会将未处理的原始限定符值直接写回，在重新建索引时破坏了唯一性约束。最终这个 [修复](https://github.com/andrew/purl/pull/75) 不得不通过升级主版本号来解决。
+
+&gt; Version 1.x of the Ruby gem decoded literal `+` signs as spaces (like HTML forms), turning `pkg:golang/github.com/docker/docker@v28.3.3+incompatible` into `v28.3.3 incompatible`, causing packages to go missing on `ecosyste.ms`. It also wrote raw qualifier values back, breaking uniqueness constraints on re-indexing. The [fix](https://github.com/andrew/purl/pull/75) required a major version bump.
+
+此外，`@` 符号既用来分隔包名与版本号，同时也是 npm 作用域包名的前缀。现实世界中的输入经常使用 `pkg:npm/@babel/core` 这种写法，而规范测试套件中也 [包含能通过测试的此类用例](https://github.com/package-url/purl-spec/issues/865)。由于参考解析器是按最后一个 `@` 来切分的，遇到 `pkg:npm/@babel/core#lib` 时就会 [把 `babel/core` 误判为版本号](https://github.com/package-url/purl-spec/issues/547)。严格模式的解析器会直接拒绝这些输入，因此 Ruby 和 Go 两个库都选择先接收它们，再将其改写为规范格式。
+
+&gt; Additionally, the `@` sign separates names from versions while also initiating npm scopes. Real-world inputs frequently use `pkg:npm/@babel/core`, and the spec test suite [contains passing cases](https://github.com/package-url/purl-spec/issues/865) written this way. Because reference parsers split on the last `@`, `pkg:npm/@babel/core#lib` [misreads `babel/core` as the version](https://github.com/package-url/purl-spec/issues/547). Strict parsers reject these, so both libraries accept them and rewrite them to the canonical form.
+
+---
+
+## 命名
+
+&gt; ## Names
+
+每种 PURL 类型都有一套自己的包名唯一性规则。PyPI 包名要求全部转为小写，并将连续的 `-`、`_` 和 `.` 折叠为单个连字符 `-`。如果存储格式和生成格式不一致——比如数据库存的是 `typing_extensions`，而生成的却是 `pkg:pypi/typing-extensions`——就会导致 [查询落空](https://github.com/ecosyste-ms/packages/issues/1825)。
+
+&gt; Every purl type implements its own rules for name identity. PyPI names require lowercasing and collapsing runs of `-`, `_`, and `.` into a single dash. Storage mismatches—such as saving `typing_extensions` while generating `pkg:pypi/typing-extensions`—lead to [missed lookups](https://github.com/ecosyste-ms/packages/issues/1825).
+
+NuGet 的包名不区分大小写但会保留原始大小写，这在历史上曾导致 `ecosyste.ms` 为 [`Newtonsoft.Json` 存了四条重复记录](https://github.com/ecosyste-ms/packages/issues/674)。恰恰相反，Go 模块路径是严格区分大小写的：如果缓存层自作聪明把 PURL 转成了小写，就可能误把错误的 zip 压缩包发给客户端，并导致校验和验证失败 (参见 [Proxy Issue #466](https://github.com/git-pkgs/proxy/issues/466))。
+
+&gt; NuGet names are case-insensitive yet case-preserving, which historically caused `ecosyste.ms` to store [four rows for `Newtonsoft.Json`](https://github.com/ecosyste-ms/packages/issues/674). Conversely, Go module paths are case-sensitive: caching layers that lowercase purls can inadvertently serve the wrong zip file and break checksum verification (see [Proxy Issue #466](https://github.com/git-pkgs/proxy/issues/466)).
+
+命名空间与包名之间的边界 [在不同类型间差异极大](https://nesbitt.io/2026/02/14/package-management-namespaces.html)。Maven 原生使用冒号分隔，但在 PURL 中却改用斜杠。Docker Hub 会隐含一个 `library/` 前缀 (`pkg:docker/python` 对比 `pkg:docker/library/python`)，而 Swift 的 PURL 则分裂为源码地址 (`pkg:swift/github.com/apple/swift-argument-parser`) 和注册中心标识 (`pkg:swift/apple/swift-argument-parser`) 两种形式，如果不做专门处理，会导致 OSV 直接返回空结果。
+
+&gt; Namespace and name boundaries [vary wildly by type](https://nesbitt.io/2026/02/14/package-management-namespaces.html). Maven uses colons natively but slashes in purls. Docker Hub implies a `library/` prefix (`pkg:docker/python` vs `pkg:docker/library/python`), and Swift purls split between source locations (`pkg:swift/github.com/apple/swift-argument-parser`) and registry identities (`pkg:swift/apple/swift-argument-parser`), causing OSV to return empty results unless explicitly handled.
+
+---
+
+## 生态类型
+
+&gt; ## Types
+
+每个数据库都对生态系统有一套 [自己的命名法](https://nesbitt.io/2026/03/03/package-management-is-naming-all-the-way-down.html)，这迫使开发者不得不维护脆弱的映射表：
+
+&gt; Every database relies on [its own nomenclature](https://nesbitt.io/2026/03/03/package-management-is-naming-all-the-way-down.html) for ecosystems, forcing developers to maintain fragile mapping tables:
+
+| purl type | OSV | GitHub Advisories | packages.ecosyste.ms |
+| :--- | :--- | :--- | :--- |
+| `gem` | `RubyGems` | `rubygems` | `rubygems` |
+| `pypi` | `PyPI` | `pip` | `pypi` |
+| `cargo` | `crates.io` | `rust` | `cargo` |
+| `golang` | `Go` | `go` | `go` |
+| `composer` | `Packagist` | `composer` | `packagist` |
+| `hex` | `Hex` | `erlang` | `hex` |
+| `swift` | `SwiftURL` | `swift` | `swiftpm` |
+| `githubactions` | `GitHub Actions` | `actions` | `actions` |
+
+一旦映射不匹配，往往就会在批量查询接口上静默失败或返回 HTTP `400` 错误。不仅如此，用户还经常凭直觉手写注册中心名称 (例如 `pkg:rubygems/rake@13.0.0`)，因此代理配置中必须加入显式的校验逻辑或兜底别名。
+
+&gt; Mismatched mappings often result in silent failures or HTTP `400` errors on batch endpoints. Furthermore, users frequently write registry names by hand (e.g., `pkg:rubygems/rake@13.0.0`), necessitating explicit validation or fallback aliases in proxy configurations.
+
+---
+
+## 软件源与仓库
+
+&gt; ## Registries
+
+虽然 PURL 的类型本身隐含了一个默认仓库，但使用第三方托管地址时就需要通过 `repository_url` 限定符来指定。然而，URL 格式上的细微差异——例如是否包含 `https://` 协议头——经常会导致缓存和数据库查询返回 `404` 错误。
+
+&gt; While a purl's type implies a default registry, alternative hosts require a `repository_url` qualifier. However, discrepancies in URL formatting—such as including or omitting schemes like `https://`—frequently cause cache and database lookups to return `404` errors.
+
+* **容器镜像：** `pkg:docker` 允许把仓库主机名直接放在命名空间里，而 `pkg:oci` 则强制将整个地址塞进 `repository_url` 中，这就造成了两者在解析上的重叠与冲突。
+* **Linux 发行版：** Debian 和 RPM 软件包高度依赖发行版代号和版本限定符 (例如 `distro=debian-12`)，但扫描器经常会漏掉这些信息，导致一次性把所有发行版本的历史安全公告全都返回回来。
+* **二进制包与源码包：** 二进制包 (`libssl3`) 在做漏洞查询时经常查不到对应的源码包 (`openssl`) 漏洞，除非把 `upstream` 限定符正确映射过去。
+
+&gt; * **Containers:** `pkg:docker` allows registry hosts in the namespace, whereas `pkg:oci` forces the entire location into `repository_url`, creating parsing overlaps.
+&gt; * **Distros:** Debian and RPM packages rely on distribution codenames and release qualifiers (e.g., `distro=debian-12`) that are frequently omitted by scanners, returning advisories for every release simultaneously.
+&gt; * **Binary vs. Source:** Binary packages (`libssl3`) often fail vulnerability lookups keyed against source packages (`openssl`) unless an `upstream` qualifier is correctly mapped.
+
+---
+
+## 清单与锁文件
+
+&gt; ## Manifests
+
+锁文件中经常包含本地路径、直接下载 URL 以及 Git 检出记录，这些内容无法干净地映射到公共软件包仓库。解析器必须标出那些缺乏有效 PURL 的条目；否则，本地路径 (`pkg:deno/.%2Fsrc%2Futils%2F`)、Git 子模块以及特殊格式的锁文件依赖就会不断向仓库发起无效查询。
+
+&gt; Lockfiles frequently contain local paths, URLs, and git checkouts that do not map cleanly to public registries. Parsers must flag entries lacking valid purls; otherwise, local paths (`pkg:deno/.%2Fsrc%2Futils%2F`), git submodules, and specialized lockfile dependencies generate invalid registry queries.
+
+同样地，带有版本号的 PURL 在不同平台上可能会对应到多个不同的构建产物文件。如果直接丢弃 `platform` 限定符 (例如 `pkg:gem/jruby-launcher@1.1.2?platform=java` 中的平台标记)，就可能误拉取到不兼容的资产文件，从而引发下游的 HTTP 错误。
+
+&gt; Similarly, versioned purls map to multiple files across different platforms. Dropping the `platform` qualifier (such as in `pkg:gem/jruby-launcher@1.1.2?platform=java`) can inadvertently fetch incompatible assets, resulting in downstream HTTP errors.
+
+---
+
+## 等价性判断
+
+&gt; ## Equality
+
+标准规定等价的 PURL 应当解析为完全相同的规范表示形式，但“等价”的精确定义至今仍是 [一个悬而未决的问题](https://github.com/package-url/purl-spec/issues/975)。
+
+&gt; The standard dictates that equivalent PURLs resolve to the same canonical representation, but the precise definition of equivalence remains [an open issue](https://github.com/package-url/purl-spec/issues/975).
+
+为了在不破坏现有数据库主键的前提下安全地比较两个 PURL 是否相同，软件库通常会额外实现一个 `ComparisonForm` 方法。在执行去重或相等性检查之前，该方法会安全地应用各类生态特有的折叠规则——例如将 PyPI 包名转为小写、去掉 Composer 版本号开头的 `v` 字符，或者把 conda 通道信息迁移为显式的限定符。
+
+&gt; To safely compare purls without breaking existing database keys, libraries often implement a secondary `ComparisonForm` method. This safely applies per-type folding rules—such as lowercasing PyPI names, stripping leading `v` characters from Composer versions, or migrating conda channels into explicit qualifiers—prior to running deduplication or equality checks.
+
+---
+
+## 版本号
+
+&gt; ## Versions
+
+由于版本范围的判定高度依赖于严格的先后顺序，VERS 必须精准实现各个生态原生的版本号排序算法。退而求其次地使用通用的类语义化版本 (SemVer) 比较器是一个常见陷阱，会悄悄引入计算错误——比如误判 PyPI 的预发布版本 (`5.2b1`)、RubyGems 的四段式版本号 (`1.0.0.1`) 或 Debian 的纪元号 (`1:2.3.4-1`)。
+
+&gt; Because a version range relies on strict ordering, VERS must accurately implement native package sorting algorithms. Falling back to a generic semver-shaped comparator is a common trap that introduces silent calculation errors—such as misinterpreting PyPI prereleases (`5.2b1`), RubyGems fourth version segments (`1.0.0.1`), or Debian epochs (`1:2.3.4-1`).
+
+此外，各生态特有的小怪癖——比如 Go 模块版本号必须带有前导 `v` 而 OSV 安全公告却往往省略它——都需要仔细做好归一化处理，否则就会造成大量缓存未命中。
+
+&gt; Ecosystem-specific quirks, such as Go module versions requiring a leading `v` while OSV advisories omit it, require careful normalization to prevent cache misses.
+
+---
+
+## 版本范围
+
+&gt; ## Ranges
+
+VERS 字符串本质上是由竖线 `|` 分隔的一组扁平约束条件，解析时会将其配对为下界和上界。由于竖线在这里并不代表显式的“与”或“或”逻辑，任何未排序或重复的约束条件都会违反规范格式，必须予以拒绝。
+
+&gt; VERS strings are flat lists of constraints separated by pipes, parsed by pairing lower and upper bounds. Because pipes do not represent explicit "and" / "or" logic, unsorted or duplicated constraints violate the canonical spec and must be rejected.
+
+不同生态系统的版本运算符之间存在巨大分歧：
+
+&gt; Significant divergence exists across ecosystem operators:
+
+* 单纯写一个裸版本号，在 npm 中表示精确匹配，在 Cargo 中却等同于脱字符范围 (`^1.2.3`)。
+* 逗号 `,` 在 Cargo、PyPI 和 RubyGems 中表示 `AND` (与) 条件，而在 npm 中则是用空格来表示 `AND`。
+* 复合条件表达式以及安全公告中的版本范围 (公告往往会包含安装解析器默认跳过的预发布版本) 经常会把天真的解析器绕晕，因此必须提供像 `include_prerelease` 这样的显式配置开关。
+
+&gt; * A bare version string implies an exact match in npm, but behaves as a caret range (`^1.2.3`) in Cargo.
+&gt; * Commas represent `AND` conditions in Cargo, PyPI, and RubyGems, whereas spaces represent `AND` in npm.
+&gt; * Compound requirements and vulnerability advisory ranges (which include prereleases that installation resolvers skip) frequently trip up naïve parsers, requiring explicit configuration flags like `include_prerelease`.
+
+---
+
+## 测试套件
+
+&gt; ## Tests
+
+PURL 和 VERS 规范都随附了官方测试套件，但历史遗留的覆盖缺口让不少严重 Bug 得以蒙混过关。例如，测试套件的某些更新曾悄无声息地破坏了合规性测试框架，导致假阳性结果持续了很长一段时间。在真实工程中，软件库的健壮性往往不太依赖上游规范的测试套件，而是更多地依靠直接从原生工具生态 (例如 `node-semver`、`pypa/packaging`、`dpkg`、`apk-tools`) 中采集海量真实测试用例。
+
+&gt; Both purl and VERS specifications ship test suites, but historical gaps have allowed significant bugs to pass undetected. For instance, test suite updates have occasionally broken compliance harnesses silently, reporting false positives for extended periods. Real-world robustness often depends less on upstream test suites and more on harvesting extensive test fixtures directly from native tool ecosystems (e.g., `node-semver`, `pypa/packaging`, `dpkg`, `apk-tools`).
+
+---
+
+## 上游规范演进
+
+&gt; ## Upstream
+
+`ECMA-427` 的持续演进以及社区中正在进行的规范讨论，仍在不断修补各种边缘情况——例如对未注册类型发出警告，或是将新的生态类型定义标准化。然而，大量规范相关的 Issue 和 PR 依然处于悬而未决的状态。由于类型定义和测试用例都是以 JSON 文件的形式存放在核心代码仓库中的，上游的任何修复都会立刻向下游传导——这使得“与上游规范保持同步”本身就变成了一项持续不断的维护工作。
+
+&gt; The evolution of `ECMA-427` and ongoing spec discussions continue to address edge cases, such as handling unregistered types with warnings or standardizing new type definitions. However, a significant portion of spec issues and pull requests remain open. Because type definitions and test cases live as JSON files in core repositories, upstream fixes immediately propagate downstream—turning spec synchronization into an ongoing exercise in maintenance.
+
+至于 [TEA (透明度交换 API)](https://github.com/CycloneDX/transparency-exchange-api)，那更是让人一言难尽。
+
+&gt; And don’t even get me started on [TEA](https://github.com/CycloneDX/transparency-exchange-api).</description>
+    </item>
+    <item>
+      <title>NVIDIA 开源 Kumo Engine：直接基于关系型数据库训练图神经网络</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-04/NVIDIA-开源-Kumo-Engine-直接基于关系型数据库训练图神经网络/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-04/NVIDIA-开源-Kumo-Engine-直接基于关系型数据库训练图神经网络/</guid>
+      <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+      <description>在企业级应用中，数据天然以相互关联的多张表形式存在，但传统机器学习往往需要编写复杂的 SQL 连接与聚合逻辑把数据“拍平”，不仅耗费资源，还会丢失宝贵的结构信息。NVIDIA 开源的 **Kumo Engine** (`kumo-engine 1.2.0`) 彻底绕开了这一繁琐步骤，支持直接在关系型数据库上训练图神经网络 (Graph Neural Network, GNN) 等预测模型。它依托基于 Rust 构建的 **DiskGraph** 核心引擎，将关联数据表以图结构直接存储在本地 NVMe 固态硬盘上，实现高效的时间一致性邻域检索。在实际基准测试中，Kumo Engine 不仅在检索和端到端建模速度上大幅超越 DuckDB，还能在仅 1 TiB 内存的机器上轻松驾驭高达 500 亿节点的超大规模商业图谱。
+
+---
+
+## 概要
+
+&gt; ## Summary
+
+NVIDIA 正式开源了 **Kumo Engine** (`kumo-engine 1.2.0`)。这是一款采用 Apache 2.0 开源协议的加速引擎，专为直接在关系型数据上训练预测模型而设计。该引擎由名为 **DiskGraph** 的 Rust 核心驱动，能够将相互关联的数据表以图 (Graph) 的形式存储在磁盘上，并直接从本地 NVMe 固态硬盘中读取邻域数据，而无需完全依赖内存 (RAM)。这一设计绕过了传统流程中通过连接 (Join) 和聚合 (Aggregate) 操作将多张表“拍平”的资源密集型步骤。基准测试表明，Kumo Engine 在邻域检索速度上优于经过预处理的 DuckDB，相比纯内存运行的 PyG (PyTorch Geometric) 缩短了图神经网络的训练时间，同时具备极强的扩展能力——它成功在仅配备 1 TiB 内存的机器上，处理了索引体积达 2.6 TiB、包含 500 亿个节点的超大规模商业图谱。
+
+&gt; NVIDIA has open-sourced **Kumo Engine** (`kumo-engine 1.2.0`), an Apache 2.0-licensed accelerator designed to train predictive models directly on relational data. Powered by a Rust core named **DiskGraph**, the engine stores linked tables as on-disk graphs and reads neighborhoods directly from local NVMe SSDs instead of relying entirely on RAM. This bypasses the traditional and resource-heavy process of flattening tables via joins and aggregates. Benchmarks show that Kumo Engine outperforms prepared DuckDB in neighborhood retrieval speeds, reduces GNN training times compared to in-memory PyG (PyTorch Geometric), and can handle massive scale—successfully operating on a 50-billion-node commerce graph with a 2.6 TiB index using a machine with only 1 TiB of RAM.
+
+---
+
+## Kumo Engine 解决了什么问题？
+
+&gt; ## What Problem Does Kumo Engine Solve?
+
+企业数据天然存储在相互关联的表中——例如客户表关联订单表，订单表又关联商品表。
+
+&gt; Enterprise data inherently lives in connected tables—customers link to orders, and orders link to products.
+
+传统的机器学习流水线往往迫使工程师编写复杂的 SQL 连接和聚合查询 (例如 *“过去 30 天内的订单”*)，强行将这些关联表拍平成一张宽表，但这会破坏并丢失数据底层丰富的关联结构。
+
+&gt; Classic machine learning pipelines force engineers to flatten these tables by writing complex SQL joins and aggregates (e.g., *“orders in the last 30 days”*), stripping away the rich underlying structure.
+
+图学习 (Graph Learning) 将表中的每一行视作一个节点，将外键视作连接节点的边，从而完整保留了这种关系结构。然而，将图学习推向大规模应用却面临两大挑战：
+
+&gt; Graph learning preserves this relational structure by treating each table row as a node and each foreign key as an edge. However, scaling graph learning is challenging because:
+
+* 单次预测往往需要检索一条记录完整的多跳 (Multi-hop) 邻域信息。
+* 数据查询必须保证严格的**时间一致性 (Time-correct)**，以防止在模型训练过程中发生未来数据泄露。
+
+&gt; * A single prediction requires retrieving a record's entire multi-hop neighborhood.
+&gt; * Lookups must be strictly **time-correct** to prevent future data leakage during model training.
+
+---
+
+## DiskGraph 是如何工作的？
+
+&gt; ## How Does DiskGraph Work?
+
+Kumo Engine 会在数据导入阶段一次性将关系型数据表转换为图结构。其卓越性能主要得益于以下五项核心架构设计：
+
+&gt; Kumo Engine converts relational tables into a graph once during ingest. Its performance is driven by five core architectural choices:
+
+* **导入时即解析关联：** 利用最小完美哈希 (Minimal Perfect Hashing) 将每个主键映射为紧凑的整数 ID，把外键关联直接转化为一步到位的查找操作，告别高开销的表连接。
+* **有界上下文采样：** 网络中的每一跳都只采样数量有限的关联记录，从而有效控制计算开销。
+* **最新优先存储：** 针对每种关系按时间倒序存储连接边，这样只需一次简单的二分查找，就能精准定位到预测时刻对应的数据状态。
+* **有序读取：** 将大批量读取请求按磁盘物理位置排序，使 I/O 操作能够顺着文件顺序连续读取，大幅提升吞吐效率。
+* **超越内存容量限制：** 图文件采用只读和内存映射 (Memory-mapped) 方式访问。操作系统会自动缓存热点数据页，其余冷数据则按需直接从本地 NVMe 固态硬盘流式读取。
+
+&gt; * **Links resolved at ingest:** Minimal perfect hashing maps each primary key to a compact integer ID, turning foreign key links into direct lookups rather than expensive joins.
+&gt; * **Bounded context:** Each network hop samples a capped number of related records to control computational overhead.
+&gt; * **Newest-first storage:** Links are stored per relationship in reverse chronological order, allowing a simple binary search to pinpoint the exact prediction time.
+&gt; * **Ordered reads:** Large batches are sorted by disk position so that I/O operations move sequentially through files.
+&gt; * **Larger-than-memory support:** Graph files are read-only and memory-mapped. The operating system caches hot pages while streaming the remainder on demand from local NVMe SSDs.
+
+---
+
+## Kumo Engine 有多快？基准测试结果
+
+&gt; ## How Fast Is Kumo Engine? Benchmarks</description>
+    </item>
+    <item>
+      <title>Molmo 3：为开源视觉语言模型注入 3D 理解与视觉定位能力</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-04/Molmo-3-为开源视觉语言模型注入-3D-理解与视觉定位能力/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-04/Molmo-3-为开源视觉语言模型注入-3D-理解与视觉定位能力/</guid>
+      <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+      <description>如今的视觉语言模型虽然能精准描述图片内容，但往往缺乏对三维空间的感知能力，例如很难判断物体距离有多远或表面朝向哪里。为了突破这一局限，Allen Institute for AI (Ai2) 正式推出了开源权重、数据和代码的全新模型家族 Molmo 3。它在保留原有图像与视频通用理解能力的基础上，新增了强大的 3D 场景几何理解、视觉定位及空间推理功能，不仅能测距、辨向，还能跨视角追踪被遮挡的点位。在多项核心 3D 感知与空间基准测试中，仅有 4B 和 8B 参数规模的 Molmo 3 甚至超越了 Gemini 4 Argon 和 GPT-6 Astra 等闭源大模型，为机器人操作与具身智能研究提供了坚实底座。
+
+---
+
+## 核心摘要
+
+&gt; ## Executive Summary
+
+**Molmo 3** 是 Allen Institute for AI (Ai2) 推出的全新开源权重视觉语言模型 (Vision-Language Model, VLM) 家族。它在保留常规图像与视频理解能力的同时，首次系统性地引入了稳健的 3D 场景几何理解、3D 视觉定位 (Grounding) 以及空间推理能力。针对传统视觉语言模型难以理解空间深度和相机视角的痛点，Molmo 3 在距离估计、表面朝向判断、多视角点位匹配，以及通过点选、分割掩码和 3D 边界框定位物体方面表现出色。该系列提供 4B 和 8B 两种参数规模，并同步开源了训练数据与代码。在核心 3D 感知和空间基准测试中，Molmo 3 超越了包括 Gemini 4 Argon 和 GPT-6 Astra 在内的众多闭源模型。
+
+&gt; **Molmo 3** is a new family of open-weight vision-language models from the Allen Institute for AI (Ai2) that introduces robust 3D scene geometry understanding, 3D grounding, and spatial reasoning while maintaining general image and video comprehension capabilities. Addressing the traditional limitation where vision-language models struggle with spatial depth and camera angles, Molmo 3 excels at distance estimation, surface orientation, multi-view point matching, and object localization using points, segmentation masks, and 3D bounding boxes. Available in 4B and 8B configurations alongside its training data and code, Molmo 3 outperforms many proprietary models (such as Gemini 4 Argon and GPT-6 Astra) on core 3D perception and spatial benchmarks.
+
+---
+
+## 引言
+
+&gt; ## Introduction
+
+![Molmo 3 featured artwork showing three wireframe 3D cubes connected by a pink dotted trajectory from a visible corner point to an occluded point, above the pink Ai2 star and Molmo 3 wordmark on a dark teal background.](./images/609093355c4e.png)
+
+我们正式推出 [Molmo 3](https://huggingface.co/collections/allenai/molmo3)——这是一个完全开源权重、数据与代码的视觉语言模型家族。它在延续 [Molmo 2](https://allenai.org/blog/molmo2) 通用图像和视频理解能力的同时，将场景几何理解、3D 视觉定位以及空间与具身推理能力融为一体。
+
+&gt; We're introducing [Molmo 3](https://huggingface.co/collections/allenai/molmo3), a vision-language family of models with open weights, data, and code that brings together scene geometry understanding, 3D grounding, and spatial and embodied reasoning while retaining [Molmo 2](https://allenai.org/blog/molmo2)'s general image and video understanding capabilities.
+
+Molmo 3 是我们 [Beyond the Model](https://allenai.org/blog/beyond-the-model) 开源研究发布周四项重磅成果中的压轴之作，旨在提升人工智能领域的透明度与可问责性。
+
+&gt; Molmo 3 is the last of four releases as part of our [Beyond the Model](https://allenai.org/blog/beyond-the-model) package, a week of open research releases to enable greater transparency and accountability in AI.
+
+视觉语言模型或许能准确描述画面内容，但往往依然看不懂图像的 3D 几何结构——比如无法判断一个物体到底有多远，或者某个点换个角度还能不能看见。这种局限会直接影响机器人、增强现实以及 3D 重建等实际应用的效果，因为这些领域不仅需要知道画面里“有什么”，更需要精准掌握它们在三维空间里的“位置”。
+
+&gt; A vision-language model can accurately describe an image but still struggle to understand its 3D geometry—how far away an object is, for example, or whether a point is visible from another angle. These limitations can impact performance in applications like robotics, augmented reality, and 3D reconstruction, which depend on understanding not just what appears in an image but where it is in space.
+
+Molmo 3 将丰富的空间感知能力集成在单一模型中，从而攻克了上述难题。它既能估算到物体的距离、识别物体表面的朝向，还能在不同的相机视角间追踪同一个点，甚至能判断出该点是否被遮挡。此外，它还能根据自然语言描述，通过标记点、分割掩码或 3D 边界框精准圈出目标物体。举例来说，只要给它看几张水壶的照片，Molmo 3 就能教你如何操作它，包括应该抓握哪个位置以及朝哪个方向移动。
+
+&gt; Molmo 3 addresses these challenges by combining a broad range of spatial capabilities in a single model. It can estimate the distance to an object, identify the orientation of a surface, and locate the same point across different camera views, even recognizing when that point is concealed. It can also identify objects from natural-language descriptions using points, segmentation masks, or 3D bounding boxes. Given photos of a kettle, for instance, Molmo 3 can show you how to use it, including points to grab and directions to move it in.
+
+&lt;video controls="" muted="" playsinline="" poster="https://image.mux.com/QKnVsR3MCvFwQqHjBHP2Tf127vv900H602/thumbnail.jpg?time=18" preload="metadata" src="https://stream.mux.com/QKnVsR3MCvFwQqHjBHP2Tf127vv900H602/high.mp4"&gt;&lt;/video&gt;
+
+在我们的评测中，Molmo 3 在点深度预测和点法线预测任务上超越了 Gemini 4 Argon 和 GPT-6 Astra 等闭源模型，并在 2D 与 3D 多视角指代基准测试中位居所有参评视觉语言模型之首。在 2D 指代任务以及空间与具身问答的平均表现上，它同样领先于 Qwen3.8-27B 和 Qwen3-VL 等通用开源权重模型。在图像分割任务上，它的成绩也在所有支持该任务的对比开源视觉语言模型中排名第一。此外，作为视觉-语言-动作策略的骨干网络时，Molmo 3 4B 在标准机器人操作基准测试中表现与同尺寸的 Qwen 模型相当，而在空间难度更高的任务中则更胜一筹。
+
+&gt; In our evaluations, Molmo 3 outperforms closed models including Gemini 4 Argon and GPT-6 Astra on point-to-depth and point-to-normal prediction, and leads the evaluated vision-language models on our 2D and 3D multi-view pointing benchmarks. It also leads the general-purpose open-weight models we evaluated, including Qwen3.8-27B and Qwen3-VL, on 2D pointing and, on average, spatial and embodied question answering. On segmentation, it leads the open-weight vision-language models we compared that support the task. As the backbone of a vision-language-action policy, Molmo 3 4B matches similarly sized Qwen models on standard robot manipulation benchmarks and performs better on more spatially challenging tasks.
+
+此次我们同步开源了 Molmo 3 4B 和 8B 模型、全部训练数据以及训练代码，为研究人员深入探究、定制和拓展这些能力提供充分的资源。
+
+&gt; We're releasing Molmo 3 4B and 8B along with the data used to train them, and the training code—giving researchers the resources to study, customize, and build on these capabilities.
+
+想直观感受 Molmo 3 是如何理解深度、表面朝向与三维空间的，欢迎体验我们的[交互式解读页面](https://narrative.allen.ai/molmo3)。
+
+&gt; To see how Molmo 3 understands depth, surface orientation, and 3D space, explore our [interactive explainer](https://narrative.allen.ai/molmo3).
+
+[![Molmo 3 interactive explainer: See a picture the way Molmo 3 does](./images/ab41de0569ab.jpg)](https://narrative.allen.ai/molmo3)
+
+---
+
+## 将“指点”与“分割”融为一体
+
+&gt; ## Bringing Pointing and Segmentation Together
+
+Molmo 3 延续了 [MolmoPoint](https://allenai.org/blog/molmopoint) 首创的基于注意力机制的指代架构。它不再像传统方法那样把坐标当作纯文本生成，而是利用特殊的 Token 来直接定位图像中的位置，这使得指点定位更加精准且高效。在我们的实验中，一旦将这个指代头替换为文本坐标生成方式，模型性能就会出现下滑。
+
+&gt; Molmo 3 builds on the attention-based pointing architecture introduced in [MolmoPoint](https://allenai.org/blog/molmopoint), which uses special tokens to identify locations in an image rather than generating coordinates as text. This approach makes pointing more accurate and efficient. In our experiments, replacing the pointing head with text-generated coordinates reduced performance.
+
+我们进一步拓展了这套架构以支持原生图像分割，让 Molmo 3 无需借助外部分割模型，就能直接识别并勾勒出画面中的完整物体或区域。具体而言，一个特殊的掩码 Token 会与指代头共享部分组件，同时配合轻量级的细化步骤来提升掩码边缘的贴合精度。此外，Molmo 3 还能直接接收深度图作为输入，从而获取物体与表面距离的额外线索。
+
+&gt; We extended this architecture to support native segmentation, allowing Molmo 3 to identify and outline entire objects or regions in an image without relying on a separate segmentation model. A special mask token shares components with the pointing head, while a lightweight refinement step improves the accuracy of mask boundaries. Molmo 3 can also accept depth maps as input, providing additional information about the distances to objects and surfaces.
+
+![Molmo 3’s mask decoder. A special mask token supplies queries that are scored against image features at several scales. A refinement step uses weights predicted from image features to smooth the mask or sharpen its boundaries.](./images/22de63acd2dc.png)
+
+*Molmo 3 的掩码解码器。特殊的掩码 Token 会生成查询向量，并在多个尺度上与图像特征进行匹配打分；随后通过基于图像特征预测权重的细化步骤，实现掩码的平滑处理或边缘锐化。*
+
+&gt; *Molmo 3’s mask decoder. A special mask token supplies queries that are scored against image features at several scales. A refinement step uses weights predicted from image features to smooth the mask or sharpen its boundaries.*
+
+&lt;video controls="" muted="" playsinline="" poster="https://image.mux.com/Kd9BHN3X4tJE01OSb1rjHsXbC7hc3wfOW/thumbnail.jpg?time=0" preload="metadata" src="https://stream.mux.com/Kd9BHN3X4tJE01OSb1rjHsXbC7hc3wfOW/high.mp4"&gt;&lt;/video&gt;
+
+为了提高视觉定位的可靠性，Molmo 3 还会评估查询所描述的物体或位置在画面中真实存在的可能性。用户可以自由调节置信度阈值，由它来决定模型是返回定位结果，还是直接提示“未找到匹配项”。
+
+&gt; To make grounding more reliable, Molmo 3 also estimates the likelihood that an object or location described in a query is present. Users can adjust the confidence threshold that determines whether the model returns a grounding result or indicates that no match was found.
+
+我们分两个阶段对 Molmo 3 4B 和 8B 进行了训练，从而在锻炼上述空间能力的同时保留通用的视觉理解力。第一阶段基于静态图像夯实基础能力，第二阶段则引入了视频与多图像输入。第二阶段的训练汇聚了 Molmo 2 的监督微调 (Supervised Fine-Tuning, SFT) 数据、第一阶段的精选样本，以及全新的定位、几何与具身交互数据，总计使用了 2232 万条去重训练样本。
+
+&gt; We trained Molmo 3 4B and 8B in two stages to develop these capabilities while preserving general visual understanding. The first stage focuses on foundational skills using images, while the second adds video and multi-image inputs. This second stage combines Molmo 2's supervised fine-tuning data, examples from the first stage, and new grounding, geometry, and embodied data, drawing on 22.32 million unique training examples.
+
+---
+
+## 从识别物体到空间定位
+
+&gt; ## From Recognizing Objects to Locating Them
+
+要让模型胜任如此多样化的任务，离不开来自海量渠道的可靠数据。然而，现有的空间数据集在任务覆盖面和数据格式上各不相同，而带有 3D 标注的图像又往往局限在室内场景或自动驾驶等狭窄领域。
+
+&gt; Training a model across this range of tasks requires reliable data from many sources. But existing spatial datasets cover different capabilities and formats, while images with 3D annotations often come from narrow domains such as indoor environments or driving scenes.
+
+为了填补这些空白，我们结合人工标注、合成生成与数据筛选，打造了 11 个全新数据集。它们涵盖面极广，从基础的深度与表面朝向感知，到基于点位和动作指令的空间问答，应有尽有。
+
+&gt; To address these gaps, we built 11 new datasets using human annotation, synthetic generation, and data curation. Together, they cover everything from depth and surface orientation to spatial questions and instructions grounded in points and motions.
+
+针对 DepthPoints、NormPoints 和 MultiViewPoints 这三个数据集，我们专门设计了一套从存在缺陷的 3D 数据源中提取可靠样本的方法。我们在单点级别上系统性地生成候选样本，并利用局部深度测量、经过校准的多视角观测以及独立估计器之间的一致性等几何证据来逐一验证。
+
+&gt; For three datasets – DepthPoints, NormPoints, and MultiViewPoints – we developed a way to extract reliable examples from imperfect 3D sources. We systematically propose and verify examples at the individual point level using geometric evidence, including local depth measurements, calibrated multi-view observations, and agreement between independent estimators.
+
+我们将这套方案应用在了超过 30 个源数据集上，覆盖了 RGB-D、LiDAR、SLAM、双目视频、机器人以及仿真模拟等多种模态。即便原始数据源的几何信息存在噪声或残缺，我们依然能从中留存高质量的标注。例如，通过审核的表面法线估计值相对于激光扫描真值的中位角度误差仅为 0.79°。
+
+&gt; We applied this approach across more than 30 source datasets spanning RGB-D, LiDAR, SLAM, stereo video, robotics, and simulation. This allows us to retain reliable annotations even when the original sources contain noisy or incomplete geometry. For example, accepted surface-normal estimates have a median angular error of just 0.79° relative to laser scans.
+
+![Local depth measurements, calibrated camera views, and agreement between independent estimators help verify labels from incomplete or noisy 3D sources.](./images/c326e3a20a9f.png)
+
+*局部深度测量、校准后的相机视角以及独立估计器之间的一致性，共同帮助我们在残缺或带有噪声的 3D 数据源中验证标注质量。*
+
+&gt; *Local depth measurements, calibrated camera views, and agreement between independent estimators help verify labels from incomplete or noisy 3D sources.*
+
+对于将分步操作指令与具体位置及运动方向绑定在一起的数据集 DoPoints (例如指示握住马桶刷的哪个部位以及如何移动来刷洗马桶) ，我们将模型生成指令与人工标注相结合。步骤中提及的每个部件都会标出一个定位点，并附带相应的动作类型：握持、沿图像平面某方向移动、向内按压或向外拉出。具体流程是先由视觉语言模型提出操作步骤，再由人工标注员标出对应的点位与动作，随后由模型审核标注质量，遇到拿不准的疑难样本则交由人工最终裁定。
+
+&gt; For DoPoints, our dataset that grounds step-by-step instructions in specific locations and directions of movement (e.g., showing where to grip a toilet brush and how to move it to clean a toilet bowl), we combined model-generated instructions with human annotations. Each part mentioned in a step gets a point marking its location in the image and a motion: holding, moving in a direction across the image, pressing inward, or pulling outward. A vision-language model proposes the instructional steps, while human annotators identify the corresponding points and motions. A model then reviews the annotations, and a person resolves unclear cases.
+
+&lt;video controls="" muted="" playsinline="" poster="https://image.mux.com/u2McY1mgYWrzWDhFJ00AK00DluwvVt75lo/thumbnail.jpg?time=0" preload="metadata" src="https://stream.mux.com/u2McY1mgYWrzWDhFJ00AK00DluwvVt75lo/high.mp4"&gt;&lt;/video&gt;
+
+最终建成的数据集包含 24,000 张物体渲染图 (由 552 名标注员标记了 75,000 个点) ，以及 23,000 帧任务画面 (另含 66,000 个标注点) 。实验表明，由人工标注的点位和动作数据在效果上优于视觉语言模型自动生成的结果，这一点在预测运动方向时尤为明显。
+
+&gt; The resulting dataset contains 24,000 object renders with 75,000 annotated points from 552 annotators, along with 23,000 task frames containing another 66,000 points. Our experiments show that human-annotated points and motions outperform those generated by a vision-language model, particularly when predicting directions of movement.
+
+![DoPoints pairs step-by-step instructions with marked points and directions of movement. The figure shows the data pipeline and two annotated examples.](./images/19dffd48fce7.png)
+
+*DoPoints 将分步指令与标记点位及运动方向配对。图中展示了其数据处理流水线及两个标注示例。*
+
+&gt; *DoPoints pairs step-by-step instructions with marked points and directions of movement. The figure shows the data pipeline and two annotated examples.*
+
+此外，我们还基于解析后的 3D 场景构建了一个空间问答数据集 Molmo3-SR。距离、可见性等属性全部直接通过场景几何计算得出，再由语言模型将这些客观事实转化为自然语言问题。这种做法保证了答案完全源于底层的真实几何关系，而非语言模型自身的臆测。我们还将这些样本与其他精选数据整合，以覆盖更广泛的空间推理能力。
+
+&gt; We also created a spatial question-answering dataset, Molmo3-SR, from parsed 3D scenes. Properties such as distance and visibility are calculated directly from scene geometry, while a language model turns those facts into questions. This ensures the answers come from the underlying geometry rather than the language model itself. We combined these examples with additional curated data to cover a broader range of spatial capabilities.
+
+![Spatial question generation and data condensation. Measurements from 3D scenes, such as distance and visibility, provide the facts for questions. The examples cover perspective, state reasoning, planning, affordances, and trajectories.](./images/21b14bbe3a18.png)
+
+*空间问题生成与数据浓缩。来自 3D 场景的距离和可见性等测量结果构成了问题的事实依据，样本涵盖了视角转换、状态推理、规划、物体可供性及运动轨迹。*
+
+&gt; *Spatial question generation and data condensation. Measurements from 3D scenes, such as distance and visibility, provide the facts for questions. The examples cover perspective, state reasoning, planning, affordances, and trajectories.*
+
+&lt;video controls="" muted="" playsinline="" poster="https://image.mux.com/EubenvETr01hEX02SQhAqh00yVCQsl3WqjW/thumbnail.jpg?time=0" preload="metadata" src="https://stream.mux.com/EubenvETr01hEX02SQhAqh00yVCQsl3WqjW/high.mp4"&gt;&lt;/video&gt;
+
+---
+
+## 构建空间理解训练数据
+
+&gt; ## Building Data for Spatial Understanding
+
+另一个挑战在于，如何帮助 Molmo 3 将 3D 理解能力泛化到远超现有 3D 数据集范围的各类图像和文本描述中。
+
+&gt; Another challenge is helping Molmo 3 apply its 3D understanding to a wider variety of images and descriptions than those found in existing 3D datasets.
+
+为此，我们研发了一套 2D 到 3D 的数据增强方法，使 Molmo 3 即使在缺乏 3D 标注的情况下，也能从海量的 2D 视觉定位样本中汲取养分。我们在这些 2D 样本中填入占位的 3D 数值，但在计算训练损失时将其屏蔽。这样一来，模型既能借助丰富的 2D 数据学会精准定位物体，又能从带有真实几何标注的样本中掌握对应的 3D 空间属性。
+
+&gt; To do this, we developed a 2D-to-3D data augmentation method that enables Molmo 3 to learn from 2D grounding examples even in the absence of 3D annotations. We add placeholder 3D values to these examples but exclude them from the training loss, allowing the model to learn object localization from diverse 2D data and corresponding 3D properties from examples with real geometric annotations.
+
+![Training examples for segmentation and 3D detection. Candidate masks are checked against labeled points. For examples with only 2D labels, placeholder 3D box values are excluded from the training loss.](./images/4e57bf1f2269.png)
+
+*用于图像分割和 3D 检测的训练样本。系统会依据标注点核验候选掩码；对于仅含 2D 标签的样本，占位的 3D 边界框数值会被排除在训练损失之外。*
+
+&gt; *Training examples for segmentation and 3D detection. Candidate masks are checked against labeled points. For examples with only 2D labels, placeholder 3D box values are excluded from the training loss.*
+
+&lt;video controls="" muted="" playsinline="" poster="https://image.mux.com/klzuVpfFtVBZUe7e9W5023azBijpm934c/thumbnail.jpg?time=0" preload="metadata" src="https://stream.mux.com/klzuVpfFtVBZUe7e9W5023azBijpm934c/high.mp4"&gt;&lt;/video&gt;
+
+这种方法带来了立竿见影的提升。在单任务微调实验中，一旦去掉这项数据增强，模型在指代表达式 3D 检测上的表现便从 67.7 F1 骤降至 48.0 F1。这充分说明，将 2D 视觉定位与 3D 几何监督信号结合起来，对于通过自然语言定位三维物体至关重要。
+
+&gt; The approach makes a substantial difference. In a single-task fine-tuning experiment, removing the augmentation reduced referring-expression 3D detection performance from 67.7 to 48.0 F1. This suggests that combining 2D grounding and 3D supervision is important for locating objects described in natural language.
+
+在需要同时定位物体并估算其距相机距离的任务上，Molmo 3 同样表现不俗。在 RefDepth-Eval 基准测试中，只有当模型既把点落在目标物体的掩码内，又将深度误差控制在真值的 1.25 倍以内时，预测才算准确；在此项测试中，Molmo 3 4B 取得了 79.9 F1 的高分，远超 Gemini 4 Argon 的 64.1 分 (分数越高越好) 。
+
+&gt; Molmo 3 also performs well on tasks that require locating an object and estimating its distance from the camera. On RefDepth-Eval, where a prediction is only considered accurate if the model points inside a described object's mask and estimates its depth within a factor of 1.25, Molmo 3 4B scores 79.9 F1, compared with 64.1 for Gemini 4 Argon (higher is better).
+
+---
+
+## 3D 与空间能力综合评测
+
+&gt; ## Evaluating 3D and Spatial Skills
+
+我们在极其广泛的任务上对 Molmo 3 进行了评测，其中包括基于现有 3D 评测图像和人工标注构建的 11 个全新基准测试。在横向对比中，我们还针对所有竞品模型专门调优了提示词与思考模式设置。
+
+&gt; We evaluated Molmo 3 across a wide range of tasks, including 11 new benchmarks built from existing 3D evaluation images and human annotations. We tuned prompts and thinking settings for the competing models in our comparisons.
+
+![Molmo 3 8B compared with general-purpose and specialist models on 3D perception, visual grounding, and spatial reasoning tasks. Each axis is scaled to the best model shown; farther from the center is better, and unsupported or below-chance results are plotted at 0%.](./images/53cb9b585580.png)
+
+*Molmo 3 8B 与通用模型及专用模型在 3D 感知、视觉定位和空间推理任务上的对比雷达图。每条坐标轴均以图中表现最佳的模型为基准进行缩放，越远离中心代表性能越强；不支持的任务或低于随机猜测水平的结果均绘制在 0% 处。*
+
+&gt; *Molmo 3 8B compared with general-purpose and specialist models on 3D perception, visual grounding, and spatial reasoning tasks. Each axis is scaled to the best model shown; farther from the center is better, and unsupported or below-chance results are plotted at 0%.*
+
+Molmo 3 8B 在需要理解场景几何结构的任务中表现尤为突出。在检验图像特定点位深度估计的 Depth-Eval 上，它拿下了 83.0 分，而 Gemini 4 Argon 仅为 62.0 分。该指标衡量的是在 17 个数据集的均值下，深度预测值落在参考深度 1.25 倍误差范围内的比例。
+
+&gt; Molmo 3 8B performs particularly well on tasks that require understanding a scene's geometry. On Depth-Eval, which tests depth estimates at specific points in images, it scores 83.0, compared with 62.0 for Gemini 4 Argon. The score measures how often depth estimates fall within a factor of 1.25 of the reference depth, averaged across 17 datasets.
+
+[![Depth-Eval measures the share of point-depth estimates within a factor of 1.25 of the reference depth. Higher is better.](https://www.datocms-assets.com/64837/1796288514-molmo3-chart-depth-eval.png)](https://www.datocms-assets.com/64837/1796288514-molmo3-chart-depth-eval.png)
+
+*Depth-Eval 衡量的是点深度估计落在参考深度 1.25 倍范围内的比例，数值越高越好。*
+
+&gt; *Depth-Eval measures the share of point-depth estimates within a factor of 1.25 of the reference depth. Higher is better.*
+
+在评估室内场景表面朝向的 NYUv2 数据集上，Molmo 3 8B 有 67.8% 的预测结果与参考朝向的夹角误差控制在 11.25° 以内，领先于 Gemini 4 Argon 的 55.9%。
+
+&gt; On NYUv2, which evaluates surface orientation in indoor scenes, 67.8% of Molmo 3 8B's predictions fall within 11.25° of the reference orientation, compared with 55.9% for Gemini 4 Argon.
+
+在覆盖多数据源的通用表面朝向预测基准 Normal-Eval 上，针对可回答的点位，Molmo 3 8B 有 74.7% 的预测误差在 11.25° 以内 (越高越好) ，超越了专用估计模型 Metric3D v2 (72.4%) 、GPT-6 Astra (56.7%) 、Gemini 4 Argon (56.6%) 以及 Qwen3.8-27B (23.4%) 。而在包含天空等无明确表面点位的完整基准测试中，Molmo 3 8B 进一步将领先优势扩大至 75.4% (Metric3D v2 为 70.6%) ——这是因为 Molmo 3 能成功拒绝回答 88.2% 的不可解答点位，而稠密预测类的专用模型则无法做出拒答判断。
+
+&gt; On Normal-Eval, our broader benchmark for predicting surface orientation at specified points across multiple data sources, 74.7% of Molmo 3 8B's predictions on answerable points fall within 11.25° of the reference orientation (higher is better), ahead of the specialist estimator Metric3D v2 (72.4%), GPT-6 Astra (56.7%), Gemini 4 Argon (56.6%), and Qwen3.8-27B (23.4%). On the full benchmark – which also includes points with no defined surface, such as sky – Molmo 3 8B widens its lead to 75.4% versus 70.6% for Metric3D v2, because it refuses 88.2% of unanswerable points while dense specialist models cannot refuse.
+
+![Normal-Eval measures the share of surface-normal predictions within 11.25° of the reference orientation; it is distinct from NYUv2 above. Higher is better.](./images/0a85e829f3d3.png)
+
+*Normal-Eval 衡量表面法线预测落在参考朝向 11.25° 范围内的比例，该基准与上文的 NYUv2 相互独立，数值越高越好。*
+
+&gt; *Normal-Eval measures the share of surface-normal predictions within 11.25° of the reference orientation; it is distinct from NYUv2 above. Higher is better.*
+
+在检验图像中两点间 3D 距离估计的 Distance-Eval 上 (该任务需要将深度信息与相机几何结合) ，Molmo 3 同样拔得头筹。Molmo 3 8B 有 76.0% 的距离估计落在参考距离的 1.25 倍范围内 (Molmo 3 4B 更是高达 77.3%) ，相比之下，Gemini 4 Argon 为 58.3%，GPT-6 Astra 为 55.2% (越高越好) 。
+
+&gt; Molmo 3 also leads on Distance-Eval, which tests estimates of the 3D distance between two points in an image, a task that requires combining depth with camera geometry. 76.0% of Molmo 3 8B's estimates fall within a factor of 1.25 of the reference distance (77.3% for Molmo 3 4B), compared with 58.3% for Gemini 4 Argon and 55.2% for GPT-6 Astra (higher is better).
+
+![Distance-Eval measures the share of 3D point-to-point distance estimates within a factor of 1.25 of the reference distance. Higher is better.](./images/aadd84c81562.png)
+
+*Distance-Eval 衡量 3D 点对点距离估计落在参考距离 1.25 倍范围内的比例，数值越高越好。*
+
+&gt; *Distance-Eval measures the share of 3D point-to-point distance estimates within a factor of 1.25 of the reference distance. Higher is better.*
+
+在考验跨相机视角寻找对应点并识别不可见状态的多视角指代任务中，Molmo 3 8B 在 2D MVP-Eval 跨数据源的点位与可见性均值评分上达到 83.0 分，领先于 GPT-6 Astra 的 68.2 分和 Gemini 4 Argon 的 63.7 分 (越高越好) 。在要求每个可见点到相机的距离误差也必须控制在 1.25 倍以内的 3D MVP-Eval 上，Molmo 3 8B 拿下了 66.6 分，而闭源模型中表现最好的 GPT-6 Astra 仅为 12.3 分。在另一个跨视角点位匹配基准 CrossPoint 上，Molmo 3 8B 在对应点指代子任务上取得了 90.1% 的成绩，略低于 Gemini 4 Argon 的 92.2% (越高越好) 。
+
+&gt; For multi-view pointing, which tests whether models can identify corresponding points across camera views and recognize when they're not visible, Molmo 3 8B scores 83.0 on 2D MVP-Eval's measure of point location and visibility, averaged across data sources, ahead of GPT-6 Astra's 68.2 and Gemini 4 Argon's 63.7 (higher is better). On 3D MVP-Eval, which also requires each visible point’s distance from the camera to be within a factor of 1.25, Molmo 3 8B scores 66.6, compared with 12.3 for GPT-6 Astra, the best of the closed models. On CrossPoint, another cross-view point-matching benchmark, Molmo 3 8B scores 90.1% on the correspondence-pointing subtask versus Gemini 4 Argon's 92.2% (higher is better).
+
+[![2D MVP-Eval scores point location and visibility across camera views, averaged across data sources. Higher is better. A score of 0 is chance level.](https://www.datocms-assets.com/64837/1796288513-molmo3-chart-2d-mvp-eval.png)](https://www.datocms-assets.com/64837/1796288513-molmo3-chart-2d-mvp-eval.png)
+
+*2D MVP-Eval 对跨相机视角的点位与可见性进行评分 (取各数据源均值) ，数值越高越好，0 分代表随机猜测水平。*
+
+&gt; *2D MVP-Eval scores point location and visibility across camera views, averaged across data sources. Higher is better. A score of 0 is chance level.*
+
+除了 3D 感知，Molmo 3 在视觉定位任务上同样表现优异。在测试根据自然语言描述进行指代定位的 PixMoPoints-Eval2 上，Molmo 3 8B 获得了 86.8 F1，超越了 GPT-6 Astra 的 83.4，仅次于 Gemini 4 Argon 的 89.0。
+
+&gt; Beyond 3D perception, Molmo 3 performs well on visual grounding tasks. On PixMoPoints-Eval2, which tests pointing in response to natural-language descriptions, Molmo 3 8B scores 86.8 F1, ahead of GPT-6 Astra's 83.4 and behind Gemini 4 Argon's 89.0.
+
+在同一基准上的分割测试结果也呈现相似格局：Molmo 3 8B 取得了 68.7 平均交并比 (mIoU) ，仅次于 Gemini 4 Argon 的 69.5，并大幅领先于不支持复杂文本查询的 SAM 3 (53.5) 。在 SACo/Gold 上，Molmo 3 8B 以 84.0 mIoU 领跑所有其他开源权重视觉语言模型；经过微调的 Molmo 3 4B 还在 gRefCOCO 上刷新了当前最佳成绩 (75.2 gIoU，SegCompass 为 71.9) 。
+
+&gt; Segmentation results on the same benchmark follow a similar pattern: Molmo 3 8B scores 68.7 mIoU (mean intersection over union), behind Gemini 4 Argon's 69.5 and well ahead of SAM 3 (53.5), which does not support complex text queries. Molmo 3 8B also leads all other open-weight vision-language models on SACo/Gold (84.0 mIoU), and a fine-tuned Molmo 3 4B achieves state-of-the-art results on gRefCOCO (75.2 gIoU vs. 71.9 for SegCompass).
+
+当然，专用模型在部分任务上依然保有一席之地。在 SACo/Gold 上，SAM 3 拿到了 92.2 mIoU，高于 Molmo 3 8B 的 84.0，部分原因在于它更擅长判断何时不该返回掩码。
+
+&gt; Specialist models retain advantages on some tasks. On SACo/Gold, SAM 3 scores 92.2 mIoU versus 84.0 for Molmo 3 8B, partly because it’s better at determining when not to return a mask.
+
+![Segmentation results on PixMoPoints-Eval2 and SACo/Gold, measured by mean intersection over union (mIoU). Higher is better.](./images/fc29db6ccaa7.png)
+
+*PixMoPoints-Eval2 与 SACo/Gold 上的分割结果对比，以平均交并比 (mIoU) 衡量，数值越高越好。*
+
+&gt; *Segmentation results on PixMoPoints-Eval2 and SACo/Gold, measured by mean intersection over union (mIoU). Higher is better.*
+
+Molmo 3 的能力提升也延伸到了空间推理与机器人领域。在七项空间推理基准测试中，Molmo 3 4B 的平均分达到 64.5，超越了参数规模大得多的 Qwen3.8-27B (55.1 分，越高越好) 。
+
+&gt; Molmo 3's improvements extend to spatial reasoning and robotics. Across seven spatial reasoning benchmarks, Molmo 3 4B averages 64.5, compared with 55.1 for the much larger Qwen3.8-27B (higher is better).
+
+我们还将 Molmo 3 4B 作为视觉-语言-动作策略的骨干网络进行了测试，并在与同尺寸 Qwen 模型对比时仅更换骨干网络。在检验机器人仿真操作任务及其变体的 LIBERO 和 LIBERO-Plus 上，Molmo 3 4B 与 Qwen 表现相当，成功率分别达到了 98.2% 和 86.2%。
+
+&gt; We also evaluated Molmo 3 4B as the backbone of a vision-language-action policy, changing only the backbone when comparing it with similarly sized Qwen models. On LIBERO and LIBERO-Plus, which test robot manipulation across simulated tasks and variations, Molmo 3 4B performs comparably to Qwen, achieving success rates of 98.2% and 86.2%, respectively.
+
+而在空间难度更高的任务中，Molmo 3 拉开了明显差距。在测试双臂机器人于光照变化和杂乱环境等复杂条件下传递方块等操作任务的 RoboTwin 2.0 Hard 上，它取得了 28.7% 的成功率，大幅领先于 Qwen3.5-4B 的 16.3%。在评估空间操作能力的 RoboSPA-Spatial 上，Molmo 3 达到 62.8%，同样高于对比模型的 58.0%。
+
+&gt; On more spatially challenging tasks, Molmo 3 pulls ahead. It achieves a 28.7% success rate on RoboTwin 2.0 Hard, which tests robotic manipulation tasks such as passing a block between two robot arms under varying conditions, including changes in lighting and clutter, compared with 16.3% for Qwen3.5-4B. On RoboSPA-Spatial, which evaluates spatial manipulation capabilities, Molmo 3 reaches 62.8%, compared with 58.0%.
+
+![Robot manipulation success rates on the RoboTwin 2.0 Easy and Hard splits, with each model used as the policy backbone.](./images/45434bbbef58.png)
+
+*分别以各模型作为策略骨干网络时，在 RoboTwin 2.0 Easy 和 Hard 划分集上的机器人操作成功率对比。*
+
+&gt; *Robot manipulation success rates on the RoboTwin 2.0 Easy and Hard splits, with each model used as the policy backbone.*
+
+尤为重要的是，这些提升并没有以牺牲通用视觉理解能力为代价。在图像与视频问答、目标跟踪以及指代基准测试中，Molmo 3 保持了与 Molmo 2 几乎持平的平均性能。我们仅在长视频任务上观察到小幅下降，这很可能是因为训练中省略了长上下文微调，并移除了帧间双向注意力以节省训练算力所致。
+
+&gt; Importantly, these gains come without a broad decline in general visual understanding. Molmo 3 maintains nearly the same average performance as Molmo 2 across image and video question answering, tracking, and pointing benchmarks. We observe a small drop on long-video tasks, likely due to omitting long-context fine-tuning and removing bi-directional attention between frames to reduce training compute.
+
+---
+
+## 基于 Molmo 3 进行构建
+
+&gt; ## Building with Molmo 3
+
+Molmo 3 将几何感知、视觉定位以及空间和具身推理能力汇聚于一个权重、数据与代码完全开源的模型之中，方便研究人员深入审视、二次微调并在此基础上继续开发。
+
+&gt; Molmo 3 brings geometric perception, visual grounding, and spatial and embodied reasoning together in a model with open weights, data, and code that researchers can inspect, adapt, and build on.
+
+除了 4B 和 8B 模型权重外，我们还发布了训练数据与代码，其中包含支持 Molmo 3 指代头和分割头的 vLLM 实现。此外，随同发布的 11 个新数据集与 11 项评测基准，也为研究空间理解和衡量未来技术进展提供了宝贵资源。
+
+&gt; Alongside the 4B and 8B model weights, we're releasing training data and code, including a vLLM implementation that supports Molmo 3's pointing and segmentation heads. The 11 new datasets and 11 evaluation benchmarks provide additional resources for studying spatial understanding and measuring future progress.
+
+展望未来，我们计划进一步优化 Molmo 3 的指代与分割架构，并探索通过后训练将 Molmo 3 的 3D 感知和定位能力与深度推理更好地结合起来。
+
+&gt; Looking ahead, we're interested in further improving Molmo 3’s pointing and segmentation architecture and exploring post-training to better integrate Molmo 3's 3D and grounding abilities with reasoning.</description>
+    </item>
+    <item>
       <title>利用 AI 挖掘并修复服务器固件中潜藏 18 年的关键高危漏洞</title>
       <link>https://insight.aitobox.com/blog/posts/2026-12-01/利用-AI-挖掘并修复服务器固件中潜藏-18-年的关键高危漏洞/</link>
       <guid>https://insight.aitobox.com/blog/posts/2026-12-01/利用-AI-挖掘并修复服务器固件中潜藏-18-年的关键高危漏洞/</guid>
@@ -4531,850 +5463,6 @@ AI 编程智能体通常每隔几分钟就会高频推送一次代码变更，�
 Aspen 大胆打破了传统 Git 服务器始终恪守的两项底层设计假设：
 
 &gt; Aspen bypasses two fundamental assumptions maintained by traditional Git servers:</description>
-    </item>
-    <item>
-      <title>Lovable 构建实时服务以集中化数据权限架构</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-10/Lovable-构建实时服务以集中化数据权限架构/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-10/Lovable-构建实时服务以集中化数据权限架构/</guid>
-      <pubDate>Tue, 10 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在现代全栈与 AI 应用开发中，传统客户端直连数据库虽然上线初期简便，却极易造成权限难以管控和网络负载暴增等隐患。知名 AI 代码生成平台 Lovable 近日全面上线了自研的实时服务 Lovable Realtime，正式将前端监听彻底从客户端 Firestore 直连剥离，转向由 Go 语言编写的集中式实时权限与数据分发架构。这一新系统在承载超过 200 万峰值并发订阅的同时，无缝打通了 Firestore 与 Google Cloud Spanner 双数据库，并依托数据去重与增量更新机制，奇迹般削减了 97% 的网络传输负载。Lovable 在短短 40 个工作日内完成核心建设并通过影子流量零故障平滑上线，为构建兼具毫秒级实时性与严苛权限隔离的大规模企业级架构提供了极佳范例。
-
----
-
-## 核心摘要：自研服务破解实时权限难题
-
-&gt; ## Summary
-
-随着自研实时服务 **Lovable Realtime** 的全面部署，Lovable 成功将前端架构彻底移出了 Firestore 体系。该服务采用 Go 语言构建，旨在集中管理用户鉴权并提供高效的实时数据分发。在支撑超过 200 万峰值并发订阅的严苛场景下，这套全新架构无缝整合了来自 Firestore 与 Google Cloud Spanner 的异构数据，并在后端统一执行严密的安全权限控制。凭借高效的数据去重机制、增量差异更新 (Delta-based Updates) 以及稳妥的灰度发布策略，Lovable 在未发生任何用户侧故障或性能回退的前提下，惊人地将应用程序传输负载降低了 97%。
-
-&gt; Lovable successfully migrated its frontend away from Firestore with the full deployment of **Lovable Realtime**, a custom Go-based service designed to centralize authorization and real-time data delivery. Reaching over 2 million peak concurrent subscriptions, the new architecture integrates data from both Firestore and Google Cloud Spanner while applying robust, backend-enforced permissions. Through efficient deduplication, delta-based updates, and strategic rollout methods, Lovable achieved a dramatic 97% reduction in application payloads without encountering user-facing incidents or performance regressions.
-
----
-
-## 集中化权限管控与实时数据流
-
-&gt; ## Centralizing Permissions and Live Data
-
-此前，[Lovable](https://www.unite.ai/lovable-acquires-sutro-company-behind-the-slang-programming-language/) 的部分功能高度依赖浏览器端的 Firestore `onSnapshot` 监听器来获取实时数据变动。在旧架构下，浏览器会直接拉取完整的文档快照，这迫使 Firestore 的安全规则必须复刻 Go API 复杂的权限模型。这种模式给数据安全治理带来了巨大隐患：只要开发人员在文档中新增一个字段，就极易意外将敏感数据暴露给用户的浏览器端。此外，Firestore 的安全规则无法直接跨库查询 Spanner 中的数据，这也给管理通过跨域身份管理系统 (System for Cross-domain Identity Management, SCIM) 同步的企业级工作区带来了巨大的技术阻碍。
-
-&gt; Parts of [Lovable](https://www.unite.ai/lovable-acquires-sutro-company-behind-the-slang-programming-language/) previously relied on browser-based Firestore `onSnapshot` listeners for real-time updates. Under that legacy architecture, the browser received entire documents directly, forcing Firestore security rules to mirror the Go API's complex permissions model. This design inadvertently exposed data governance risks: simply adding a field to a document could accidentally expose sensitive data to the user's browser. Furthermore, Firestore rules could not query Spanner data, creating severe hurdles for managing enterprise workspaces synchronized through SCIM.
-
-为了攻克这些痛点，Lovable 在 Google Kubernetes Engine (GKE) 上专门构建并运行了一套自研的 Go 微服务。该服务的核心架构具备以下四大关键特性：
-
-&gt; To solve these challenges, Lovable engineered a custom Go service running on Google Kubernetes Engine (GKE). The service's core architecture features:
-
-* **多路复用 WebSocket 连接 (Multiplexed WebSockets)**：每个浏览器标签页仅需建立一条独立的 WebSocket 连接，即可在其上多路复用并承载各类数据的实时订阅。
-* **精简高效的数据管道 (Streamlined Data Pipelines)**：借助变更数据捕获 (Change-Data-Capture, CDC) 机制，实时将来自 Firestore 和 Spanner 的变更通道数据导入高性能消息总线 NATS。
-* **智能增量计算 (Smart Computations)**：订阅服务在内存中动态重算数据视图，利用 `xxh3-128` 算法计算哈希值，且仅在计算结果发生实质性改变时，才向下游推送必要的增量差量数据。
-* **响应式鉴权机制 (Reactive Authorization)**：系统将鉴权视为一种独立的响应式数据源，一旦用户权限发生变动，便能立即触发最新的数据视图重算，从而将不必要的无效权限计算大幅削减了约 84%。
-
-&gt; * **Multiplexed WebSockets:** Each browser tab opens a single WebSocket connection, multiplexing various data subscriptions over it.
-&gt; * **Streamlined Data Pipelines:** Change-data-capture feeds channel updates from Firestore and Spanner into NATS, a high-performance message bus.
-&gt; * **Smart Computations:** Subscriptions recompute views, calculate `xxh3-128` hashes, and transmit only the necessary deltas when outputs change. 
-&gt; * **Reactive Authorization:** Authorization is treated as an independent reactive data source, allowing permission modifications to instantly trigger fresh data evaluations—slashing unnecessary permission recomputations by roughly 84%.
-
----
-
-## 影子流量保驾护航：实现零故障平滑灰度上线
-
-&gt; ## Shadow Traffic Validated the Rollout
-
-为了确保新老架构平稳过渡，Lovable 率先在影子模式 (Shadow Mode) 下对新服务进行了严格的验证测试：前端浏览器端会并行执行全新的代码执行路径，但在后台默默丢弃返回的负载数据，仍然以旧版 Firestore 的数据源进行页面渲染。这一前瞻性策略帮助工程师团队精准捕获并修复了一系列棘手的边界隐患，例如集群部署引发的客户端重连风暴、错误类型误判以及数据传输包尺寸超限等问题。
-
-&gt; To ensure a seamless transition, Lovable initially tested the service in shadow mode, allowing the frontend to exercise the new code paths while safely discarding payloads and rendering from legacy Firestore sources. This practice helped uncover and resolve edge cases like deployment-induced reconnect storms, misclassified errors, and payload limits. 
-
-借助功能开关 (Feature Flags)，新服务的流量在短短数天内从 1% 稳步提升至 100% 全量覆盖，全程未出现任何性能倒退或用户感知的线上事故。为了妥善应对具有长连接粘性的 WebSocket 连接并消除可能的重连尖峰，Lovable 专门设计了基于连接数的动态负载均衡、精细的自动弹性伸缩指标以及客户端状态指纹校验机制。值得一提的是，整套复杂的核心基础设施从零搭建仅耗费了 40 个实际工作日，这在很大程度上得益于集成测试环境中全自主 AI 编程智能体 (Coding Agents) 的强大助推。
-
-&gt; Using feature flags, availability was gradually ramped up from 1% to 100% of users over several days with zero regressions or user-facing incidents. To handle sticky WebSocket connections and prevent reconnection surges, Lovable implemented connection-based balancing, autoscaling metrics, and client-side state fingerprints. Notably, the core infrastructure took just 40 hands-on working days to build, heavily accelerated by coding agents operating within an integrated testing environment.
-
----
-
-## 生产环境收益与未来应用生态扩展
-
-&gt; ## Production Results and Potential App Support
-
-在为期 30 天的生产环境运行监控中，Lovable 记录到的硬核数据充分印证了这套新架构的极致效率：
-
-&gt; During a 30-day measurement period, Lovable’s production metrics highlighted the extreme efficiency of the new architecture:
-
-* **网络负载大幅缩减 (Payload Reduction)**：生产环境累计产生了 26.1 亿次数据补丁帧传输。如果传输传统的全量快照，网络数据总量预估将达到 40 TB；而在数据去重与增量流式传输技术的加持下，实际传输的数据包总体积被骤降至仅 1.11 TB——**负载压缩率高达 97%**。
-* **超低端到端延迟 (Latency)**：从底层数据库完成数据写入，到准备好发送给客户端的输出帧，系统测得的处理耗时仅为 66 毫秒 (p50 分位) 和 249 毫秒 (p99 分位)。
-
-&gt; * **Payload Reduction:** Generated 2.61 billion data/patch frames. While full snapshots would have totaled an estimated 40 TB of data, deduplication and delta streaming reduced actual transmitted payloads to just 1.11 TB—a **97% reduction**.
-&gt; * **Latency:** The interval between a database write and an outgoing frame being ready registered at 66 milliseconds (p50) and 249 milliseconds (p99).
-
-展望未来，Lovable 正在积极开发领域事件原语 (Domain-Event Primitives)，并探索将这套成熟的实时服务封装为平台内置能力，直接开放给在其平台上构建的各类第三方应用。这一潜在的演进方向将把企业级的后端控制权限与实时数据视图无缝赋能给用户构建的应用程序，从而重塑现代 AI 应用的实时协作体验。
-
-&gt; Looking ahead, Lovable is actively developing domain-event primitives and exploring the possibility of packaging the real-time service as an internal capability for apps built directly on its platform. This potential evolution would bring enterprise-grade, backend-controlled permissions and live data views to customer-created applications.</description>
-    </item>
-    <item>
-      <title>Agentic AI 将在撞上智能之墙前先撞上基础设施之墙</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-10/Agentic-AI-将在撞上智能之墙前先撞上基础设施之墙/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-10/Agentic-AI-将在撞上智能之墙前先撞上基础设施之墙/</guid>
-      <pubDate>Tue, 10 Nov 2026 00:00:00 GMT</pubDate>
-      <description>当前行业关于 AI 智能体 (AI Agent) 的争论大多聚焦于模型能否可靠规划、自主纠错等算法“智商”层面，但真正决定智能体能否走出实验室、迈向万级规模化落地的，却是底层的工程基础设施与单机经济账。与单轮“即问即答”的传统对话模型不同，AI 智能体在漫长的多轮工具调用与外部接口等待期间，必须让昂贵的 GPU 显存全程驻留巨大的键值缓存 (KV Cache)；即便显卡在等待期毫无计算负载，显存也无法释放，直接导致单机并发容量断崖式暴跌。再叠加串行工具调用带来的累加延迟以及层层放大的隐性重试风暴，大规模运行智能体的服务成本将迅速攀升到不可承受的天价。要想跨越这堵高耸的“基础设施之墙”，不能坐等基座模型自我进化，而必须通过并发工具调用、将会话时长纳为核心容量指标，以及实现显存换入换出与分页缓存等务实工程突破来重塑基础设施。
-
----
-
-## 核心内容摘要
-
-&gt; ## Summary
-
-关于 AI 智能体未来走向的讨论，大多聚焦在模型本身的智能与能力上限——比如它能否可靠地制定计划、能否在犯错后自我纠错、能否做出靠谱的自主决策。然而，真正决定智能体能否实现规模化落地的致命瓶颈，其实是底层基础设施与单机经济账 (Unit Economics)。与“一问一答、用完即走”的简单对话聊天机器人不同，AI 智能体必须维护一个漫长而活跃的会话；在此期间，即便利存等待外部工具或第三方 API 响应而毫无计算负载，也必须持续霸占昂贵的 GPU 显存来保存键值缓存 (KV Cache)。这种显存锁定，再加上串行执行带来的累加延迟以及层层放大的隐性重试循环，在规模化部署时会引发不可承受的服务成本。要想攻克这堵“基础设施之墙”，不能指望只等前沿基座模型变得更聪明，而是需要依靠务实的工程手段，例如工具并发执行、精细化会话生命周期管理以及优化上下文缓存架构。
-
-&gt; While the debate around Agentic AI often centers on intelligence and capability—such as planning, error recovery, and autonomous decision-making—the true bottleneck to scaled deployment is infrastructure and unit economics. Unlike simple conversational chatbots, AI agents maintain active sessions that consume high-value GPU memory (KV cache) even while waiting on external tool calls or APIs. Combined with sequential execution bottlenecks and compounding retry loops, this creates an unsustainable serving cost at scale. Overcoming this "infrastructure wall" requires practical engineering solutions, such as concurrent tool execution, intelligent session duration management, and optimized context caching, rather than relying solely on frontier model improvements.
-
----
-
-目前关于 AI 智能体发展方向的大多数探讨，几乎都在围绕“模型能力”打转：大模型究竟能否制定出周密的计划？执行受挫时能否自我纠错？涉及关键后果的真实行动，我们敢不敢放手交给它去操作？
-
-&gt; Most of the argument about where AI agents are headed is an argument about capability. Can the model plan reliably? Can it recover from its own mistakes? Can it be trusted with an action that has consequences?
-
-这些确实是亟待攻克的真问题。但它们并不是决定未来几年智能体能否实现大规模落地的决定性因素。因为有一道更加迫近、到来速度更快的硬约束正在逼近：在推理服务架构中，承载智能体运行的单机经济效益极为尴尬；更棘手的是，大家梦寐以求想要赋予智能体的种种强大能力，反而在以同等幅度加剧这种尴尬。
-
-&gt; Those are real questions. They’re also not the ones that will decide whether agents get deployed at scale over the next few years, because there’s a nearer constraint and it’s arriving faster. Agents are economically awkward to serve, and the awkwardness grows with exactly the capabilities everyone wants to add.
-
----
-
-## 聊天机器人与智能体属于截然不同的计算负载
-
-&gt; ## A Chatbot and an Agent Are Different Workloads
-
-传统的对话式请求本质上是一次性的单程往返。用户输入提示词，大模型吐出 Token，连接随即关闭。作为系统架构师，你可以对多请求进行批量处理 (Batching)，可以复用公共前缀缓存，并且用一个简单的吞吐量数字就能算清系统的服务容量。
-
-&gt; A conversational request is one round trip. Prompt in, tokens out, connection closed. You can batch it, cache the prefix, and reason about throughput with a single number.
-
-但智能体请求却是一个复杂的持续会话 (Session)。它往往需要发起工具调用，然后原地等待；读取返回的结果后，再思考下一步动作，接着调用下一个工具，历经数轮周折之后才最终给出答案。即便是完成一项中等难度的任务，通常也需要反复调用六到八次大模型，而两次调用之间往往穿插着漫长的等待。
-
-&gt; An agent request is a session. It calls a tool, waits, reads the result, decides what to do next, calls another tool, and eventually answers. A modest task might be six or eight model invocations with waiting in between.
-
-两者之间的根本差异与模型“聪不聪明”毫无关系，却深刻影响着工程实现。在各个步骤交替的间隙，智能体必须持续维持上下文状态——包括历史对话记录、各个工具的返回结果以及逐步累积的推理过程。在服务后端，这些会话状态全部以 [KV 缓存 (KV Cache)](https://arxiv.org/abs/2309.06180) 的形式驻留在昂贵的 GPU 显存中；只要会话尚未结束，这部分显存就必须全程被其霸占，哪怕智能体在此期间花费了数秒钟仅仅是在傻傻等待某个外部第三方 API 的响应。
-
-&gt; That difference matters for a reason that has nothing to do with intelligence. Between steps, the agent is holding state — the conversation, the tool outputs, the accumulated reasoning. On the serving side that state lives in GPU memory as [KV cache](https://arxiv.org/abs/2309.06180), and it occupies memory for the entire duration of the session, including the seconds the agent spends waiting on an API that isn’t you.
-
-因此，衡量推理系统承载能力的度量单位，不再是传统的“每秒请求数 (Requests Per Second, RPS)”，而是变成了“显存常驻并发会话数”。在同一套硬件配置上，一套原先可以游刃有余地支撑每秒上千次常规对话请求的推理系统，在面对智能体会话时，可能仅仅并发几十个会话就会将显存彻底吃饱瘫痪。
-
-&gt; So the unit of capacity stops being “requests per second” and becomes “concurrent sessions resident in memory.” A system that comfortably served a thousand conversational requests per second may serve a few dozen concurrent agent sessions on the same hardware.
-
----
-
-## 漫长的等待，才是最昂贵的成本开销
-
-&gt; ## The Waiting Is the Expensive Part
-
-这里暴露出了一个令人极其难受的工程特性：在发起外部工具调用的过程中，智能体本身其实处于静止状态。此时既没有生成任何 Token，也没有消耗任何算力。然而，GPU 显存却依然被死死占用着——因为如果将这段上下文从显存中驱逐出去、等响应回来后再重新计算一遍，其代价甚至比一直霸占显存还要高昂。
-
-&gt; Here’s the uncomfortable property. During a tool call, the agent is doing nothing. No tokens are being generated. No compute is being consumed. The GPU memory, however, is still occupied, because evicting and recomputing that context would cost more than holding it.
-
-这就导致了极其荒谬的资源浪费：你机房里最昂贵顶级的 GPU 算力硬件，在很多时刻竟然只是在为一次正在等待数据库返回查询结果的请求干坐着“占座”。
-
-&gt; Your most expensive hardware is reserved for a request that is, at that moment, waiting on a database query.
-
-在传统的分布式系统中，这类问题早在很多年前就已经有了标准解法：工作线程在发起 IO 请求后立刻释放硬件资源，待外部响应抵达后再恢复现场继续执行。但在大模型推理场景下，要做到这一点就意味着必须将庞大的 KV 缓存从 GPU 显存换出 (Evict) 到主机内存或本地固态硬盘，并在需要时再换入恢复；而这一数据搬运过程的数据传输开销极为惊人，以至于绝大多数现行系统根本不敢轻易尝试。[针对这一难题的学术与工程研究](https://arxiv.org/abs/2303.06865) 目前异常活跃，而它之所以备受瞩目，恰恰是因为这个问题在商业上的代价太高了。
-
-&gt; In conventional distributed systems we solved this a long time ago — you release the resource and pick the work back up when the response arrives. Doing the same for model serving means evicting KV cache to host memory or disk and restoring it, and the transfer cost is high enough that most systems don’t bother. [Research on exactly this](https://arxiv.org/abs/2303.06865) is active, and it’s active because the problem is expensive.
-
----
-
-## 串行执行让问题雪上加霜
-
-&gt; ## Sequential Execution Makes It Worse Than It Needs to Be
-
-目前市面上几乎所有的智能体框架，在执行工具调用时都是按部就班地一条接一条串行推进。大模型先请求查询天气，等待结果返回；接着请求检查日程日历，等待返回；然后再请求搜索航班动态，继续等待返回。
-
-&gt; Nearly every agent framework executes tool calls one after another. The model asks for a weather lookup, gets it, asks for a calendar check, gets it, asks for a flight search, gets it.
-
-但在很多情况下，这三项查询调用之间根本没有任何依赖关系，它们完全可以同时并行触发。如果采取串行执行，整个请求的端到端延迟就是所有调用耗时的简单相加；而如果改为并发执行，总延迟就直接缩减为耗时最长的那一个调用。
-
-&gt; Frequently those three calls have no dependency on each other. They could have run at the same time. Executed sequentially, the latency is the sum. Executed concurrently, it’s the longest one.
-
-这并不是什么仅针对智能体的全新洞见——任何需要在既定延迟预算内调度多个微服务或多模型的系统，都遵循这一基础架构规律：总延迟应当取决于任务依赖图上的最长关键路径，而不是所有步骤的盲目累加。然而，这一规律在智能体场景下之所以显得尤为致命，是因为智能体会话在整个生命周期内都牢牢霸占着 GPU 显存。因此，压缩真实物理时间 (Wall-Clock Time) 不仅能显著改善终端用户的交互体验，更会直接提升单台硬件能够并发容纳的会话数量。
-
-&gt; This isn’t a novel observation about agents — it’s the same structural point that applies to any system running multiple models or services inside one latency budget. Total latency should be the longest path through the dependency graph, not the sum of every stage. The reason it matters more for agents is that the session is resident in GPU memory for the whole duration, so cutting wall-clock time doesn’t just improve the user’s experience, it directly increases how many sessions fit on the hardware.
-
-只要将单次会话的持续时长缩短一半，在完全不更换 GPU 硬件、不对模型做任何改动的前提下，集群的并发承载能力就能直接翻倍。
-
-&gt; Halve session duration and you roughly double concurrent capacity, on the same GPUs, with no model change.
-
----
-
-## 悄然放大的重试风暴：无人设计的级联灾难
-
-&gt; ## Retries Compound in a Way Nobody Designed
-
-现代智能体框架通常会直接沿用底层 HTTP 网络库的默认重试策略，最常见的默认值便是自动重试三次。
-
-&gt; Agent frameworks inherit retry defaults from the HTTP libraries underneath them. Usually three attempts.
-
-与此同时，大模型本身也会以它特有的方式发起重试。当某个工具返回了不符合预期的无用结果时，具备推理能力的模型往往会自主调整策略，换另一种方式重新尝试——这在本质上同样是一次重试，只不过它是由模型自主推理触发、从未被任何人显式配置过。
-
-&gt; The model also retries, in its own way. When a tool returns something unhelpful, a reasoning model will often try a different approach — which is a retry, just one that nobody configured.
-
-当这两层机制叠乘在一起时，灾难就诞生了：外层被固化了三次网络重试策略，而内层模型又自主思考出三种替代方案并依次重试，最终演变成了一场高达九次的级联重试，而这一切甚至未曾在任何架构设计文档中体现。更致命的是，每一次重试都是一次完整的大模型前向推理调用，需要重新生成大量 Token 并消耗实打实的 GPU 运行时间。
-
-&gt; Stack those and a three-attempt policy wrapped around a model that independently reasons its way into three more approaches is a nine-attempt policy that no one wrote down. Each of those attempts is a full model invocation, with its own tokens and its own GPU seconds.
-
-当底层依赖的某个服务出现性能劣化变慢时，这种隐性放大效应便会将局部的性能抖动直接推向系统性瘫痪；更可怕的是，大模型单次重试所耗费的计算成本，相比于传统 REST 接口重试高出了数个数量级。
-
-&gt; When a dependency slows down, this amplification is what turns degradation into an outage, and it does so at a cost per attempt that’s orders of magnitude above a retried REST call.
-
----
-
-## “基础设施之墙”的真实模样
-
-&gt; ## What the Wall Actually Looks Like
-
-这堵阻碍智能体落地的硬墙，并不是什么高深莫测的模型能力天花板，而是一个极其现实、甚至有些枯燥的单机经济账问题。正是它，将无数雄心勃勃的 AI 创新项目死死拦截在从“概念验证 (PoC)”走向“生产上线”的关键分水岭之前。
-
-&gt; Not a capability ceiling. Something more mundane: a unit-economics problem that stops projects at the pilot-to-production boundary.
-
-在小规模试点测试阶段，一切看似运转良好：面向十来个内部用户，响应延迟尚可接受，账单金额微不足道。但当业务团队尝试将其推演至一万名并发用户时，测算出的 GPU 显卡采购需求瞬间变成了一个天文数字——这并不是因为模型本身的推理速度太慢，而是因为每一个并发会话在其整个生命周期中都死死咬住显存不放，而这个生命周期的大部分时间，实际上全都在毫无意义地等待。
-
-&gt; The pilot works. It’s ten users, latency is acceptable, and the bill is a rounding error. Then someone models it at ten thousand users and the GPU requirement is implausible — not because the model is slow, but because concurrent sessions each hold memory for their full lifetime, and lifetime includes waiting.
-
-正是在这个测算阶段，无数原本前景广阔、令人兴奋的企业内部原型 Demo，不得不悄无声息地下线夭折。
-
-&gt; This is the stage at which a lot of promising internal demos quietly stop.
-
----
-
-## 如何打破这堵基础设施之墙？
-
-&gt; ## What Moves the Wall
-
-破局的方法并不神秘玄乎，而且所有的突破口全部集中在底层基础设施的工程改造上，而非等待模型算法本身的突破：
-
-&gt; Nothing exotic, and all of it is infrastructure rather than modelling:
-
-* **并发执行无依赖的独立工具调用**：这是当前无需采购任何新硬件即可立刻兑现的最大性能红利。
-* **将会话持续时长确立为核心容量度量指标**：不要再单纯盯着每秒 Token 生成数或 GPU 利用率。真正关键的是状态在显存中的常驻时间有多长，以及当前显存究竟能容纳多少个并发会话。
-* **在系统全局统筹重试预算，而非按单次调用孤立设置**：引入全局重试预算上限（例如将重试流量严格限制在总流量的较小比例以内），彻底遏制前文所述的级联指数放大。Google SRE 在[过载处理 (Handling Overload)](https://sre.google/sre-book/handling-overload/) 中的经典工程实践，以及 Envoy 的[重试预算 (Retry Budgets)](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/router_filter) 机制，都早已在传统微服务体系中验证了这一思路。
-* **将逻辑推理与具体执行解耦分离**：调用高参数量的顶尖大模型负责制定高阶规划，而将机械繁琐的中间执行步骤交由轻量级的小模型完成。智能体日常处理的大多数常规操作，根本不需要劳烦前沿基座模型。
-* **大幅降低上下文显存换出与恢复的成本**：积极引入量化 KV 缓存、[分页注意力 (PagedAttention)](https://docs.vllm.ai/en/latest/) 机制，并为处于空闲等待状态的会话开辟低成本换出通道。这正是当下大模型推理服务工程领域最具创新价值的前沿阵地。
-
-&gt; *   **Execute independent tool calls concurrently:** The largest single win, available today, requiring no new hardware.
-&gt; *   **Treat session duration as the capacity metric:** Not tokens per second. Not GPU utilization. How long state stays resident, and how many sessions fit.
-&gt; *   **Budget retries across the system rather than per call:** A global cap — retries as a small percentage of total traffic — prevents the compounding described above. Google’s SRE practice on [handling overload](https://sre.google/sre-book/handling-overload/) and Envoy’s [retry budgets](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/router_filter) both implement this idea outside the AI stack.
-&gt; *   **Separate reasoning from execution:** A large model to plan, a much smaller one for the mechanical steps. Most of what an agent does doesn’t need a frontier model.
-&gt; *   **Make context eviction cheap:** Quantized KV cache, [paged attention](https://docs.vllm.ai/en/latest/), and offload paths for idle sessions. This is where the most interesting serving work is happening right now.
-
----
-
-基座模型的能力必定会持续演进，这一点毋庸置疑。但 AI 智能体最终究竟能够成长为支撑千行百业的底层基础设施，还是沦为停留在实验室里的昙花一现的 Demo，取决于那些看似并不起眼、缺乏光环的工程底座——我们究竟能否高效承载这种“一边漫长等待外部响应、一边持续占用昂贵显存”的全新计算负载；我们能否彻底摆脱为串行调用的机械累加买单，转而只为关键路径上的最大耗时付费。
-
-&gt; The models will keep improving. That part looks reliable. Whether agents become infrastructure or stay demos depends on something less glamorous — whether we can serve a workload that holds expensive memory while it waits, and whether we stop paying the sum of a sequence when we could be paying its longest path.
-
-*针对上述最后一点——即在单一延迟预算内并发执行具备依赖关系的模型调用，作者在论文 [《机器学习系统中模型路由的异步推理图执行》 (Asynchronous Inference Graph Execution for Model Routing in Machine Learning Systems)](https://doi.org/10.14445/22312803/IJCTT-V72I10P101) (发表于《国际计算机趋势与技术期刊》72(10)，2024年10月) 中提出了底层的执行模型。关于将生成式模型深度整合至受严格延迟约束的决策系统的更多实践，可参阅 [《大模型增强型交易与决策平台：弥合生成式智能与金融决策系统》 (LLM-Augmented Trading and Decision Platforms: Bridging Generative Intelligence with Financial Decision Systems)](https://doi.org/10.5281/zenodo.18223142) (发表于《信息系统工程与管理期刊》11(1s)，2026年)。*
-
-&gt; *I published the execution model underlying that last point — concurrent execution of dependent model calls within a single latency budget — in [“Asynchronous Inference Graph Execution for Model Routing in Machine Learning Systems”](https://doi.org/10.14445/22312803/IJCTT-V72I10P101), International Journal of Computer Trends and Technology 72(10), October 2024. On the integration of generative models into latency-bound decision systems specifically, see [“LLM-Augmented Trading and Decision Platforms: Bridging Generative Intelligence with Financial Decision Systems”](https://doi.org/10.5281/zenodo.18223142), Journal of Information Systems Engineering and Management 11(1s), 2026.*
-
----</description>
-    </item>
-    <item>
-      <title>Google 开源 Elephant-Goldfish 插件：专为 AI 编程智能体打造的“规范优先”设计与审查架构</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-09/Google-开源-Elephant-Goldfish-插件-AI-智能体规范优先审查架构/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-09/Google-开源-Elephant-Goldfish-插件-AI-智能体规范优先审查架构/</guid>
-      <pubDate>Mon, 09 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在大语言模型 (Large Language Model, LLM) 辅助编程的时代，开发者经常遭遇“上下文崩溃”以及 AI 盲目编写代码、产生低质“垃圾代码 (AI slop)”的痛点。针对这一普遍难题，Google 正式开源了其内部数千名工程师深度使用的 Elephant-Goldfish Model (EGM) 插件。该方案确立了“规范优先 (Spec-First)”的核心机制：要求负责维护全局记忆的“大象”智能体在写代码前先撰写详尽的技术规范，随后由完全处于零上下文记忆状态的“金鱼”子智能体发动多轮严苛的无偏见交叉审查。这一插件的开源不仅将错误扼杀在方案构思阶段，更为业界构建可靠、可审计的工业级 AI 智能体 (AI Agent) 软件工程体系提供了标准范式。
-
----
-
-Google 正式开源了专为 AI 编码智能体量身打造的设计与审查层——[Elephant-Goldfish Model (EGM) 插件](https://github.com/google/elephant-goldfish-model)。其核心理念十分简单直接：**强制要求智能体在动手写代码前必须先撰写详尽的技术规范，随后派出没有任何对话历史记忆的全新子智能体，对这份规范展开无死角的审视与挑刺。**
-
-&gt; Google has open-sourced the [Elephant-Goldfish Model (EGM) plugin](https://github.com/google/elephant-goldfish-model), a design-and-review layer tailored for AI coding agents. The core philosophy is simple: **force an agent to write a specification before it writes code, and then have fresh subagents with zero conversation history attack that spec.**
-
-据 Google 介绍，[其内部已有数千名工程师在使用该工具](https://egm.dev/)，以便尽早发现错误的设计假设——直接在初始的 Markdown 文件中将隐患扼杀在摇篮里，而不是等到后续提交代码合并请求 (Pull Request, PR) 时才仓促返工。
-
-&gt; According to Google, [thousands of its engineers use it](https://egm.dev/) to catch wrong assumptions early—directly in a Markdown file rather than down the road in a pull request.
-
----
-
-## 📌 内容速览
-
-&gt; ## 📌 Summary
-
-* **项目定位：** 一款基于 Apache 2.0 协议开源的插件，包含 7 项核心技能、9 种审查员角色设定、6 大头脑风暴视角以及 5 个递进审查阶段 (该插件不包含任何模型权重，底层大语言模型由宿主智能体提供)。
-* **核心工作流：** 负责长会话上下文的“**大象 (Elephant)**”在不编写任何代码的前提下草拟技术规范，而无状态的“**金鱼 (Goldfish)**”子智能体则对其展开严苛尖锐的多角度审查。
-* **平台兼容：** 适用于任何能够派生全新独立子智能体的宿主平台 (Harness)，包括 Antigravity、Claude Code (2.1.271+)、Claude Cowork、Codex 以及 ChatGPT，直接复用开发者现有的模型额度。
-* **实测性能：** 真实环境基准测试展现出稳健的执行能力 (例如 Codex 0.163.0 成功按顺序调度了 15 位原生全新上下文审查员，并在 573.13 秒内顺利通过了 2 项实测)。
-* **核心结论：** 它提供了一种在真正写代码前强制执行独立审查的坚固机制；尽管其伴随着较高的 Token 消耗，且在特定宿主环境下偶尔会出现微小的上下文隔离波动。
-
-&gt; * **What it is:** An Apache 2.0 open-source plugin consisting of 7 skills, 9 reviewer personas, 6 brainstorm lenses, and 5 review stages (no model weights included; your agent provides the LLM).
-&gt; * **Core Workflow:** The **Elephant** (long-session context) drafts the spec without writing code, while stateless **Goldfish** subagents aggressively review it.
-&gt; * **Compatibility:** Works across harnesses that can spawn fresh subagents, including Antigravity, Claude Code (2.1.271+), Claude Cowork, Codex, and ChatGPT, leveraging your existing model quota.
-&gt; * **Performance:** Real-world benchmark tests show solid execution (e.g., Codex 0.163.0 successfully completed 15 native fresh-context reviewers in order; 2 live tests passed in 573.13s).
-&gt; * **Key Takeaway:** It offers a robust way to enforce independent reviews prior to coding, though it comes with heavy token consumption and occasional context-isolation hiccups on certain hosts.
-
----
-
-## 什么是 Google 的 Elephant-Goldfish 模型插件？
-
-&gt; ## What is Google’s Elephant-Goldfish Model Plugin?
-
-EGM 是一款基于 Apache 2.0 协议开源的工程化插件，内含结构化技能集、审查员角色预设以及严苛的文档交付标准。需要特别指出的是，它**绝非**一款全新的基础语言大模型。
-
-&gt; EGM is an Apache 2.0 plugin comprising structured skills, reviewer personas, and strict document standards. It is **not** a new foundational language model.
-
-该插件背后的方法论源自 [Dave Rensin 的深度博文](https://medium.com/@drensin/elephants-goldfish-and-the-new-golden-age-of-software-engineering-c33641a48874)，核心围绕“大象 (具备长期记忆)”与“金鱼 (无状态的即时子智能体)”的协同机制展开。尽管 [Google 开源博客 (Google Open Source blog)](https://opensource.googleblog.com/2026/10/introducing-elephant-goldfish-model-plugin.html) 将其盛赞为遏制 AI“劣质代码 (slop)”及解决会话上下文崩溃的一剂良方，但该代码仓库的 README 中也明确注明：它[并非 Google 官方正式支持的商业化产品](https://github.com/google/elephant-goldfish-model)。
-
-&gt; The underlying methodology stems from [Dave Rensin’s essay](https://medium.com/@drensin/elephants-goldfish-and-the-new-golden-age-of-software-engineering-c33641a48874) regarding elephants (long-term memory) and goldfish (stateless, transient subagents). While the [Google Open Source blog](https://opensource.googleblog.com/2026/10/introducing-elephant-goldfish-model-plugin.html) promotes it as a remedy for AI "slop" and session context collapse, the repository's README notes that it is [not an officially supported Google product](https://github.com/google/elephant-goldfish-model).
-
----
-
-## Elephant-Goldfish 的工作流程是如何运转的？
-
-&gt; ## How Does the Elephant-Goldfish Workflow Work?
-
-整个工作流紧紧维系在两类核心角色之上：
-
-&gt; The workflow hinges on two primary actor types:
-
-1. **大象 (The Elephant)：** 长期存活的主会话，负责维护整个项目的宏观背景与历次技术决策。它全权负责撰写技术规范，但**绝对不编写任何一行代码**。
-2. **金鱼 (The Goldfish)：** 完全无状态的临时子智能体，*仅*审查规范草案本身及文档中明确引用的关联文件，从而杜绝先入为主的偏见，确保客观公正的审计。
-
-&gt; 1. **The Elephant:** A long-running session that maintains project context and historical decisions. It drafts the specification but writes **no code**.
-&gt; 2. **The Goldfish:** Stateless subagents that review *only* the draft and explicitly referenced files, ensuring an unbiased audit.
-
-其[核心循环 (core loop)](https://github.com/google/elephant-goldfish-model/blob/main/docs/getting_started.md)主要通过三大核心斜杠指令驱动：
-
-&gt; The [core loop](https://github.com/google/elephant-goldfish-model/blob/main/docs/getting_started.md) operates via three primary commands:
-
-* `/egm-brainstorm`：理清底层业务逻辑，并启动拥有 6 种视角的“金鱼机群” (涵盖 YAGNI 原则、Token 成本、用户体验 UX、系统迁移、可观测性与技术债务)，最终输出一份清晰的 `concepts_brief.md` 概念简报。
-* `/egm-draft`：将上述概念简报逐节细化，转化为存放于 `docs/designs/` 目录下的正式技术设计方案。
-* `/egm-review`：正式拉起多阶段的金鱼交叉审查流程。
-
-&gt; * `/egm-brainstorm`: Clarifies the underlying idea and runs a 6-lens Goldfish swarm (covering YAGNI, token costs, UX, migration, observability, and tech debt) to output a `concepts_brief.md`.
-&gt; * `/egm-draft`: Translates the brief into a formal design document under `docs/designs/`, section by section.
-&gt; * `/egm-review`: Executes the multi-stage Goldfish review process.
-
-此外，系统还提供了一个 `/egm-drift-report` 指令 (官方推荐每周运行一次)，用于对比实际代码库与已审批的技术规范之间的差异，有效防止软件架构随迭代逐渐“偏航走样 (architectural drift)”。
-
-&gt; Additionally, a `/egm-drift-report` command (recommended weekly) compares the actual codebase against the approved specification to prevent architectural drift.
-
----
-
-## 五阶段“金鱼审查”到底是如何开展的？
-
-&gt; ## What Happens in the 5-Stage Goldfish Review?
-
-这套[审查技能 (review skill)](https://github.com/google/elephant-goldfish-model/blob/main/skills/egm-review/SKILL.md)会强制技术规范依次通过五个严谨且环环相扣的审查阶段：
-
-&gt; The [review skill](https://github.com/google/elephant-goldfish-model/blob/main/skills/egm-review/SKILL.md) forces specs through five strict, sequential stages:
-
-1. **宏观初审 (Initial Zoom Out)：** 从顶层软件架构视角全面评估整份设计文档的合理性。
-2. **理解力测试 (Comprehension Test)：** 指派一只金鱼子智能体用自己的语言复述设计方案。如果复述出现偏差，则说明文档存在歧义与表达不清之处。
-3. **挑刺审查 (Critic Review)：** 调度设计、架构及代码风格等多位审查员，全力搜寻边缘用例 (Edge Cases)、潜在盲点与架构断层。
-4. **阶段复查 (Intermediate Zoom Out)：** 在初步问题完成修复后，重新对整体架构的一致性进行二次校验。
-5. **落地就绪度评估 (Implementation Readiness)：** 严密核对文件路径、数据结构以及函数签名等具体实现细节是否万无一失。
-
-&gt; 1. **Initial Zoom Out:** Evaluates the entire document from a high-level architectural perspective.
-&gt; 2. **Comprehension Test:** A Goldfish subagent paraphrases the design. If the paraphrase is flawed, the documentation is flagged as ambiguous.
-&gt; 3. **Critic Review:** Design, structural, and style reviewers actively hunt for edge cases, blind spots, and architectural gaps.
-&gt; 4. **Intermediate Zoom Out:** Re-verifies the architecture after initial fixes are applied.
-&gt; 5. **Implementation Readiness:** Validates file paths, data structures, and function signatures.
-
-*注：每个阶段最多仅允许复审一次。审查发现的问题会被严格划分为**阻断项 (Blocker)**、**重大缺陷 (Major)** 或 **轻微修饰 (Nit)**。如果宿主环境缺乏子智能体调度工具，EGM 将直接中止运行——在同一上下文中进行的自审查绝不能被算作真正的金鱼审查。*
-
-&gt; *Note: Each stage permits a maximum of one re-audit. Findings are rigorously categorized as **Blocker**, **Major**, or **Nit**. If a host environment lacks subagent tooling, EGM halts—a same-context review does not qualify as a Goldfish review.*
-
----
-
-## EGM 支持哪些编程智能体？
-
-&gt; ## Which Coding Agents Does EGM Support?
-
-项目最初推出时[仅支持 Antigravity](https://www.helpnetsecurity.com/2026/10/26/google-elephant-goldfish-model-plugin/)，但根据最新的[宿主环境指南 (harness guide)](https://github.com/google/elephant-goldfish-model/blob/main/docs/harnesses.md)，目前支持阵营已拓展至 Antigravity CLI 与 App、Claude Code、Claude Cowork、Codex、ChatGPT、omp 以及 Muse。其中，在 Antigravity CLI、Claude Code 和 Codex 上，端到端自动化测试固件均能无障碍顺利通过。
-
-&gt; Initial rollouts featured [Antigravity-only support](https://www.helpnetsecurity.com/2026/10/26/google-elephant-goldfish-model-plugin/), but the current [harness guide](https://github.com/google/elephant-goldfish-model/blob/main/docs/harnesses.md) has expanded to include Antigravity CLI and App, Claude Code, Claude Cowork, Codex, ChatGPT, omp, and Muse. Automated end-to-end fixtures pass cleanly on Antigravity CLI, Claude Code, and Codex.
-
-* **Claude Code：** 要求[版本不低于 2.1.271](https://github.com/google/elephant-goldfish-model/blob/main/docs/claude.md)。审查员被严格限制仅能使用 Read、Grep 和 Glob 工具，且本地的 `CLAUDE.md` 文件会被显式排除在上下文之外。
-* **实测记录：** 详实的基准测试运行记录证明了其在工业场景中的可用性：
-  * *Antigravity CLI 1.4.5：* 16 位原生审查员依次完成了所有阶段的审查任务。
-  * *Codex 0.163.0：* 15 位原生审查员在 573.13 秒内完成了 2 项真实用例测试。
-  * *Codex CLI (v0.1.0 ZIP)：* 仅耗时 482.30 秒便成功通过了完整的测试套件。
-
-&gt; * **Claude Code:** Requires [version 2.1.271 or later](https://github.com/google/elephant-goldfish-model/blob/main/docs/claude.md). Reviewers are restricted to Read, Grep, and Glob tools, with local `CLAUDE.md` files explicitly excluded from their context.
-&gt; * **Test Records:** Concrete benchmark runs showcase real-world viability:
-&gt;   * *Antigravity CLI 1.4.5:* 16 native reviewers executed all stages sequentially.
-&gt;   * *Codex 0.163.0:* 15 native reviewers completed 2 live tests in 573.13s.
-&gt;   * *Codex CLI (v0.1.0 ZIP):* Full test suite completed successfully in 482.30s.
-
----
-
-## EGM 与 Spec Kit、Kiro 及 Superpowers 相比有何不同？
-
-&gt; ## How Does EGM Compare with Spec Kit, Kiro, and Superpowers?
-
-| 特性 (Feature) | Google EGM | GitHub Spec Kit | Kiro Specs | Superpowers |
-| :--- | :--- | :--- | :--- | :--- |
-| **定位类型 (Type)** | 插件 (技能集 + 角色设定) | 工具包 + Specify CLI | 智能体 IDE/CLI/Web 功能 | 技能集插件 |
-| **开源协议 (License)** | [Apache 2.0](https://github.com/google/elephant-goldfish-model/blob/main/LICENSE) | [MIT](https://github.com/github/spec-kit) | 商业闭源 ([定价方案](https://kiro.dev/pricing/)) | [MIT](https://github.com/obra/superpowers) |
-| **工作流 (Workflow)** | 头脑风暴、起草规范、审查、架构漂移报告 | 架构规范宪章、细化说明、方案规划、任务拆解、编码实现、收敛校验 | 需求分析、方案设计、任务管理 | 头脑风暴、方案规划、子智能体构建、测试驱动开发 (TDD)、代码审查 |
-| **规范是否由全新上下文子智能体审查？ (Spec Reviewed by Fresh-Context Subagents?)** | 是，编码前历经 5 个独立审查阶段 | 未公开 | 未公开 (*需求分析*阶段通过) | 否 (全新子智能体在编码阶段按任务逐一审查代码) |
-| **宿主环境支持 (Harness Support)** | Antigravity、Claude Code、Codex、ChatGPT 等 | GitHub Copilot 及其他智能体 | 仅限 Kiro | 列出支持 16 种宿主工具 |
-| **环境安装 (Setup)** | 插件直接安装 | 依赖 Python 3.11+ 与 `uv` | 注册 Kiro 账号 | 插件直接安装 |
-| **使用成本 (Cost)** | 插件免费 + 宿主模型推理额度 | 工具包免费 + 宿主模型推理额度 | 需按月订阅 | 插件免费 + 宿主模型推理额度 |
-
-虽然 Spec Kit 和 Kiro 在各个阶段之间高度依赖人工审查检查点，而 Superpowers 则主要将子智能体隔离机制应用于实际编码实现阶段，但 EGM 最具标志性的特征，是在动笔写代码之前，就对*技术规范*展开极其严苛、零上下文历史的独立审查。
-
-&gt; While Spec Kit and Kiro rely heavily on manual human checkpoints between phases, and Superpowers delegates subagent isolation primarily to the implementation phase, EGM's defining characteristic is its aggressive, zero-context review of *specifications* prior to writing code.
-
----
-
-## 核心要点总结
-
-&gt; ## Key Takeaways
-
-* **重架构而非重权重：** EGM 本质上是一套组织与流程型插件，而非底层大语言模型——它巧妙依靠“大象”起草规范，并调度“金鱼”子智能体展开全面审查。
-* **强制“规范优先”：** 每一份软件设计文档在生成哪怕一行代码之前，都必须严格通过 5 个零上下文的独立审查阶段。
-* **生态覆盖广泛：** 全面支持主流生态，在 Antigravity、Claude Code、Codex 以及 ChatGPT 等平台上均可顺畅运行。
-* **经过验证的可靠性：** Codex 实测记录展现出完整闭环，成功端到端连续轮转了 15 位全新上下文审查员。
-* **仍有改进空间：** 在某些特定命令行界面 (CLI) 下，审查员隔离机制偶尔会微量泄露宿主指令，且整体 Token 开销相对较高。
-
-&gt; * **Architecture over Weights:** EGM is an organizational plugin, not an LLM—relying on the "Elephant" to draft specs and "Goldfish" subagents to review them.
-&gt; * **Spec-First Enforcement:** Every design document must clear 5 zero-context review stages before any code is generated.
-&gt; * **Wide Ecosystem Reach:** Fully functional across platforms like Antigravity, Claude Code, Codex, and ChatGPT.
-&gt; * **Proven Reliability:** Codex test runs successfully cycled through 15 fresh-context reviewers end-to-end.
-&gt; * **Room for Improvement:** Reviewer isolation can occasionally leak host instructions on specific CLIs, and token overhead is substantial.
-
----
-
-## 资源与社区
-
-&gt; ## Resources &amp; Community
-
-* **官方链接：** [GitHub 代码仓库](https://github.com/google/elephant-goldfish-model) | [项目官网](https://egm.dev/) | [Google 开源博客文章](https://opensource.googleblog.com/2026/10/introducing-elephant-goldfish-model-plugin.html)
-* **加入社区：** [Twitter](https://x.com/intent/follow?screen_name=marktechpost) | [15 万+ 成员的 ML SubReddit 社区](https://www.reddit.com/r/machinelearningnews/) | [订阅周刊](https://magic.beehiiv.com/v1/f5e63dd4-5653-4f09-83e2-321a8b1ba526?email={{email}}) | [Telegram 频道](https://t.me/machinelearningresearchnews)
-* **商业推广与合作：** [与我们取得联系](https://promotions.marktechpost.com/)，在平台上展示您的 GitHub 仓库、Hugging Face 主页或新产品发布。
-
-&gt; * **Official Links:** [GitHub Repository](https://github.com/google/elephant-goldfish-model) | [Project Website](https://egm.dev/) | [Google Open Source Blog Post](https://opensource.googleblog.com/2026/10/introducing-elephant-goldfish-model-plugin.html)
-&gt; * **Join the Community:** [Twitter](https://x.com/intent/follow?screen_name=marktechpost) | [150k+ ML SubReddit](https://www.reddit.com/r/machinelearningnews/) | [Newsletter](https://magic.beehiiv.com/v1/f5e63dd4-5653-4f09-83e2-321a8b1ba526?email={{email}}) | [Telegram Channel](https://t.me/machinelearningresearchnews)
-&gt; * **Promotions &amp; Partnerships:** [Connect with us](https://promotions.marktechpost.com/) to feature your GitHub Repo, Hugging Face Page, or Product Release.
-
-*(信息来源：[MarkTechPost](https://www.marktechpost.com/2026/11/08/google-elephant-goldfish-model-plugin-spec-review-coding-agents/))*
-
-&gt; *(Source: [MarkTechPost](https://www.marktechpost.com/2026/11/08/google-elephant-goldfish-model-plugin-spec-review-coding-agents/))*</description>
-    </item>
-    <item>
-      <title>Libghostty 1.0 正式发布：面向终端仿真的高性能可移植 C 语言核心库</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-08/Libghostty-1.0-正式发布-面向终端仿真的高性能可移植-C-语言核心库/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-08/Libghostty-1.0-正式发布-面向终端仿真的高性能可移植-C-语言核心库/</guid>
-      <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
-      <description>`libghostty` 是直接从新一代极速终端仿真器 Ghostty 核心代码中抽离出的通用底层引擎。1.0 正式版的发布标志着该项目达成了里程碑式的质变：它不仅提供了完全稳定的 C 语言接口，更承诺提供长期、严谨的应用程序二进制接口 (Application Binary Interface, ABI) 兼容性。凭借轻量高效、不依赖重量级运行时的跨平台架构，它已被 JetBrains 全系列 IDE、Neovim 等头部开发工具大规模深度整合，直接服务于全球超过 1,250 万活跃用户。从资源受限的嵌入式设备到万级并发的云端会话，Libghostty 正在成为现代软件生态构建终端应用坚实可靠的“动力中枢”。
-
----
-
-## 核心概述
-
-&gt; ## Executive Summary
-
-`libghostty-vt` 1.0 现已正式发布。作为直接从 Ghostty 终端模拟器 (Terminal Emulator) 核心中提炼出的关键引擎，`libghostty` 是一款高度可移植、高性能的终端仿真 C 语言底层库。1.0 里程碑标志着一次至关重要的蜕变：该库及其底层 C 语言应用程序二进制接口 (Application Binary Interface, ABI) 现已全面进入稳定期，不仅享有语义化版本 (Semantic Versioning) 与严苛持续集成 (Continuous Integration, CI) 自动化测试的双重保障，更已在各大主流开发工具中落地，服务于全球超 1,250 万活跃开发者。
-
-&gt; `libghostty-vt` 1.0 has officially been released. Extracted directly from the core of the Ghostty terminal emulator, `libghostty` is a portable, high-performance C library for terminal emulation. This 1.0 milestone marks a critical transition: both the library and its C ABI are now fully stable, backed by semantic versioning, rigorous CI enforcement, and broad industry adoption by over 12.5 million active users across major development tools.
-
----
-
-## 引言
-
-&gt; ## Introduction
-
-距离最初宣布 [libghostty 即将到来](/writing/libghostty-is-coming) 刚过去一年多时间，该项目已经从最初雏形阶段的 Zig 语言模块，蜕变为一套成熟且随时可用于生产环境、支撑数百万用户日常工具的 C 语言应用编程接口 (Application Programming Interface, API)。本次 1.0 正式发布带来了一整套功能完整、极致流畅的终端模拟器，并配备了严格执行的 ABI 稳定性保障策略。
-
-&gt; A little over a year after the initial announcement that [libghostty is coming](/writing/libghostty-is-coming), the project has evolved from a nascent Zig module into a production-ready C API powering products used by millions. This release delivers a complete, high-performance terminal emulator with a strictly enforced ABI stability policy.
-
----
-
-## 谁在使用它
-
-&gt; ## Who Is Already Using It
-
-自 2022 年立项以来，`libghostty` 的应用边界早已超越了 Ghostty 终端应用本身，迅速成长为整个软件行业不可或缺的底层基石组件：
-
-&gt; Since its inception in 2022, `libghostty` has grown beyond the Ghostty application to become a foundational building block across the software industry:
-
-* **JetBrains IDEs:** JetBrains 旗下全系集成开发环境 (Integrated Development Environment, IDE) 包括 IntelliJ、PyCharm、GoLand 等内部集成的终端，现已全面切换至 `libghostty` 驱动，为超过 1,250 万活跃用户提供服务。
-* **Neovim:** 官方已合并一项拉取请求 (Pull Request, PR)，用 `libghostty-vt` 彻底替代了历史悠久的 `libvterm`，完美解决了困扰社区长达 10 年之久的回滚文本重排 (Scrollback Reflow) 难题。
-* **KDE:** 社区开发者正在基于该库开展实验性探索，打造下一代 Konsole 终端替代方案。
-* **其他广泛集成:** Vercel 的 Turborepo、`devenv`、Antithesis (用于针对终端界面应用进行模糊测试) 、Ghostel (Emacs 扩展) 、`ghostty-web` (兼容 WASM 与 Xterm.js 规范的 API) 、OrbStack，以及 `herdr`、`cmux` 等前沿智能体工具均已将它深度整合。
-* **社区多语言绑定:** 社区已经为 Rust、Go、JavaScript、Swift、Python、.NET、Elixir、Dart、Java 等几乎所有主流语言开发了语言绑定 (Language Bindings)，详情由精选列表 [awesome-libghostty](https://github.com/Uzaaft/awesome-libghostty) 持续追踪收录。
-
-&gt; * **JetBrains IDEs:** The terminal in JetBrains IDEs (IntelliJ, PyCharm, GoLand, etc.) now runs on `libghostty`, serving over 12.5 million active users.
-&gt; * **Neovim:** An approved pull request replaces `libvterm` with `libghostty-vt`, resolving a 10-year-old scrollback reflow issue.
-&gt; * **KDE:** Developers are experimenting with a Konsole replacement built on the library.
-&gt; * **Other Integrations:** Vercel’s Turborepo, `devenv`, Antithesis (for fuzzing TUI apps), Ghostel (Emacs), `ghostty-web` (WASM/Xterm.js-compatible API), OrbStack, and new agentic tools like `herdr` and `cmux` all utilize it.
-&gt; * **Community Bindings:** Bindings are available for Rust, Go, JavaScript, Swift, Python, .NET, Elixir, Dart, Java, and more, tracked by the [awesome-libghostty](https://github.com/Uzaaft/awesome-libghostty) list.
-
----
-
-## ABI 稳定性保障
-
-&gt; ## ABI Stability
-
-1.0 版本的正式推出，在语义化版本体系下确立了严密的 [ABI 兼容性](https://en.wikipedia.org/wiki/Application_binary_interface) 承诺：
-
-&gt; The 1.0 release establishes strict [ABI compatibility](https://en.wikipedia.org/wiki/Application_binary_interface) under semantic versioning:
-
-* **不透明句柄 (Opaque Handles) 设计:** 所有数据对象均采用不透明句柄进行抽象封装。通过枚举类型与规范的设置/获取函数 (Setters/Getters) 避免符号膨胀；即使在新版头文件链接至旧版动态库的场景下，也会安全返回 `GHOSTTY_UNSUPPORTED` 错误代码，而绝不会引发崩溃。
-* **CI 自动化严格校验:** 在 Linux 平台上采用 [libabigail](https://sourceware.org/libabigail/) 对所有代码变更进行 ABI 差异检查，并在 macOS 和 WebAssembly (WASM) 平台上辅以标准基准类型清单 (Golden Type Manifests) 进行一致性验证。
-* **符号版本控制 (Symbol Versioning):** 在 ELF (Executable and Linkable Format) 目标平台上全面采用导出符号版本控制机制，彻底避免动态链接运行时的符号错配问题。
-
-&gt; * **Opaque Handles:** All objects use opaque handles. Enums and setters/getters prevent symbol bloat, ensuring newer headers linked against older libraries return `GHOSTTY_UNSUPPORTED` rather than crashing.
-&gt; * **Automated CI Enforcement:** Changes are checked using [libabigail](https://sourceware.org/libabigail/) on Linux, alongside golden type manifests on macOS and WebAssembly.
-&gt; * **Symbol Versioning:** ELF platforms use exported symbol versioning to prevent runtime mismatches.
-
----
-
-## 打包与软件分发
-
-&gt; ## Packaging and Distribution
-
-1.0 版本引入了稳健完善的构建工具链、源码归档包 (Tarballs) 、依赖清单以及详细文档 (详见 `PACKAGING-LIBGHOSTTY.md`) ：
-
-&gt; The 1.0 release introduces robust build tooling, tarballs, dependency manifests, and documentation (found in `PACKAGING-LIBGHOSTTY.md`):
-
-* **独立发布周期:** 提供完全独立的 tarball 压缩包，仅包含核心库构建所需的必要文件。
-* **离线构建支持:** 提供带签名的源码包以及预先缓存了全部 Zig 依赖包的配套离线包，确保在没有外网的环境中也能平滑编译。
-* **标准工具链友好:** 原生支持标准共享库名 (SONAME) 、C 头文件、`pkg-config`、CMake 软件包配置，以及 `--prefix`、`DESTDIR`、`lib64` 等经典 Linux 发行版打包参数。
-
-&gt; * **Independent Release Cycle:** Separate tarballs containing only necessary files.
-&gt; * **Offline Builds:** Includes signed source tarballs and companion dependency tarballs with all Zig packages pre-cached.
-&gt; * **Standard Tooling:** Supports standard SONAMEs, headers, `pkg-config`, CMake package configurations, `--prefix`, `DESTDIR`, and `lib64`.
-
----
-
-## 依赖项与开源许可
-
-&gt; ## Dependencies and Licensing
-
-* **开源许可协议:** 遵循极度宽松的 MIT 许可协议。
-* **运行时开销 (Runtime Footprint):** 默认仅依赖标准 C 库 `libc`，同时完全支持无运行时依赖的独立裸机环境 (Freestanding) 编译。
-* **第三方依赖:** 仅整合了极少数采用宽松协议的精品底层库——包括无需 `libc++` 即可编译的 [simdutf](https://github.com/simdutf/simdutf) 与 [Google Highway](https://github.com/google/highway)、Unicode 字形簇表 (Unicode Grapheme Table) ，以及用于解码 Kitty 图像协议的 [Wuffs](https://github.com/google/wuffs)。
-* **元数据清单:** 提供完备的机器可读清单，清晰列出每个第三方依赖的精确版本号、SPDX 许可证标识以及哈希校验值 (Hash)。
-
-&gt; * **License:** MIT licensed.
-&gt; * **Runtime Footprint:** Requires only `libc` by default, but can compile fully freestanding.
-&gt; * **Dependencies:** Integrates minimal, permissively licensed libraries—[simdutf](https://github.com/simdutf/simdutf) and [Google Highway](https://github.com/google/highway) (both built without `libc++`), a Unicode grapheme table, and [Wuffs](https://github.com/google/wuffs) for Kitty graphics protocol decoding.
-&gt; * **Metadata:** Machine-readable manifests list every dependency's version, SPDX license, and hash.
-
----
-
-## 跨平台可移植性与资源占用
-
-&gt; ## Portability &amp; Resource Usage
-
-`libghostty-vt` 在持续集成环境中跨多种操作系统与硬件架构进行了极为全面的自动化测试：
-
-&gt; `libghostty-vt` is extensively tested across multiple platforms and architectures in CI:
-
-| 平台 (Platform) | 芯片架构 (Architectures) |
-| :--- | :--- |
-| Linux (glibc, musl) | `x86_64`, `aarch64` |
-| macOS 13+ | `x86_64`, `aarch64` |
-| iOS 13+ | `aarch64` |
-| FreeBSD | `x86_64`, `aarch64` |
-| Windows | `x86_64` |
-| Android | `aarch64`, `x86_64`, `arm` |
-| WebAssembly | `wasm32` (freestanding) |
-
-*其他平台——包括裸机系统 (`riscv32`, `thumb`)、WASI、Windows ARM64、illumos 以及 32 位 x86 架构——均在持续集成环境中参与构建，但未包含端到端自动化测试。*
-
-&gt; *Additional platforms—including bare metal (`riscv32`, `thumb`), WASI, Windows ARM64, illumos, and 32-bit x86—are built in CI without automated testing.*</description>
-    </item>
-    <item>
-      <title>Buoyant 发布 Kinference：面向 Kubernetes 与 vLLM 的开源推理控制平面</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-08/Buoyant-发布-Kinference-面向-Kubernetes-与-vLLM-的开源推理控制平面/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-08/Buoyant-发布-Kinference-面向-Kubernetes-与-vLLM-的开源推理控制平面/</guid>
-      <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
-      <description>著名服务网格 Linkerd 的幕后公司 Buoyant 近日正式开源了 Kinference，这是一款专为在 Kubernetes 上构建高性能大模型推理平台打造的控制平面。在大语言模型推理集群中，不同计算节点的显存缓存状态差异巨大，传统的四层或七层无状态负载均衡往往会导致宝贵的键值缓存无法复用。Kinference 坐落于模型服务器集群前方，将 vLLM 视作数据平面，自身充当控制平面，通过深度感知键值缓存分布、声明式路由策略与多租户隔离治理，使前缀重合场景下的首字延迟大幅降低约 95%，为企业内部多模型、多租户的 AI 推理平台化运营提供了全新解法。
-
----
-
-著名服务网格 Linkerd 的母公司 Buoyant 正式[发布了 Kinference](https://www.buoyant.io/blog/introducing-kinference)，这是一个专门用于在 Kubernetes 上构建高性能 AI 推理平台的开源项目。Kinference 定位于面向 Kubernetes 和 vLLM 的推理控制平面 (Inference Control Plane)，它部署在一组 [vLLM](https://vllm.ai/) 工作节点前方，负责智能化地统筹与分发推理请求。通过在单一架构层中统一集成路由策略、Token 速率限制、键值缓存 (KV-Cache) 感知负载均衡以及多租户指标统计，Kinference 专注于模型服务器之上的基础设施层——特别适合需要向企业内部众多业务方同时提供多款开源权重模型的研发团队。
-
-&gt; Buoyant, the company behind Linkerd, has [released Kinference](https://www.buoyant.io/blog/introducing-kinference), an open-source project designed for building high-performance inference platforms on Kubernetes. Acting as an inference control plane for Kubernetes and vLLM, Kinference sits in front of a fleet of [vLLM](https://vllm.ai/) workers to intelligently govern request distribution. By applying routing policies, token rate limits, KV-cache-aware load balancing, and per-tenant metrics within a single layer, it targets the infrastructure layer above the model server—ideal for development teams serving multiple open-weight models to various internal clients.
-
-该项目已在 [GitHub 上基于 Apache 2.0 协议开源](https://github.com/Kinference-AI/kinference)，当前发布的版本为 [v0.1.0-alpha.7](https://kinference.ai/docs/getting-started/)。
-
-&gt; The project is [Apache 2.0 licensed on GitHub](https://github.com/Kinference-AI/kinference), and its current release is [v0.1.0-alpha.7](https://kinference.ai/docs/getting-started/).
-
----
-
-## 📌 核心概述
-
-&gt; ## 📌 Executive Summary
-
-* **项目定位：** 版本为 `v0.1.0-alpha.7`，采用 Rust 语言编写并基于 Apache 2.0 协议开源，完全通过 5 个 Kubernetes 自定义资源定义 (Custom Resource Definition, CRD) 进行声明式配置。
-* **运行环境：** 面向任何搭载 GPU 且运行 vLLM 的 Kubernetes 集群 (Buoyant 在基准测试中为每个推理池配置了 3 张 L40S GPU)。
-* **性能收益：** 相较于原生 Kubernetes Service 路由，在具有大量共享前缀的高负载场景下带来了显著的性能飞跃。
-* **最佳表现：** 在共享前缀的工作负载中，首字延迟 (Time-to-First-Token, TTFT) 中位数从 6.88 秒断崖式下降至 0.31 秒，大幅降低约 95%。
-* **最差表现：** 对于完全没有共享前缀的提示词请求，中位数 TTFT 未见明显改善 (6.92 秒对比 6.83 秒)。
-
-&gt; * **Project Scope:** Version `v0.1.0-alpha.7`, written in Rust under the Apache 2.0 license, configured via 5 Kubernetes Custom Resource Definitions (CRDs).
-&gt; * **Environment:** Designed for any GPU-enabled Kubernetes cluster running vLLM (Buoyant's benchmarks utilized 3 L40S GPUs per pool).
-&gt; * **Performance Impact:** Significant gains on prefix-heavy traffic compared to standard Kubernetes Service routing.
-&gt; * **Best Case:** Median Time-to-First-Token (TTFT) dropped dramatically from 6.88s to 0.31s (~95% reduction) on shared-prefix workloads.
-&gt; * **Worst Case:** No notable median TTFT improvement for prompts lacking shared prefixes (6.92s vs 6.83s).
-
----
-
-## 什么是 Kinference？
-
-&gt; ## What is Kinference?
-
-Kinference 是一个由策略驱动的控制平面，能够将原生的 Kubernetes 和 vLLM 部署转化为一套功能完备的多租户 AI 推理平台。正如 [Buoyant 官方 FAQ](https://kinference.ai/) 所精辟总结的那样：**vLLM 充当数据平面，而 Kinference 则充当控制平面。**
-
-&gt; Kinference is a policy-driven control plane that transforms standard Kubernetes and vLLM deployments into a comprehensive, multi-tenant inference platform. As [Buoyant’s FAQ](https://kinference.ai/) puts it: **vLLM acts as the data plane, while Kinference acts as the control plane.**
-
----
-
-## Kinference 的工作原理是什么？
-
-&gt; ## How Does Kinference Work?
-
-整个系统的底层架构主要由两大核心组件构成：**流量网关 (Traffic Gateway)** 与**推理处理器 (Inference Handler)**。根据其 [GitHub README](https://github.com/Kinference-AI/kinference) 介绍，处理器对外暴露了一个 gRPC 接口，用于细致评估所有流入的请求，在完成判断后不仅会返回最佳的目标服务终端节点 (Endpoint)，还会根据策略需要对请求体进行动态修改。该组件能够与诸如 [Buoyant Gateway](https://github.com/BuoyantIO/gateway/) 这类网关代理实现无缝配合。
-
-&gt; The system architecture consists of two main components: a **traffic gateway** and an **inference handler**. According to the [GitHub README](https://github.com/Kinference-AI/kinference), the handler exposes a gRPC interface that evaluates incoming requests and returns a chosen endpoint alongside a potentially mutated body. This pairs seamlessly with a proxy such as the [Buoyant Gateway](https://github.com/BuoyantIO/gateway/).
-
-Kinference 会主动监听 vLLM 的 KV-Cache 事件以及底层引擎的各项实时指标，并在内部借助 NVIDIA 的 `dynamo-kv-router` 库高效处理缓存事件。系统的全部配置均通过 5 个专用的 CRD 进行统一纳管：
-
-&gt; Kinference actively monitors vLLM KV-cache events and engine metrics, leveraging NVIDIA’s `dynamo-kv-router` crate for cache event processing. Configuration is managed entirely through 5 specialized CRDs:
-
-* `GatewayBackend`
-* `InferencePolicy`
-* `InferencePool`
-* `InferenceProvider`
-* `InferenceWorkerSet`
-
-&gt; * `GatewayBackend`
-&gt; * `InferencePolicy`
-&gt; * `InferencePool`
-&gt; * `InferenceProvider`
-&gt; * `InferenceWorkerSet`</description>
-    </item>
-    <item>
-      <title>百度发布 ERNIE 5.5 Flash Base：拥有 2800 亿参数与 140 亿激活参数的 MoE 基座模型</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-07/百度发布-ERNIE-5.5-Flash-Base-拥有-2800亿参数的-MoE-基座模型/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-07/百度发布-ERNIE-5.5-Flash-Base-拥有-2800亿参数的-MoE-基座模型/</guid>
-      <pubDate>Sat, 07 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在大语言模型向高能效、高通量迈进的演进历程中，稀疏混合专家模型 (Mixture-of-Experts, MoE) 凭借“超大参数容量、极低动态激活”的架构特性，已成为攻坚算力瓶颈与显存墙的关键路径。然而，当前开源社区中绝大多数可用的千亿级模型都经过了深度后期对齐与指令微调，科研团队往往难以获得纯净的原生预训练基座来开展自研算法探索。
-
-Baidu 此次正式开源了 ERNIE 5.5 Flash Base，这是一款总参数量达 2800 亿 (280B)、单 Token 激活参数仅为 140 亿 (14B) 的超大规模稀疏 MoE 原生预训练基座模型。该模型在 33.5 万亿 Token 的海量优质语料上从零开始预训练，融合了高度压缩注意力、多路由器稀疏调度以及创新的 ECHO 投机解码机制。作为一款未经后期加工的“白纸型”基座权重，它在 30 项基准评测中斩获 24 项领先，不仅为代码开发与长文本应用树立了新标杆，也为全球 AI 开发者探索定制化微调与前沿强化学习提供了不可多得的优质底座。
-
----
-
-## 核心概述
-
-&gt; ## Summary
-
-Baidu 正式开源发布了 [ERNIE 5.5 Flash Base](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base)，这是一个超大规模稀疏混合专家模型 (Mixture-of-Experts, MoE) 的原生预训练检查点 (Checkpoint)。该模型拥有高达 2800 亿 (280B) 的总参数量，但在处理每个 Token 时仅动态激活 140 亿 (14B) 参数。由于模型完整保留了纯粹的预训练状态，未附加任何中期训练或后期对齐干预，它为广大研发团队提供了一个绝佳且“干净”的技术起点，便于开发者自由开展模型微调 (Fine-tuning)、指令微调以及强化学习等前沿方法的探索。
-
-&gt; Baidu has released [ERNIE 5.5 Flash Base](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base), a raw pre-training checkpoint for a massive sparse Mixture-of-Experts (MoE) language model. Boasting 280 billion total parameters with 14 billion active per token, the model offers a clean starting point for teams looking to experiment with fine-tuning, instruction tuning, or reinforcement learning methods without pre-applied mid- or post-training adjustments.
-
----
-
-## 核心速览
-
-&gt; ## TL;DR
-
-* **模型规模**：总参数量 2800 亿 (280B)，单 Token 激活参数 140 亿 (14B)；预训练上下文长度为 128K，在微调和推理阶段可进一步扩展至 100 万 (1M) Token。
-* **算力基建**：支持在多 GPU 服务器上以 FP8 与 BF16 精度权重运行。Baidu 官方提供的参考配置在 SGLang 和 vLLM 框架中均采用 4 路张量并行 (4-way Parallelism)。
-* **综合性能**：在 Baidu 搭建的统一评估流水线中，自测在 30 项基座模型基准测试 (Benchmark) 中斩获了 24 项最高分。
-* **亮点与短板**：
-  * *最佳表现*：MMLU-Pro 测试得分高达 78.4 分（显著领先 DeepSeek-V4-Flash-Base 的 69.2 分）。
-  * *相对短板*：HELMET-Rerank 排序得分仅为 56.2 分（落后于 DeepSeek-V4-Flash-Base 的 60.0 分）。
-
-&gt; * **Size:** 280B total parameters, 14B active per token; 128K training context, expandable to 1M for fine-tuning and inference.
-&gt; * **Infrastructure:** Runs on multi-GPU servers using FP8 and BF16 weights. Baidu’s reference configurations utilize 4-way parallelism in SGLang and vLLM.
-&gt; * **Performance:** Achieves the highest score on 24 of 30 base-model benchmarks in Baidu’s unified evaluation pipeline (self-reported).
-&gt; * **Highlights:** 
-&gt;   * *Best:* MMLU-Pro score of 78.4 (outperforming DeepSeek-V4-Flash-Base at 69.2).
-&gt;   * *Lowest:* HELMET-Rerank score of 56.2 (trailing DeepSeek-V4-Flash-Base at 60.0).
-
----
-
-## 什么是 ERNIE 5.5 Flash Base？
-
-&gt; ## What is ERNIE 5.5 Flash Base?
-
-ERNIE 5.5 Flash Base 是一款纯文本 MoE 基座大语言模型，整体架构包含 [43 个网络层与 4096 维的隐藏层维度](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base#model-overview)。该模型借助新型高效的 Muon 优化器，在高达 33.5 万亿 (33.5 Trillion) Token 的海量数据上完成了从零开始的预训练。其内置分词器 (Tokenizer) 拥有 201,216 个词表条目，并创新性地设计了数字切分机制：自右向左以最多 3 位数字为一个组块系统化聚合，从而大幅提升模型对数值与算术运算的感知精度。
-
-&gt; ERNIE 5.5 Flash Base is a text-only MoE base model featuring [43 layers and a 4096 hidden size](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base#model-overview). Pre-trained from scratch on 33.5 trillion tokens using the Muon optimizer, its tokenizer includes 201,216 entries and systematically groups numbers right-to-left in chunks of up to 3 digits. 
-
-在研发过程中，Baidu 将动态激活算力、键值缓存 (KV Cache) 以及长上下文计算成本纳入了全局统一的预算模型进行协同调度。鉴于代码仓库级别的完整代码结构与长上下文理解能力在后期微调中极难弥补，团队在预训练阶段就针对性地对长文本语料与大型代码库数据集进行了深度倾斜与优先强化。
-
-&gt; Activated compute, KV cache, and long-context costs were managed under a unified budget, prioritizing repository-scale code and long-context datasets during pre-training since these are notoriously difficult to incorporate later.
-
----
-
-## ERNIE 5.5 Flash 的底层架构是如何设计的？
-
-&gt; ## How does the ERNIE 5.5 Flash architecture work?
-
-* **混合注意力机制 (Hybrid Attention)**：在全部 43 层中，37 层采用了高度压缩注意力 (Heavily Compressed Attention, HCA)，每 128 个 Token 仅缓存 1 项键值条目；其余 6 层则采用多头潜在注意力与动态稀疏注意力机制 (MLA + DSA)，保证每 7 层中就有 1 层具备完整的长文本全局视野。HCA 层配置了 512 维注意力头，而 MLA 层则采用 256 维注意力头。
-* **门控与混合头机制 (Gated and Mixed Heads)**：注意力的输出门控直接由低秩查询潜在向量派生而来，成功将门控投影参数削减了 75%。此外，模型引入了 [虚拟头注意力 (Virtual Head Attention)](https://arxiv.org/abs/2610.17959) 技术，在不同的注意力头之间实现了极轻量级的低秩信息交互与特征混合。
-* **多路由器潜在 MoE (Multi-Router Latent MoE)**：每个 MoE 混合专家层包含 512 个路由专家（每次选取 Top-10 激活）和 1 个常驻共享专家。遵循 Baidu 发表的 [多路由器研究论文](https://arxiv.org/abs/2610.40577)，模型使用多个相互独立的 Sigmoid 路由器取代了传统单一路由器，在保持专家浮点运算量 (FLOPs) 与集群通信开销完全不变的同时显著增强了路由多样性。各专家网络在 2048 维的潜在隐空间中高效运算（仅为隐藏层宽度的一半）。
-* **以 ECHO 代替 MTP**：创新性地通过 [ECHO](https://arxiv.org/abs/2610.24766) 技术替代传统的多 Token 预测 (Multi-Token Prediction, MTP)。ECHO 直接复用主干网络最后一层的表征来预测未来 Token，同时原生兼具投机解码 (Speculative Decoding) 内置草稿模型 (Draft Model) 的职能。ECHO 机制仅增加了 3.6 亿 (0.36B) 参数，且未被计入官方宣传的 2800 亿基准参数总数中。
-* **其他创新组件**：该模型还整合了扩展倍率为 4 的流形约束超连接 (Manifold-constrained Hyper-Connections) 以及 MultiMax 输出预测头。
-
-&gt; * **Hybrid Attention:** 37 layers utilize Heavily Compressed Attention (HCA), caching 1 entry per 128 tokens. The remaining 6 layers employ Multi-head Latent Attention with sparse attention (MLA + DSA), ensuring 1 in 7 layers maintains full-context access. HCA layers use 512-dim heads, while MLA layers use 256-dim heads.
-&gt; * **Gated and Mixed Heads:** The attention output gate is derived from the low-rank query latent, reducing gate-projection parameters by 75%. Additionally, [Virtual Head Attention](https://arxiv.org/abs/2610.17959) introduces a lightweight low-rank mix across heads.
-&gt; * **Multi-Router Latent MoE:** Each MoE layer features 512 routed experts (top-10) alongside 1 shared expert. Replacing a single router with multiple independent sigmoid routers follows Baidu's [Multi-Router paper](https://arxiv.org/abs/2610.40577), keeping expert FLOPs and communication volume constant. Experts operate in a 2048-d latent space (half the hidden width).
-&gt; * **ECHO instead of MTP:** [ECHO](https://arxiv.org/abs/2610.24766) reuses the backbone’s final layer to predict future tokens, simultaneously acting as a built-in draft model for speculative decoding. ECHO adds just 0.36B parameters, which are excluded from the headline parameter counts.
-&gt; * **Other Components:** The model incorporates Manifold-constrained Hyper-Connections with an expansion rate of 4 and a MultiMax output head.
-
----
-
-## ERNIE 5.5 Flash Base 在基准测试中的表现如何？
-
-&gt; ## How does ERNIE 5.5 Flash Base perform on benchmarks?
-
-Baidu 在统一的评测流水线中，使用一致的提示词规范和标准化的少样本 (Few-shot) 评测配置对全部四款对比模型进行了评测。以下公布的所有性能指标均为官方自测报告数据：
-
-&gt; Baidu evaluated all four models using a unified pipeline, consistent prompts, and standardized few-shot settings. All performance metrics below are self-reported:
-
-* **学科考试**：MMLU 达 93.3 分，MMLU-Redux 达 94.1 分，挑战性更高的 MMLU-Pro 斩获 78.4 分。
-* **常识与事实知识**：SimpleQA 评测得分为 34.1 分（相比之下，DeepSeek-V4-Flash-Base 为 29.1 分）。
-* **理工科与逻辑推理**：GPQA 达 60.2 分，MGSM 达 87.0 分，BBH direct 为 77.1 分。
-* **代码生成与编程**：HumanEval+ 达到 82.3 分，MBPP+ 为 81.5 分，LiveCodeBench 得分为 40.1 分。
-* **超长上下文能力**：RepoQA 代码库问答达 91.7 分，LongBench-v2 达到 48.7 分，HELMET-ICL 上下文学习得分为 85.9 分。
-
-&gt; * **Exams:** MMLU 93.3, MMLU-Redux 94.1, MMLU-Pro 78.4.
-&gt; * **Knowledge:** SimpleQA 34.1 (compared to 29.1 for DeepSeek-V4-Flash-Base).
-&gt; * **STEM &amp; Reasoning:** GPQA 60.2, MGSM 87.0, BBH direct 77.1.
-&gt; * **Code:** HumanEval+ 82.3, MBPP+ 81.5, LiveCodeBench 40.1.
-&gt; * **Long Context:** RepoQA 91.7, LongBench-v2 48.7, HELMET-ICL 85.9.
-
-在全部 30 项评测中，该模型在 6 项子任务上略微落后于竞品：其中 DeepSeek-V4-Flash-Base 在 ChineseSimpleQA、INCLUDE-lite、HELMET-Rerank 以及 InfiniteBench 任务上保持领先；而 Tencent 推出的 Hy3-preview-Base 则在思维链推理 BBH CoT 以及全栈工程代码 FullStackBench 上表现更为抢眼。
-
-&gt; The model trails competitors on 6 tasks: DeepSeek-V4-Flash-Base leads on ChineseSimpleQA, INCLUDE-lite, HELMET-Rerank, and InfiniteBench, while Hy3-preview-Base leads on BBH CoT and FullStackBench. 
-
-*注：由于各厂商自建评测流水线存在微小差异，自报数据可能与跨平台实测有轻微出入。例如，[DeepSeek 官方公布](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash) 的 MMLU-Pro 成绩为 68.3 分（而在 Baidu 统一测试中测得为 69.2 分），[Tencent 官方公布](https://huggingface.co/tencent/Hy3-preview-Base) 的 Hy3 MMLU-Pro 成绩为 65.76 分（而在 Baidu 统一测试中测得为 66.9 分）。*
-
-&gt; *Note: Vendor self-reported figures across pipelines differ slightly. For instance, [DeepSeek lists](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash) MMLU-Pro at 68.3 (measured at 69.2 by Baidu), and [Tencent lists](https://huggingface.co/tencent/Hy3-preview-Base) Hy3 MMLU-Pro at 65.76 (measured at 66.9 by Baidu).*
-
----
-
-## 与 DeepSeek、Tencent 和 Xiaomi 基座模型的全面横向对比
-
-&gt; ## How does it compare with DeepSeek, Tencent, and Xiaomi base models?
-
-| 特性指标 | ERNIE 5.5 Flash Base | [DeepSeek-V4-Flash-Base](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash) | [Hy3-preview-Base](https://huggingface.co/tencent/Hy3-preview-Base) | [MiMo-V2.5-Base](https://huggingface.co/XiaomiMiMo/MiMo-V2.5-Base) |
-| :--- | :--- | :--- | :--- | :--- |
-| **开发者 (Developer)** | Baidu | DeepSeek | Tencent | Xiaomi |
-| **总参数量 (Total params)** | 280B | 284B | 295B (+3.8B MTP) | 310B |
-| **激活参数量 (Active params)** | 14B | 13B | 21B | 15B |
-| **上下文长度 (Context)** | 训练 128K / 推理 1M | 1M | 256K | 256K |
-| **注意力机制 (Attention)** | HCA + MLA-DSA 混合注意力 | CSA + HCA 混合注意力 | GQA | SWA + 全局, 5:1 |
-| **专家配置 (Experts)** | 512 路由专家, Top-10 + 1 共享专家 | 模型卡未公开 | 192 路由专家, Top-8 | 256 路由专家, Top-8 |
-| **开源权重格式 (Released weights)** | FP8, BF16 | FP8 混合精度 | BF16 | FP8 |
-| **开源协议 (License)** | ERNIE 5.5 Flash Base License v1.0 | MIT | 腾讯混元社区协议 (Tencent Hy Community License) | MIT |
-| **MMLU-Pro\*** | **78.4** | 69.2 | 66.9 | 65.7 |
-| **HumanEval+\*** | **82.3** | 69.5 | 78.0 | 74.4 |
-| **LongBench-v2\*** | **48.7** | 44.5 | 39.8 | 44.6 |
-| **HELMET-Rerank\*** | 56.2 | **60.0** | 55.7 | 56.6 |
-
-*\*评测得分来源于 [Baidu 统一评测体系](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base#evaluation)。*
-
-&gt; *\*Scores sourced from [Baidu’s unified evaluation](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base#evaluation).*
-
----
-
-## 如何部署与运行 ERNIE 5.5 Flash Base？
-
-&gt; ## How do you deploy ERNIE 5.5 Flash Base?
-
-模型权重现已同步上线 [Hugging Face](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base) 与 ModelScope（魔搭社区），并同时提供了 [FP8](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base) 与 [BF16](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base-BF16) 两种精度格式。Baidu 官方文档正式支持通过 SGLang 和 vLLM 两大主流推理框架进行高效部署：
-
-&gt; Weights are available on [Hugging Face](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base) and ModelScope in both [FP8](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base) and [BF16](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base-BF16) formats. Baidu officially documents serving via SGLang and vLLM:
-
-* **SGLang 框架**：官方给出的参考配置采用了 4 卡张量并行参数 `--tp 4`。
-* **vLLM 框架**：需依赖 0.32.0 版本，并配合专用的 [vLLM-ERNIE 插件](https://github.com/baidu/vLLM-ERNIE) 协同运行。
-
-&gt; * **SGLang:** Example configuration uses `--tp 4`.
-&gt; * **vLLM:** Requires version 0.32.0 combined with the [vLLM-ERNIE plugin](https://github.com/baidu/vLLM-ERNIE).
-
-这两大推理部署框架均已支持高达 1,048,576 个 Token（约 100 万上下文）的长文本生成。需要特别注意的是，由于该开源检查点属于未经对话对齐的原生基座模型，在调用时必须通过底层的补全接口 (Completions API) 访问，而非通常面向对话机器人的聊天接口 (Chat API)。
-
-&gt; Both serving frameworks support up to 1,048,576 tokens. Because this is a base model, it must be accessed via completions endpoints rather than chat interfaces.
-
-在模型训练底层，Baidu 采用了专为 NVIDIA SM90 (Hopper) 与 SM100 (Blackwell) 架构 GPU 深度定制优化的算子内核 [FlashMask-4](https://github.com/PaddlePaddle/FlashMask)。在 SM100 架构实测中，Baidu 官方披露其前向传播计算速度相比 FlashAttention-4 MaskMod 最高提升了 175%，反向传播速度最高提升了 74%。
-
-&gt; Training utilized [FlashMask-4](https://github.com/PaddlePaddle/FlashMask), a customized kernel optimized for SM90 and SM100 GPUs. On SM100 architecture, Baidu reports up to 175% faster forward passes and 74% faster backward passes than FlashAttention-4 MaskMod.
-
----
-
-## 核心要点总结
-
-&gt; ## Key Takeaways
-
-* **架构规格**：拥有 2800 亿 (280B) 总参数量与 140 亿 (14B) 动态激活参数，定位于纯粹的稀疏 MoE 预训练基座检查点（非开箱即用的对话聊天模型）。
-* **基准测试领先**：在极具挑战的综合推理基准 MMLU-Pro 中取得 78.4 分，以 9.2 分的明显优势领先于 DeepSeek-V4-Flash-Base。
-* **注意力机制极致优化**：在全部 43 个网络层中，多达 37 层采用了高度压缩注意力 (HCA)，每 128 个 Token 仅保留 1 个键值缓存条目，极大释放显存空间。
-* **原生投机解码加速**：通过创新性的 ECHO 架构将主干网络最后一层转换为内置草稿模型，免除了额外外挂草稿模型的推理开销。
-* **商用授权条款**：对年营收低于 5000 万美元的商业实体免费开放商用授权，不过目前该协议明确将欧盟、英国以及韩国排除在授权范围之外。
-
-&gt; * **Architecture:** 280B total parameters with 14B active parameters configured as a sparse MoE base checkpoint (not a conversational chat model).
-&gt; * **Benchmark Leader:** MMLU-Pro score of 78.4 leads DeepSeek-V4-Flash-Base by 9.2 points.
-&gt; * **Attention Efficiency:** HCA caches 1 entry per 128 tokens across 37 out of 43 layers.
-&gt; * **Speculative Decoding:** ECHO transforms the final layer into a built-in draft model.
-&gt; * **Licensing:** Free to use for commercial operations under $50M revenue, though exclusions apply to the EU, UK, and South Korea.
-
----
-
-欢迎深入探索 [**开源模型权重**](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base)、[**官方技术博客**](https://ernie.baidu.com/release/ernie-5-5-flash-base/)，以及相关学术研究论文：[**VHA 虚拟头注意力**](https://arxiv.org/abs/2610.17959)、[**多路由器 MoE**](https://arxiv.org/abs/2610.40577) 与 [**ECHO 预测架构**](https://arxiv.org/abs/2610.24766)。
-
-&gt; Explore the [**Model Weights**](https://huggingface.co/baidu/ERNIE-5.5-Flash-Base), [**Technical Blog**](https://ernie.baidu.com/release/ernie-5-5-flash-base/), and research papers on [**VHA**](https://arxiv.org/abs/2610.17959), [**Multi-Router MoE**](https://arxiv.org/abs/2610.40577), and [**ECHO**](https://arxiv.org/abs/2610.24766).</description>
-    </item>
-    <item>
-      <title>智能体记忆架构的组成要素：Anthropic 探索 AI 的睡梦与离线整合</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-07/智能体记忆架构的组成要素-Anthropic-探索-AI-的睡梦与离线整合/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-07/智能体记忆架构的组成要素-Anthropic-探索-AI-的睡梦与离线整合/</guid>
-      <pubDate>Sat, 07 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在生物神经系统中，人类依靠海马体在日间迅速编码瞬时经历，并在夜间离线睡眠中通过大脑新皮层进行记忆巩固。受此脑科学机制启发，Anthropic 深入探索了 AI 智能体 (AI Agent) 的长效记忆构建范式。通过引入“睡梦期离线计算” (Sleep-time compute / Dreaming)、结构化记忆笔记、知识 Wiki 以及分层上下文注入机制，智能体得以从低效盲目的实时状态流水账中解放出来，学会主动预测未来需求并动态纠偏。这一架构不仅帮助 Claude 破解了像通关《宝可梦》这样复杂的长周期任务，更为大语言模型突破无状态交互瓶颈、实现真正的终身持续学习指明了全新方向。
-
----
-
-**概要：** 借鉴人类神经系统的记忆机制（海马体迅速捕捉眼前的即时经验，而离线睡眠则促使记忆在新皮层中完成深度巩固），Anthropic 深入探讨了 Claude 等 AI 智能体 (AI Agent) 如何管理、组织与调动长期记忆。通过引入**睡梦期计算 (Sleep-time compute，常被称为“做梦” / Dreaming)**、记忆笔记、Wiki 知识库以及上下文注入机制，大模型能够告别机械式记录冗余实时状态的初级阶段，学会精准预判未来需求、自我纠正认知偏差，从而从容应对高难度的长周期复杂任务。
-
-&gt; **Summary:** Drawing parallels to human neurological memory (where the hippocampus captures immediate experiences and offline sleep allows consolidation in the neocortex), Anthropic explores how AI agents like Claude can manage, organize, and utilize long-term memory. By implementing **sleep-time compute ("dreaming")**, memory notes, wikis, and context injection, models can transition from recording redundant real-time states to predicting future needs, correcting errors, and successfully tackling complex long-horizon tasks.
-
----
-
-## 引言
-
-&gt; ## Introduction
-
-&gt; 💬 [哲思引用]: “生活只有向后回溯才能被理解，但生活必须向前度过。” —— Søren Kierkegaard
-&gt;
-&gt; 💬 [原文引用 / Original Quote]:
-&gt; *"Life can only be understood backward, but it must be lived forward."* — Søren Kierkegaard
-
-为 AI 智能体设计记忆系统同样面临着类似的困局。作为人类，我们的大脑依靠海马体时刻对经历进行编码，飞速捕捉周围发生的一切；而这些经验要想真正沉淀并巩固到大脑新皮层中，主要依靠的却是在脱机睡眠或休息期间的整理。
-
-&gt; Designing memory for AI agents introduces a similar bind. As humans, we encode memory constantly through the hippocampus, capturing experiences quickly while consolidating them into the neocortex largely during offline sleep or rest.
-
-智能体的记忆系统完全可以借鉴这种高效的“分工协作”模式。通过借助**睡梦期计算** (Sleep-time compute，业内常形象地称之为**“做梦” / Dreaming**)——即利用两次交互之间的空闲空档期重新梳理已有的上下文信息——智能体不仅能够从容复盘历史日志、纠正既有错误，还能自主提炼出全新的笔记与知识表征。
-
-&gt; Agent memory can use a similar division of labor. By leveraging **sleep-time compute** (often called ***dreaming***)—using idle time between interactions to reorganize existing context—agents can reflect on logs, fix mistakes, and produce new notes and representations.
-
----
-
-## 记忆笔记
-
-&gt; ## Memory Notes
-
-所谓的智能体记忆，是指 Claude 在实际交互体验中所汲取、并且能够在不同跨会话之间持续保留的知识。它本质上不同于模型内部固化的参数权重、临时的上下文学习 (In-Context Learning, ICL)，或者是会话过程中暂时的上下文压缩机制。
-
-&gt; Agent memory refers to the knowledge Claude gains from experience and retains between sessions, distinct from internal parameter weights, in-context learning, or temporary conversation compaction.
-
-正如人类大脑会通过神经化学信号将某些高光经历标记为“重要”，以便在夜间离线回放一样，Claude 同样可以在会话交互日志中为显著事件打上标签，或者直接将其写入持久化的外部记忆库（例如一个专门存放记忆笔记的文件夹）。
-
-&gt; Just as chemical signals mark human experiences as important for offline replay, Claude can tag salient events in session logs or write them directly to a persistent memory store, such as a folder of memory notes.
-
-&lt;figure&gt;
-  &lt;img alt="Diagram of a memory hierarchy between one session and the next." src="/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2Fa0bcfa203214d817d2b4261b7188aba8be6db5b2-3840x1754.png&amp;amp;w=3840&amp;amp;q=75" width="3840" height="1754" /&gt;
-  &lt;figcaption&gt;&lt;strong&gt;图 1:&lt;/strong&gt; Claude 可以利用“做梦”机制重组记忆——包括纠正错误、创建笔记、构建知识表征，或精心塑造未来会话的上下文输入。 / &lt;strong&gt;Figure 1:&lt;/strong&gt; Claude can use dreaming to organize memory—correcting mistakes, creating notes, building representations, or shaping future session context.&lt;/figcaption&gt;
-&lt;/figure&gt;</description>
     </item>
   </channel>
 </rss>
