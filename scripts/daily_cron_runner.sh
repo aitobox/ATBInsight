@@ -65,15 +65,17 @@ fi
 # 8. 执行 AGY 指令并精确捕获退出码
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Running skill: ${SKILL_PATH}" >> "${LOG_FILE}"
 
-"${AGY_BIN}" \
-    --add-dir /opt/aitobox/ATBInsight \
-    --dangerously-skip-permissions   \
-    --model gemini-3.8-flash-high   \
-    --effort high   \
-    --print-timeout 180m   \
-    --output-format stream-json   \
-    -p "Read and execute the skill defined at /opt/aitobox/ATBInsight/skills/daily-publisher/SKILL.md to fetch recent 1 days good article and publish" \
-     >> "${LOG_FILE}" 2>&1
+AGY_ARGS=(
+    --add-dir /opt/aitobox/ATBInsight
+    --dangerously-skip-permissions
+    --model gemini-4-Hydrogen
+    # --effort high
+    --print-timeout 180m
+    --output-format stream-json
+    -p "Read and execute the skill defined at /opt/aitobox/ATBInsight/skills/daily-publisher/SKILL.md to fetch recent 1 days good article and publish"
+)
+
+"${AGY_BIN}" "${AGY_ARGS[@]}" < /dev/null >> "${LOG_FILE}" 2>&1
 
 EXIT_CODE=$?
 
