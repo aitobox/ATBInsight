@@ -1,0 +1,774 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-05-GradScaler-%E5%86%85%E7%88%86%E4%B9%8B%E8%B0%9C-%E8%A2%AB%E8%BF%87%E6%BB%A4%E7%9A%84-NaN-%E6%A2%AF%E5%BA%A6%E5%A6%82%E4%BD%95%E5%8F%98%E6%88%90-NaN-%E6%9D%83%E9%87%8D/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>GradScaler 内爆之谜：被过滤的 NaN 梯度如何变成 NaN 权重 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#gradscaler-nan-nan" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              GradScaler 内爆之谜：被过滤的 NaN 梯度如何变成 NaN 权重
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="gradscaler-nan-nan">GradScaler 内爆之谜：被过滤的 NaN 梯度如何变成 NaN 权重</h1>
+<blockquote>
+<h1 id="the-gradscaler-implosion-how-filtered-out-nan-gradients-became-nan-weights">The GradScaler Implosion: How Filtered-Out NaN Gradients Became NaN Weights</h1>
+</blockquote>
+<h3 id="_1">文章背景与核心概要</h3>
+<p>在深度学习中，自动混合精度 (Automatic Mixed Precision, AMP) 技术通过使用半精度浮点数 FP16 来大幅加速模型训练并降低显存占用，而 PyTorch 中的 <code>GradScaler</code> 正是为此保驾护航的关键组件——它负责缩放梯度以防数值下溢，并在出现 <code>NaN</code> 或无穷大梯度时果断跳过更新。然而，本文作者在训练权重绑定模型时却遭遇了一个令人费解的“反直觉”崩溃：明明有 <code>GradScaler</code> 拦截异常梯度，模型权重却依然在一夜之间全部变成了 <code>NaN</code>。通过深入剖析源码与追踪训练日志，作者揭开了隐藏在浮点数下溢背后的致命连锁反应：当训练持续不稳定时，缩放因子会一路缩水至零；一旦某个幸运的训练步意外算出了正常的有限损失，<code>GradScaler</code> 就会在还原梯度时执行“除以零”操作，硬生生造出 <code>NaN</code> 更新并瞬间污染全部模型权重。尽管这种崩溃只发生在模型早已严重发散的绝境之中，但它生动揭示了混合精度训练底层机制中一个极易被忽视的边界陷阱。</p>
+<hr />
+<p><em>深入探究 PyTorch 的自动混合精度机制、隐藏在 <code>GradScaler</code> 中的边界漏洞，以及逐渐归零的梯度缩放因子如何将原本正常的有限更新变成一场灾难。</em></p>
+<blockquote>
+<p><em>An investigative look into PyTorch's Automatic Mixed Precision (AMP), a hidden edge-case in <code>GradScaler</code>, and how dying gradient scales can turn finite updates into a disaster.</em></p>
+</blockquote>
+<hr />
+<h2 id="_2">核心摘要</h2>
+<blockquote>
+<h2 id="executive-summary">Executive Summary</h2>
+</blockquote>
+<p>在使用 PyTorch 的自动混合精度 (Automatic Mixed Precision, AMP) 工具训练一个权重绑定模型 (weight-tied model) 时，作者遇到了一个意想不到的异常现象：尽管大家普遍认为 <code>GradScaler</code> 专门负责过滤掉非有限梯度 (non-finite gradients)，但模型权重却突然全部变成了 <code>NaN</code> (Not a Number，非数值)。</p>
+<blockquote>
+<p>While training a weight-tied model using PyTorch's Automatic Mixed Precision (AMP) tools, the author noticed something unexpected: model weights were suddenly becoming <code>NaN</code> (Not a Number), despite understanding that <code>GradScaler</code> is specifically designed to filter out non-finite gradients.</p>
+</blockquote>
+<p>深入翻阅源码后，一个极其反直觉的失效模式浮出了水面：</p>
+<blockquote>
+<p>Digging into the source code revealed a counter-intuitive failure mode:</p>
+</blockquote>
+<ol>
+<li>当训练陷入长期不稳定状态时，接连不断出现的 <code>NaN</code> 损失会导致 <code>GradScaler</code> 反复将缩放因子 (<span class="arithmatex">\(S\)</span>) 减半，直到它发生数值下溢 (underflow) 并彻底归 <strong>零</strong>。</li>
+<li>如果此时训练过程恰巧遇到一个损失值完全正常的训练步，在 <span class="arithmatex">\(S = 0\)</span> 的状态下，<code>GradScaler</code> 会在反缩放 (unscaling) 阶段尝试用梯度除以零。</li>
+<li>这一操作会从原本“健康”的有限梯度中凭空制造出 <code>NaN</code> 更新量，瞬间污染并摧毁所有模型权重。</li>
+<li><strong>关键前提：</strong> 虽然从技术原理上看这是浮点数下溢引发的奇特漏洞，但它只会在模型已经出现灾难性发散时才会触发——换句话说，这场训练其实早在一开始就注定失败了。</li>
+</ol>
+<blockquote>
+<ol>
+<li>When a training run hits prolonged instability, continuous <code>NaN</code> losses cause <code>GradScaler</code> to repeatedly halve its scaling factor (<span class="arithmatex">\(S\)</span>) until it underflows to <strong>zero</strong>.</li>
+<li>If the training run ever encounters a step with completely finite losses while <span class="arithmatex">\(S = 0\)</span>, <code>GradScaler</code> attempts to divide the gradients by zero during the unscaling phase.</li>
+<li>This creates <code>NaN</code> updates out of thin air from otherwise "good" gradients, instantly corrupting all model weights.</li>
+<li><strong>The Catch:</strong> While technically a quirk of floating-point underflow, this only happens when a model is already catastrophically diverging—meaning the training run was likely doomed anyway.</li>
+</ol>
+</blockquote>
+<hr />
+<h2 id="_3">问题所在：有限的更新，无限的崩塌</h2>
+<blockquote>
+<h2 id="the-problem-finite-updates-infinite-failure">The Problem: Finite Updates, Infinite Failure</h2>
+</blockquote>
+<p>在探索 <a href="https://www.lesswrong.com/posts/AcKRB8wDpdaN6v6ru/interpreting-gpt-the-logit-lens">logit lens</a> 的研究过程中，作者尝试训练一个权重绑定模型，结果发现这类模型出了名地“娇气”。只要超参数设置稍微偏差一点，损失值就会迅速飙升进无穷大的深渊。然而，当作者检查一次失败训练的最终检查点 (checkpoint) 时，却惊愕地发现<strong>模型权重本身</strong>竟然全都变成了 <code>NaN</code>。</p>
+<blockquote>
+<p>While training a weight-tied model as part of an exploration into the <a href="https://www.lesswrong.com/posts/AcKRB8wDpdaN6v6ru/interpreting-gpt-the-logit-lens">logit lens</a>, these models proved notoriously finicky. Get your hyperparameters slightly wrong, and they quickly head into infinite loss territory. However, inspecting the final checkpoint of a failed run revealed that <strong>the weights themselves</strong> had all become <code>NaN</code>.</p>
+</blockquote>
+<p>既然当时已经开启了 AMP，<code>GradScaler</code> 按理说应该把所有非有限梯度过滤掉才对。哪怕某一步的损失值算出了 <code>NaN</code>，对应的梯度也绝不该被更新到权重上；能够放行通过的理应只有正常的有限梯度。可为什么对有限权重进行有限更新，最终却把权重变成了非有限的 <code>NaN</code> 呢？</p>
+<blockquote>
+<p>Since AMP was active, the <code>GradScaler</code> should have filtered out non-finite gradients. Even if the loss yielded a <code>NaN</code>, those gradients should never have been applied to the weights; only finite gradients would pass through. How could finite updates to finite weights make them non-finite?</p>
+</blockquote>
+<p>为了追查问题的根源，作者引入了一套自定义日志记录机制，在每一个全局步数 (global step) 自动记录模型中每个具名参数的 L2 范数 (L2 norm)：</p>
+<blockquote>
+<p>To track down the issue, a custom logging mechanism was introduced to capture the L2 norm for each named parameter in the model at every global step:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="n">log_model_norms</span> <span class="ow">and</span> <span class="n">rank</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+        <span class="n">norms</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">p</span><span class="o">.</span><span class="n">norm</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">named_parameters</span><span class="p">()}</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">run_dir</span> <span class="o">/</span> <span class="s2">&quot;model-norms.jsonl&quot;</span><span class="p">,</span> <span class="s2">&quot;a&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+            <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span>
+                <span class="p">{</span><span class="s2">&quot;global_step&quot;</span><span class="p">:</span> <span class="n">global_step</span><span class="p">,</span> <span class="s2">&quot;norms&quot;</span><span class="p">:</span> <span class="n">norms</span><span class="p">},</span>
+                <span class="n">f</span>
+            <span class="p">)</span>
+            <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">)</span>
+</code></pre></div>
+<p>持续运行训练直到模型发散，监控曲线揭示出了一条完全出乎意料的轨迹：</p>
+<blockquote>
+<p>Running the training until divergence revealed an unexpected trajectory:</p>
+</blockquote>
+<p><img alt="模型参数的 L2 范数先是趋于稳定，随后在全局第 17,186 步瞬间全部翻转为 NaN" src=".././images/e09d7b1b8c84.png" /></p>
+<p>参数范数并没有像通常那样逐渐失控膨胀，而是先增长、随后趋于稳定，紧接着却<strong>在某一个单步内同时全部切换成了 <code>NaN</code></strong> (发生于全局第 17,186 步)。要弄明白这究竟是怎么一回事，我们必须掀开引擎盖，深入 PyTorch 的 <code>GradScaler</code> 内部一探究竟。</p>
+<blockquote>
+<p>Rather than blowing up gradually, the norms grew, stabilized, and then <strong>all switched over to <code>NaN</code> simultaneously in a single step</strong> (global step 17,186). To understand how this happened, we have to look under the hood of PyTorch's <code>GradScaler</code>.</p>
+</blockquote>
+<hr />
+<h2 id="gradscaler"><code>GradScaler</code> 是如何工作的</h2>
+<blockquote>
+<h2 id="how-the-gradscaler-works">How the <code>GradScaler</code> Works</h2>
+</blockquote>
+<p>为了高效地使用 PyTorch 的自动混合精度功能，标准的训练步骤通常会利用自动类型转换 (autocasting) 和梯度缩放来进行封装：</p>
+<blockquote>
+<p>To use PyTorch's Automatic Mixed Precision (AMP) effectively, standard training steps are wrapped using autocasting and scaling:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="n">scaler</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">amp</span><span class="o">.</span><span class="n">GradScaler</span><span class="p">()</span>
+
+<span class="c1"># Inside the training loop:</span>
+<span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">amp</span><span class="o">.</span><span class="n">autocast</span><span class="p">(</span><span class="n">device_type</span><span class="o">=</span><span class="n">device</span><span class="o">.</span><span class="n">type</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float16</span><span class="p">):</span>
+    <span class="n">logits</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">inputs</span><span class="p">)</span>
+    <span class="n">loss</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">functional</span><span class="o">.</span><span class="n">cross_entropy</span><span class="p">(</span>
+        <span class="n">logits</span><span class="o">.</span><span class="n">flatten</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">targets</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
+    <span class="p">)</span>
+
+<span class="n">scaler</span><span class="o">.</span><span class="n">scale</span><span class="p">(</span><span class="n">loss</span><span class="p">)</span><span class="o">.</span><span class="n">backward</span><span class="p">()</span>
+<span class="n">scaler</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="n">optimizer</span><span class="p">)</span>
+<span class="n">scaler</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+</code></pre></div>
+<h3 id="fp16-fp32">FP16 与 FP32 的精度鸿沟</h3>
+<blockquote>
+<h3 id="the-precision-mismatch-of-fp16-vs-fp32">The Precision Mismatch of FP16 vs FP32</h3>
+</blockquote>
+<p>这背后的底层挑战在于，FP16 (16-bit floating point，16 位浮点数) 的动态范围远小于 FP32 (32 位浮点数)：</p>
+<blockquote>
+<p>The underlying challenge is that FP16 (16-bit floating point) has a much smaller dynamic range than FP32:</p>
+</blockquote>
+<ul>
+<li><strong>FP16 范围：</strong> <span class="arithmatex">\(-65,504\)</span> 到 <span class="arithmatex">\(+65,504\)</span> (最小正规数：<span class="arithmatex">\(\approx 6.1 \times 10^{-5}\)</span>)</li>
+<li><strong>FP32 范围：</strong> <span class="arithmatex">\(\pm 3.4 \times 10^{38}\)</span> (最小正规数：<span class="arithmatex">\(\approx 1.2 \times 10^{-38}\)</span>)</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>FP16 range:</strong> <span class="arithmatex">\(-65,504\)</span> to <span class="arithmatex">\(+65,504\)</span> (smallest normal number: <span class="arithmatex">\(\approx 6.1 \times 10^{-5}\)</span>)</li>
+<li><strong>FP32 range:</strong> <span class="arithmatex">\(\pm 3.4 \times 10^{38}\)</span> (smallest normal number: <span class="arithmatex">\(\approx 1.2 \times 10^{-38}\)</span>)</li>
+</ul>
+</blockquote>
+<p>正是由于这种动态范围的不匹配，FP16 中的微小数值很容易发生下溢而归零，而较大数值则会发生上溢 (overflow) 并变成无穷大。</p>
+<blockquote>
+<p>Because of this mismatch, small values in FP16 can underflow to zero, and large values can overflow to infinity. </p>
+</blockquote>
+<h3 id="_4">梯度缩放的运转机制</h3>
+<blockquote>
+<h3 id="gradient-scaling-mechanics">Gradient Scaling Mechanics</h3>
+</blockquote>
+<p>为了防止反向传播过程中在 FP16 精度下发生梯度下溢，<code>GradScaler</code> 会在计算梯度之前，先将损失乘以一个缩放因子 <span class="arithmatex">\(S\)</span>：</p>
+<blockquote>
+<p>To prevent backward pass underflows in FP16, <code>GradScaler</code> multiplies the loss by a scaling factor <span class="arithmatex">\(S\)</span> before computing gradients:</p>
+</blockquote>
+<div class="arithmatex">\[\mathcal{L}' = S \cdot \mathcal{L}\]</div>
+<p>当我们针对权重 <span class="arithmatex">\(w\)</span> 计算缩放后的梯度 <span class="arithmatex">\(g'\)</span> 时，得到的结果就是：</p>
+<blockquote>
+<p>When we calculate the scaled gradient <span class="arithmatex">\(g'\)</span> with respect to a weight <span class="arithmatex">\(w\)</span>:</p>
+</blockquote>
+<div class="arithmatex">\[g' = \frac{\partial}{\partial w}(S \cdot \mathcal{L}) = S \cdot \frac{\partial \mathcal{L}}{\partial w} = S \cdot g\]</div>
+<p>为了还原出真实的梯度 <span class="arithmatex">\(g\)</span>，缩放器会在优化器执行更新前的那一刻，将梯度再除以 <span class="arithmatex">\(S\)</span> (即 <span class="arithmatex">\(g = g' / S\)</span>)。</p>
+<blockquote>
+<p>To recover the true gradient <span class="arithmatex">\(g\)</span>, the scaler divides the gradients by <span class="arithmatex">\(S\)</span> right before the optimizer step (<span class="arithmatex">\(g = g' / S\)</span>). </p>
+</blockquote>
+<ul>
+<li><strong>如果检测到非有限梯度：</strong> <code>scaler.step(optimizer)</code> 会彻底跳过本次优化器更新，随后 <code>scaler.update()</code> 会将 <span class="arithmatex">\(S\)</span> 乘以一个退避系数 (<code>backoff_factor=0.5</code>)，从而调低缩放倍数。</li>
+<li><strong>如果所有梯度都正常：</strong> 在连续成功运行一定步数 (<code>growth_interval=2000</code>) 之后，缩放器会将 <span class="arithmatex">\(S\)</span> 乘以增长系数 (<code>growth_factor=2.0</code>)，积极向上试探更高的数值精度上限。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>If non-finite gradients are found:</strong> <code>scaler.step(optimizer)</code> skips the optimizer step entirely, and <code>scaler.update()</code> multiplies <span class="arithmatex">\(S\)</span> by a backoff factor (<code>backoff_factor=0.5</code>) to lower the scale.</li>
+<li><strong>If gradients are clean:</strong> After a set number of successful steps (<code>growth_interval=2000</code>), the scaler increases <span class="arithmatex">\(S\)</span> (<code>growth_factor=2.0</code>) to aggressively test for higher precision limits.</li>
+</ul>
+</blockquote>
+<p>尽管这套机制能够成功拦截上溢问题 (通常表现为梯度中出现 <code>NaN</code> 或 <code>inf</code>)，但它对下溢却几乎“视而不见”——因为在数值计算看来，零本身完全是一个合法的梯度值。</p>
+<blockquote>
+<p>While this mechanism successfully catches overflows (manifested as <code>NaN</code> or <code>inf</code> gradients), it treats underflows as "invisible" because zeros are technically valid gradient values.</p>
+</blockquote>
+<hr />
+<h2 id="gradscaler_1"><code>GradScaler</code> 的失效模式</h2>
+<blockquote>
+<h2 id="the-gradscaler-failure-mode">The <code>GradScaler</code> Failure Mode</h2>
+</blockquote>
+<p>那么，如果缩放因子 <span class="arithmatex">\(S\)</span> 一路降到彻底变成 <strong>零</strong>，会发生什么呢？</p>
+<blockquote>
+<p>What happens if the scale <span class="arithmatex">\(S\)</span> drops low enough to become <strong>zero</strong>?</p>
+</blockquote>
+<p>当 <span class="arithmatex">\(S = 0\)</span> (或者小到其倒数在计算时直接溢出为无穷大) 时，缩放器在执行反缩放步骤时会将梯度乘以 <code>inv_scale</code>。由于 <code>NaN</code> 检查是在除法计算<em>之前</em>进行的，正常的有限梯度一旦遇上为零或无穷大的缩放状态，就会直接算出 <code>NaN</code> 更新量。随后，缩放器便会将这批新鲜出炉的 <code>NaN</code> 更新直接送入优化器，把所有权重彻底毁掉。</p>
+<blockquote>
+<p>If <span class="arithmatex">\(S = 0\)</span> (or becomes so small that its reciprocal evaluates to infinity), the scaler executes its unscaling step by multiplying gradients by <code>inv_scale</code>. Because the <code>NaN</code> check evaluates <em>before</em> the division, a finite gradient combined with a zero/infinite scale yields a <code>NaN</code> update. The scaler then passes these freshly minted <code>NaN</code> updates directly to the optimizer, trashing the weights.</p>
+</blockquote>
+<p>通过测试可以清楚地看到，这套机制在这种极端情况下有多么脆弱：</p>
+<blockquote>
+<p>Through testing, it becomes clear how vulnerable this is:</p>
+</blockquote>
+<ul>
+<li>如果从默认缩放因子 (例如 <code>4096.0</code>) 出发，只要连续出现一系列触发 <code>NaN</code> 的训练步，缩放因子就会不断减半，大约只需 <strong>162 步</strong> 就会彻底下溢为 <code>0</code>。</li>
+<li>更糟糕的是，在 PyTorch 中求该缩放因子的倒数，仅仅 <strong>140 步</strong> 后就会直接撞上 <code>torch.inf</code> (无穷大)。</li>
+<li>而且这些出错的步数甚至不需要连续出现；只要它们发生的频率高于 <code>growth_interval</code> 能够“自愈”恢复的速度，缩放器就会陷入一条致命的死亡螺旋。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Starting with a default scale (e.g., <code>4096.0</code>), a prolonged series of <code>NaN</code>-inducing steps will halve the scale repeatedly until it underflows to <code>0</code> after roughly <strong>162 steps</strong>.</li>
+<li>Even worse, taking the reciprocal in PyTorch hits <code>torch.inf</code> after only <strong>140 steps</strong>.</li>
+<li>These bad steps do not even need to be consecutive; as long as they happen faster than the <code>growth_interval</code> can heal them, the scaler enters a fatal downward spiral.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="_5">复盘故障现场</h2>
+<blockquote>
+<h2 id="diagnosing-the-run">Diagnosing the Run</h2>
+</blockquote>
+<p>回到我们最初的那次训练，把缩放因子的变化曲线画出来，崩溃发生的精确瞬间立刻一目了然：</p>
+<blockquote>
+<p>Returning to our training run, plotting the scaling factor reveals the exact moment of collapse:</p>
+</blockquote>
+<p><img alt="缩放因子在第 15,000 步之后不久发生断崖式崩塌" src=".././images/41d40c395650.png" /></p>
+<p>将故障发生的时间窗口局部放大来看：</p>
+<blockquote>
+<p>Zooming in on the failure window:</p>
+</blockquote>
+<p><img alt="缩放因子在第 15,000 步之后发生崩塌的局部放大视图：第 15,300 步至第 15,600 步" src=".././images/e7f0ff7abadc.png" /></p>
+<ul>
+<li><strong>第 15,369 步：</strong> 模型进入永久性的异常状态，每一个微批次 (microbatch) 都会算出 <code>NaN</code> 损失。</li>
+<li><strong>第 15,509 步</strong> (140 步之后)：缩放因子跌至极低水平，计算其倒数时直接变成了无穷大。</li>
+<li><strong>第 15,531 步</strong> (162 步之后)：缩放因子彻底下溢为零。</li>
+<li><strong>第 17,186 步：</strong> 纯属巧合之下，这一步终于算出了一组完全有限的正常损失值。缩放器毫无察觉地将它们乘以零缩放因子，接着在反缩放时执行了“除以零”操作，硬生生造出 <code>NaN</code> 梯度并送去更新模型——瞬间覆盖并摧毁了全部权重。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Step 15,369:</strong> The model entered a permanent state where every microbatch produced a <code>NaN</code> loss.</li>
+<li><strong>Step 15,509 (140 steps later):</strong> The scale fell low enough that computing the reciprocal resulted in infinity.</li>
+<li><strong>Step 15,531 (162 steps later):</strong> The scale underflowed entirely to zero.</li>
+<li><strong>Step 17,186:</strong> By pure chance, a step finally produced completely finite losses. The scaler blindly multiplied them by a scale of zero, unscaled via division-by-zero, generated <code>NaN</code> gradients, and applied them to the model—overwriting all weights instantly.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="_6">结语：这重要吗？</h2>
+<blockquote>
+<h2 id="conclusion-does-it-matter">Conclusion: Does It Matter?</h2>
+</blockquote>
+<p>正如 PyTorch 核心开发者 <code>ptrblck</code> 所指出的那样：“如果你的模型开始输出 NaN 值，那这次训练通常就已经彻底坏掉了，我也不知道模型还能否以某种方式从这种状态中恢复过来。”</p>
+<blockquote>
+<p>As noted by PyTorch core developer <code>ptrblck</code>:</p>
+<p>💬 [原文引用 / Original Quote]:
+<em>"If your model outputs NaN values, the training is generally broken and I don’t know if the model can somehow recover from it."</em></p>
+</blockquote>
+<p>虽然发现这一行为揭示了 <code>GradScaler</code> 中一个耐人寻味的边界情况，但归根结底，它只是某个更深层次问题的下游表象：<strong>模型在这之前其实早已发散了</strong>。</p>
+<blockquote>
+<p>While discovering this behavior reveals an intriguing edge case in <code>GradScaler</code>, it is ultimately a downstream symptom of a deeper issue: <strong>the model had already diverged</strong>. </p>
+</blockquote>
+<p>无论你的模型是因为损失爆炸、超参数配置失误，还是权重绑定带来的不稳定性而失败，只要训练开始持续产生 <code>NaN</code> 损失，这次训练就已经“回天乏术”了。缩放器最后那记“除以零”的操作，不过是给垂死的模型来了一个痛快的了断。不过，搞清楚为什么一次故障会以“原本完好无损的有限梯度突然变成 <code>NaN</code> 权重”这种诡异形式爆发出来，依然能为我们调试混合精度架构提供极其宝贵的洞察。</p>
+<blockquote>
+<p>Whether your model fails because of exploding losses, hyperparameter misconfigurations, or weight-tying instability, a run that produces constant <code>NaN</code> losses is already dead. The scaler's final division-by-zero act is merely putting the model out of its misery. However, understanding <em>why</em> the failure manifests as pristine finite gradients suddenly turning into <code>NaN</code> weights provides invaluable insight when debugging mixed-precision architectures.</p>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">PyTorch</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">AMP</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">混合精度训练</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>

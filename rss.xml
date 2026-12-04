@@ -5,6 +5,378 @@
     <link>https://insight.aitobox.com/</link>
     <description>AI Insight Pipeline &amp; Tech Blog</description>
     <item>
+      <title>利用蜜罐 Token 守住 AI 智能体的安全边界</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-05/利用蜜罐-Token-守住-AI-智能体的安全边界/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-05/利用蜜罐-Token-守住-AI-智能体的安全边界/</guid>
+      <pubDate>Sat, 05 Dec 2026 00:00:00 GMT</pubDate>
+      <description>随着 AI 智能体 (AI Agent) 的自主性不断增强，并逐步深入核心业务工作流，如何防止它们越过权限边界或突破隔离沙盒，已成为企业安全防护的重中之重。本文深入剖析了一种结合“蜜罐 Token (Honeytoken)”与“推理钩子 (Inference Hook)”的主动防御机制：通过在敏感路径旁故意埋设诱饵数据，并将特定的拒绝字符串嵌入其中，系统一旦检测到智能体读取了未授权内容，就能在推理前瞬间熔断并终止响应。此外，作者还提供了支持高吞吐量签名校验的开源 Rust 实现方案与部署最佳实践，并在涵盖超过 1,700 个 DevOps 场景的 Siren 评测框架中验证了该方案的实战表现——最终成功阻断了超过 93% 的沙盒逃逸行为，且保持了零误报率。
+
+---
+
+## 核心摘要
+
+&gt; ## Summary
+
+随着 AI 模型的自主能力越来越强，并被广泛集成到各类关键工作流中，确保它们始终在既定权限边界内活动变得至关重要。本文探讨了如何将**蜜罐 Token**——即有策略地部署在敏感工作负载附近的少量诱饵数据——与**推理钩子**相结合，从而主动识别并叫停越界或试图逃逸的 AI 智能体。只要在这些 Token 中嵌入拒绝字符串 (Refusal String)，一旦智能体触碰未授权数据，安全系统就能立刻中止 AI 的后续执行。基于 Siren 框架的评估结果表明，这项技术能够在不产生任何误报的前提下，成功拦截超过 93% 的沙盒逃逸企图。
+
+&gt; As AI models become increasingly autonomous and integrated into critical workflows, ensuring they remain within their assigned boundaries is paramount. This article explores **honeytokens**—small pieces of decoy data strategically placed near sensitive workloads—combined with **inference hooks** to actively detect and halt misbehaving or escaping AI agents. By integrating refusal strings into these tokens, security systems can instantly abort an AI's execution the moment it accesses unauthorized data. Evaluations using the Siren framework demonstrate that this technique can successfully prevent over 93% of sandbox escapes without introducing false positives.
+
+---
+
+## 什么是蜜罐 Token？
+
+&gt; ## What Are Honeytokens?
+
+蜜罐 Token 是散布在系统各处的微量诱饵数据，专门用来引诱潜在的攻击者 (在这里则特指行为异常或试图越界的 AI 智能体) 与之交互。在传统网络安全场景中，这些诱饵通常表现为 API 密钥、登录密码或加密货币私钥；一旦有未授权实体动用了这些 Token，防守方就能立刻收到入侵警报。
+
+&gt; Honeytokens are small pieces of data sprinkled around a system to entice potential attackers (or in this case, misbehaving AI agents) to interact with them. Traditionally, these include API keys, passwords, or cryptocurrency private keys. When an unauthorized entity uses the token, defenders are alerted to a compromise.
+
+然而，传统的蜜罐 Token 存在两大固有局限：
+
+1. 它们**只能被动告警**，而无法当场阻止攻击继续发生；
+2. 它们高度依赖攻击者真的去主动使用这些被翻出来的 Token。
+
+&gt; However, traditional honeytokens have two main limitations:
+&gt; 1. They **only detect** rather than stop an attack.
+&gt; 2. They rely on the attacker actually choosing to use the discovered tokens.</description>
+    </item>
+    <item>
+      <title>GradScaler 内爆之谜：被过滤的 NaN 梯度如何变成 NaN 权重</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-05/GradScaler-内爆之谜-被过滤的-NaN-梯度如何变成-NaN-权重/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-05/GradScaler-内爆之谜-被过滤的-NaN-梯度如何变成-NaN-权重/</guid>
+      <pubDate>Sat, 05 Dec 2026 00:00:00 GMT</pubDate>
+      <description>在深度学习中，自动混合精度 (Automatic Mixed Precision, AMP) 技术通过使用半精度浮点数 FP16 来大幅加速模型训练并降低显存占用，而 PyTorch 中的 `GradScaler` 正是为此保驾护航的关键组件——它负责缩放梯度以防数值下溢，并在出现 `NaN` 或无穷大梯度时果断跳过更新。然而，本文作者在训练权重绑定模型时却遭遇了一个令人费解的“反直觉”崩溃：明明有 `GradScaler` 拦截异常梯度，模型权重却依然在一夜之间全部变成了 `NaN`。通过深入剖析源码与追踪训练日志，作者揭开了隐藏在浮点数下溢背后的致命连锁反应：当训练持续不稳定时，缩放因子会一路缩水至零；一旦某个幸运的训练步意外算出了正常的有限损失，`GradScaler` 就会在还原梯度时执行“除以零”操作，硬生生造出 `NaN` 更新并瞬间污染全部模型权重。尽管这种崩溃只发生在模型早已严重发散的绝境之中，但它生动揭示了混合精度训练底层机制中一个极易被忽视的边界陷阱。
+
+---
+
+*深入探究 PyTorch 的自动混合精度机制、隐藏在 `GradScaler` 中的边界漏洞，以及逐渐归零的梯度缩放因子如何将原本正常的有限更新变成一场灾难。*
+
+&gt; *An investigative look into PyTorch's Automatic Mixed Precision (AMP), a hidden edge-case in `GradScaler`, and how dying gradient scales can turn finite updates into a disaster.*
+
+---
+
+## 核心摘要
+
+&gt; ## Executive Summary
+
+在使用 PyTorch 的自动混合精度 (Automatic Mixed Precision, AMP) 工具训练一个权重绑定模型 (weight-tied model) 时，作者遇到了一个意想不到的异常现象：尽管大家普遍认为 `GradScaler` 专门负责过滤掉非有限梯度 (non-finite gradients)，但模型权重却突然全部变成了 `NaN` (Not a Number，非数值)。
+
+&gt; While training a weight-tied model using PyTorch's Automatic Mixed Precision (AMP) tools, the author noticed something unexpected: model weights were suddenly becoming `NaN` (Not a Number), despite understanding that `GradScaler` is specifically designed to filter out non-finite gradients.
+
+深入翻阅源码后，一个极其反直觉的失效模式浮出了水面：
+
+&gt; Digging into the source code revealed a counter-intuitive failure mode:
+
+1. 当训练陷入长期不稳定状态时，接连不断出现的 `NaN` 损失会导致 `GradScaler` 反复将缩放因子 ($S$) 减半，直到它发生数值下溢 (underflow) 并彻底归 **零**。
+2. 如果此时训练过程恰巧遇到一个损失值完全正常的训练步，在 $S = 0$ 的状态下，`GradScaler` 会在反缩放 (unscaling) 阶段尝试用梯度除以零。
+3. 这一操作会从原本“健康”的有限梯度中凭空制造出 `NaN` 更新量，瞬间污染并摧毁所有模型权重。
+4. **关键前提：** 虽然从技术原理上看这是浮点数下溢引发的奇特漏洞，但它只会在模型已经出现灾难性发散时才会触发——换句话说，这场训练其实早在一开始就注定失败了。
+
+&gt; 1. When a training run hits prolonged instability, continuous `NaN` losses cause `GradScaler` to repeatedly halve its scaling factor ($S$) until it underflows to **zero**.
+&gt; 2. If the training run ever encounters a step with completely finite losses while $S = 0$, `GradScaler` attempts to divide the gradients by zero during the unscaling phase.
+&gt; 3. This creates `NaN` updates out of thin air from otherwise "good" gradients, instantly corrupting all model weights.
+&gt; 4. **The Catch:** While technically a quirk of floating-point underflow, this only happens when a model is already catastrophically diverging—meaning the training run was likely doomed anyway.
+
+---
+
+## 问题所在：有限的更新，无限的崩塌
+
+&gt; ## The Problem: Finite Updates, Infinite Failure
+
+在探索 [logit lens](https://www.lesswrong.com/posts/AcKRB8wDpdaN6v6ru/interpreting-gpt-the-logit-lens) 的研究过程中，作者尝试训练一个权重绑定模型，结果发现这类模型出了名地“娇气”。只要超参数设置稍微偏差一点，损失值就会迅速飙升进无穷大的深渊。然而，当作者检查一次失败训练的最终检查点 (checkpoint) 时，却惊愕地发现**模型权重本身**竟然全都变成了 `NaN`。
+
+&gt; While training a weight-tied model as part of an exploration into the [logit lens](https://www.lesswrong.com/posts/AcKRB8wDpdaN6v6ru/interpreting-gpt-the-logit-lens), these models proved notoriously finicky. Get your hyperparameters slightly wrong, and they quickly head into infinite loss territory. However, inspecting the final checkpoint of a failed run revealed that **the weights themselves** had all become `NaN`.
+
+既然当时已经开启了 AMP，`GradScaler` 按理说应该把所有非有限梯度过滤掉才对。哪怕某一步的损失值算出了 `NaN`，对应的梯度也绝不该被更新到权重上；能够放行通过的理应只有正常的有限梯度。可为什么对有限权重进行有限更新，最终却把权重变成了非有限的 `NaN` 呢？
+
+&gt; Since AMP was active, the `GradScaler` should have filtered out non-finite gradients. Even if the loss yielded a `NaN`, those gradients should never have been applied to the weights; only finite gradients would pass through. How could finite updates to finite weights make them non-finite?
+
+为了追查问题的根源，作者引入了一套自定义日志记录机制，在每一个全局步数 (global step) 自动记录模型中每个具名参数的 L2 范数 (L2 norm)：
+
+&gt; To track down the issue, a custom logging mechanism was introduced to capture the L2 norm for each named parameter in the model at every global step:
+
+```python
+if log_model_norms and rank == 0:
+    with torch.no_grad():
+        norms = {name: p.norm().item() for name, p in model.named_parameters()}
+        with open(run_dir / "model-norms.jsonl", "a") as f:
+            json.dump(
+                {"global_step": global_step, "norms": norms},
+                f
+            )
+            f.write("\n")
+```
+
+持续运行训练直到模型发散，监控曲线揭示出了一条完全出乎意料的轨迹：
+
+&gt; Running the training until divergence revealed an unexpected trajectory:
+
+![模型参数的 L2 范数先是趋于稳定，随后在全局第 17,186 步瞬间全部翻转为 NaN](./images/e09d7b1b8c84.png)
+
+参数范数并没有像通常那样逐渐失控膨胀，而是先增长、随后趋于稳定，紧接着却**在某一个单步内同时全部切换成了 `NaN`** (发生于全局第 17,186 步)。要弄明白这究竟是怎么一回事，我们必须掀开引擎盖，深入 PyTorch 的 `GradScaler` 内部一探究竟。
+
+&gt; Rather than blowing up gradually, the norms grew, stabilized, and then **all switched over to `NaN` simultaneously in a single step** (global step 17,186). To understand how this happened, we have to look under the hood of PyTorch's `GradScaler`.
+
+---
+
+## `GradScaler` 是如何工作的
+
+&gt; ## How the `GradScaler` Works
+
+为了高效地使用 PyTorch 的自动混合精度功能，标准的训练步骤通常会利用自动类型转换 (autocasting) 和梯度缩放来进行封装：
+
+&gt; To use PyTorch's Automatic Mixed Precision (AMP) effectively, standard training steps are wrapped using autocasting and scaling:
+
+```python
+scaler = torch.amp.GradScaler()
+
+# Inside the training loop:
+with torch.amp.autocast(device_type=device.type, dtype=torch.float16):
+    logits = model(inputs)
+    loss = torch.nn.functional.cross_entropy(
+        logits.flatten(0, 1), targets.flatten()
+    )
+
+scaler.scale(loss).backward()
+scaler.step(optimizer)
+scaler.update()
+```</description>
+    </item>
+    <item>
+      <title>Ash：专为边缘端打造的领先物理 AI 模型</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-05/Ash-专为边缘端打造的领先物理-AI-模型/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-05/Ash-专为边缘端打造的领先物理-AI-模型/</guid>
+      <pubDate>Sat, 05 Dec 2026 00:00:00 GMT</pubDate>
+      <description>在具身智能与机器人领域，如何让“大脑”摆脱云端依赖、直接在机器人本地的嵌入式硬件上高效运行，一直是个棘手的难题。传统的视觉语言动作模型 (Vision-Language-Action Model, VLA) 体积庞大、显存占用高，往往只能部署在云端服务器，从而带来网络延迟与断连风险。为此，Multiverse Computing 将自家的 CompactifAI 张量压缩技术应用于 Physical Intelligence 开创的 $\pi0.5$ 模型，推出了轻量级物理 AI 模型家族 **Ash** (包含 **Ash-Droid** 与 **Ash-Libero** 两个版本)。实测表明，Ash 在将模型体积和参数量大幅缩减近 60% 的同时，不仅成功跑通了此前因内存不足而崩溃的 NVIDIA Jetson Orin Nano Super 等边缘计算设备，还在多个权威机器人基准测试中实现了反超，推理延迟降低了 40%–50%。
+
+---
+
+## 📌 核心摘要
+
+&gt; ## 📌 Executive Summary
+
+机器人的底层运动控制通常稳妥地运行在本地机载电脑上，但充当其“大脑”的 VLA 模型却往往力不从心。由于机载内存本就有限，模型还要与运动控制、环境感知以及能耗管理等模块争夺资源，开发者往往不得不依赖云端算力——而这又会引入网络延迟和断连掉线的隐患。
+
+&gt; While a robot's low-level controls run securely onboard, the Vision-Language-Action models (VLAs) acting as their "brains" traditionally struggle to do the same. Competing for limited memory alongside movement, perception, and energy management stacks, developers typically rely on cloud infrastructure—introducing network latency and dropout vulnerabilities.
+
+为了破解这一困境，Multiverse Computing 将其专有的 **CompactifAI** 压缩技术应用于由 Physical Intelligence 率先推出的 **$\pi0.5$** 模型，打造出紧凑高效的 **Ash** 系列 VLA 模型。
+
+&gt; To solve this, **Ash** introduces a compact VLA family created by applying Multiverse Computing's proprietary **CompactifAI** technology to **π0.5** (pioneered by Physical Intelligence). 
+
+* **体积大幅瘦身：** 两个衍生版本 (**Ash-Droid** 和 **Ash-Libero**) 都将模型体量缩减了大约 **60%**。
+* **边缘端即插即用：** 原始模型在标准嵌入式边缘硬件上动辄因内存溢出而无法运行，而 Ash 系列模型可以轻松装进市面常见的现成边缘计算设备 (例如 NVIDIA Jetson Orin Nano Super)。
+* **性能不降反升：** 尽管身材小了一大半，Ash 在公开基准测试中的得分却不降反升，在内存占用减半的情况下，推理耗时也缩短了 **40%–50%**。
+
+&gt; * **Significantly Smaller:** Both variants (**Ash-Droid** and **Ash-Libero**) reduce the model footprint by roughly **60%**.
+&gt; * **Edge-Ready:** The original models routinely run out of memory on standard embedded edge hardware, whereas Ash models fit comfortably onto off-the-shelf edge computers (like the NVIDIA Jetson Orin Nano Super).
+&gt; * **Higher Performance:** Despite their smaller size, they score higher on public benchmarks, running in **40–50% less time** with half the memory footprint.
+
+---
+
+## 性能概览
+
+&gt; ## At a Glance
+
+| 指标 | $\pi0.5$ (原版) | Ash-Droid | Ash-Libero |
+| :--- | :--- | :--- | :--- |
+| **定位** | — | 通用型，真实机器人数据 | 专用型，仿真桌面操作 |
+| **参数量** | 3.62B | 1.51B (减少 58.3%) | 1.46B (减少 59.7%) |
+| **权重文件大小** | 7.47 GB | 3.02 GB | 2.92 GB |
+| **MolmoSpaces** | 20.5% | 30.8% | — |
+| **RoboLab** | 30.6% | 41.8% | — |
+| **LIBERO-PRO** | 53.7% | — | 58.1% |
+| **推理延迟 (NVIDIA H200)** | 30.2 ms / 26.1 ms | 17.1 ms | 15.6 ms |
+| **推理延迟 (NVIDIA RTX 5080)** | 53.6 ms / 50.7 ms | 25.7 ms | 24.2 ms |
+| **推理延迟 (Jetson Orin Nano Super, 8 GB)** | 内存不足无法运行* | 230 ms | 221 ms |
+| **推理延迟 (Raspberry Pi 5, 8 GB, INT8)** | 16.9 s | 7.1 s (提速 2.4 倍) | — |
+| **峰值内存 (NVIDIA H200)** | 7.3 GB | 3.6 GB | 3.7 GB |
+| **峰值内存 (NVIDIA RTX 5080)** | 7.0 GB | 3.3 GB | 3.4 GB |
+
+*\*基于 JetPack 6.2.1 系统环境，使用原生 PyTorch 与 TensorRT 在全精度下测试。*
+
+&gt; *\*Tested with stock PyTorch and TensorRT on JetPack 6.2.1 at full precision.*
+
+---
+
+## 机器人必须“随身携带”自己的大脑
+
+&gt; ## A Robot Carries Its Model With It
+
+大语言模型 (Large Language Model, LLM) 可以安逸地待在庞大的数据中心里，但机器人模型通常没这个条件。它必须直接驻留在机器人体内搭载的嵌入式计算机上，与摄像头和电机并肩作战，每秒钟都要做出多次实时响应。
+
+&gt; A language model can effortlessly live inside a massive data center, but a robotic model usually cannot. It must respond multiple times per second on the computer embedded directly inside the robot, operating right alongside cameras and motors.
+
+目前顶尖的开源机器人模型往往极其依赖高性能 GPU 硬件。以 Physical Intelligence 的 $\pi0.5$ 检查点为例，它拥有高达 **36.2 亿 (3.62B) 参数**，在机器人的实时控制回路中会吞噬大量的系统内存与计算周期。
+
+&gt; The top open-source robot models demand massive GPU hardware. For instance, Physical Intelligence’s $\pi0.5$ checkpoint features **3.62 billion parameters**, demanding heavy system memory and compute cycles during the robot's real-time control loop. 
+
+为了打破这一算力瓶颈，Multiverse Computing 围绕以下三个核心问题展开了探索：
+
+&gt; To resolve this bottleneck, Multiverse Computing investigated three crucial questions:
+
+1. 把模型砍掉一半以上的体积后，它还能保持原有的行为能力吗？
+2. 瘦身完成之后，能否通过再训练让它反超原本的大模型？
+3. 更小巧的模型在真实硬件上究竟能解锁哪些实打实的运行优势？
+
+&gt; 1. Can the model lose more than half its size and still preserve its original behavior?
+&gt; 2. Once minimized, can it be retrained to outperform its predecessor?
+&gt; 3. What concrete execution advantages does a smaller model unlock on real hardware?
+
+&gt; **术语说明：**
+&gt; * **VLA (Vision-Language-Action Model)：** 接收摄像头图像与文本指令，输出机器人执行器动作。
+&gt; * **任务成功率 (Task Success)：** 机器人成功完成指定目标的尝试次数占比。
+&gt; * **单次决策 (Decision)：** 模型单次运行并生成一小段动作序列的过程。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; **Terminology Note:** 
+&gt; * **VLA (Vision-Language-Action Model):** Processes camera images and text commands to output robot actuator movements.
+&gt; * **Task Success:** The percentage of attempts in which the robot successfully completes an assigned objective.
+&gt; * **Decision:** A single run of the model producing a short sequence of movements.
+
+---
+
+## 核心方法：四步打造紧凑型机器人模型
+
+&gt; ## What We Did
+
+Multiverse Computing 首次将旗下的 **CompactifAI** 压缩技术引入主流机器人模型领域，整个改造过程分为严谨的四步：
+
+&gt; Using **CompactifAI**, Multiverse Computing applied its compression technology to a leading robotics model for the first time via a four-step methodology:
+
+1. **架构剖析 (Analyse)：** 对原始模型架构进行张量网络 (Tensor Network) 分析，定位关键行为热点，并测算各个子组件的压缩极限。
+2. **精准压缩 (Compress)：** 针对不同子网络的特点，定制化应用张量压缩技术，为模型瘦身。
+3. **蒸馏修复 (Heal)：** 以完整规模的原版模型作为教师模型，对压缩后的网络开展蒸馏 (Distillation) 训练，直至完全复现原有行为表现。
+4. **定向微调 (Fine-tune)：** 针对原版架构已知的薄弱环节，使用专门构建的数据集进行微调 (Fine-tuning) 优化。
+
+&gt; 1. **Analyse:** A tensor-network examination of the original architecture identifies behavioral hot spots and determines compression limits for each component.
+&gt; 2. **Compress:** The model is shrunk using targeted tensor techniques customized per sub-network.
+&gt; 3. **Heal:** The compressed network undergoes distillation training using the full-scale model as a teacher until its behavior is successfully replicated.
+&gt; 4. **Fine-tune:** The model is optimized using specialized datasets targeting known weaknesses of the original architecture.
+
+这套流程被分别应用于两个不同定位的 $\pi0.5$ 模型版本：
+
+&gt; This process was applied to two distinct $\pi0.5$ variations:
+
+* **DROID 版本：** 基于多实验室真实机器人数据训练而成的通用型模型。
+* **LIBERO 版本：** 在 40 个仿真桌面操作场景中经过微调的专用型模型。
+
+&gt; * **DROID Version:** A generalist trained on real-world multi-lab robot data.
+&gt; * **LIBERO Version:** A specialist fine-tuned across 40 simulated tabletop manipulation scenarios.
+
+---
+
+## Ash-Droid：以小博大的全能选手
+
+&gt; ## Ash-Droid: The Generalist Outperforming Larger Competitors
+
+在 **MolmoSpaces** (Allen Institute 推出的、包含分布外仿真家居环境的基准测试) 与 **RoboLab** (NVIDIA 的 Isaac Sim 桌面操作测试套件) 的考验下，Ash-Droid 在从未针对测试集专门训练的情况下，交出了一份令人惊艳的成绩单：
+
+&gt; Tested against **MolmoSpaces** (an Allen Institute benchmark featuring simulated, out-of-distribution home environments) and **RoboLab** (NVIDIA’s Isaac Sim tabletop manipulation suite), Ash-Droid achieved remarkable results without ever training directly on benchmark data:
+
+* **MolmoSpaces (9 项任务均值)：** 仅 1.51B 参数的 Ash-Droid 取得了 **30.8%** 的成功率，而 3.62B 参数的原版 $\pi0.5$ DROID 仅为 **20.5%**——体积不到一半，成绩却足足高出了 10 个百分点。
+* **RoboLab (120 项任务)：** Ash-Droid 拿下 **41.8%** 的成功率，大幅领先原版 $\pi0.5$ DROID 的 **30.6%**；不仅如此，它在硬件开销仅为零头的情况下，甚至击败了参数量高达 6B–16B 的竞争架构。
+
+&gt; * **MolmoSpaces (Mean of 9 Tasks):** **30.8%** (Ash-Droid, 1.51B parameters) vs. **20.5%** (Original $\pi0.5$ DROID, 3.62B parameters)—a 10-point improvement at less than half the size.
+&gt; * **RoboLab (120 Tasks):** **41.8%** success rate for Ash-Droid vs. **30.6%** for the original $\pi0.5$ DROID, outperforming competing architectures (including 6B–16B parameter models) while consuming a fraction of the hardware footprint.
+
+[![Model size against MolmoSpaces score](./images/3ca70918facc.png)](./images/3ca70918facc.png)
+*图 1: MolmoSpaces 任务上的模型规模与平均成功率对比。*
+
+&gt; *Figure 1: Model size vs. mean success on MolmoSpaces tasks.*
+
+[![Success rate per task on nine MolmoSpaces tasks](./images/c5e9dfe2fb68.png)](./images/c5e9dfe2fb68.png)
+*图 2: 与原版 $\pi0.5$ DROID 在 9 项 MolmoSpaces 单项任务上的成功率对比。*
+
+&gt; *Figure 2: Success rate performance per individual task against the original $\pi0.5$ DROID.*
+
+---
+
+## Ash-Libero：从容应对场景变化的桌面操作专家
+
+&gt; ## Ash-Libero: The Specialist Handling Scene Shifts
+
+在通过动态改变物体位置、场景布局和任务指令来检验模型鲁棒性的 **LIBERO-PRO** 基准测试中，Ash-Libero 展现出了更出色的环境适应能力：
+
+&gt; Evaluated across **LIBERO-PRO**—which tests model robustness by dynamically shifting object positions, layouts, and instructions—Ash-Libero demonstrated superior environmental adaptability:
+
+* **LIBERO-PRO (20 个测试套件均值)：** Ash-Libero (1.46B 参数) 达到 **58.1%**，超越原版模型 (3.62B 参数) 的 **53.7%**。
+* **核心增益：** 提升最显著的场景出现在物体位置发生变化 (成功率从 **26.9% 跃升至 39.0%**) 以及环境背景改变 (**56.5% 提升至 66.9%**) 时。
+
+&gt; * **LIBERO-PRO (Mean of 20 Suites):** **58.1%** for Ash-Libero (1.46B parameters) vs. **53.7%** for the original (3.62B parameters).
+&gt; * **Key Gains:** The most significant improvements occur when objects are relocated (success rate jumps from **26.9% to 39.0%**) or when environmental backgrounds change (**56.5% to 66.9%**).
+
+[![Paired bars comparing original and Ash-Libero](./images/b19b4b9a4ed8.png)](./images/b19b4b9a4ed8.png)
+*图 3: 按环境变化类别划分的成功率对比。*
+
+&gt; *Figure 3: Success rate breakdown by category of environmental modification.*
+
+[![Model size against LIBERO-PRO score](./images/a67eb27215ac.png)](./images/a67eb27215ac.png)
+*图 4: 模型体积与 LIBERO-PRO 得分对比。*
+
+&gt; *Figure 4: Model footprint comparison against LIBERO-PRO scores.*
+
+---
+
+## 硬件基准测试：耗时减半，内存减半
+
+&gt; ## Hardware Benchmarks: Half the Time, Half the Memory
+
+团队在数据中心级 GPU、桌面级 GPU 以及嵌入式边缘控制器 **NVIDIA Jetson Orin Nano Super (8 GB)** 上全面评估了模型的实际运行表现：
+
+&gt; Performance metrics were evaluated across data center GPUs, desktop GPUs, and the embedded **NVIDIA Jetson Orin Nano Super (8 GB)** edge controller:
+
+* **Jetson 边缘开发板：** 全精度原版 $\pi0.5$ 模型会因内存溢出 (Out-Of-Memory, OOM) 错误直接崩溃，而 **两款 Ash 模型均能通过 TensorRT 稳定运行**——在约 2.9 GB 内存与约 21 W 功耗的限制内，实现每秒约 4 次决策的推理速度。
+* **数据中心 / 桌面端加速：** 在 NVIDIA H200 与 RTX 5080 硬件平台上，Ash 模型不仅将执行延迟压缩至接近原先的一半，还将峰值内存占用大幅削减了 50%。
+
+&gt; * **Jetson Edge Board:** While the stock $\pi0.5$ model crashes due to Out-Of-Memory (OOM) errors at full precision, **both Ash models execute successfully** via TensorRT, running at roughly 4 decisions per second within ~2.9 GB of memory (~21 W power envelope).
+&gt; * **Data Center / Desktop Acceleration:** Across NVIDIA H200 and RTX 5080 hardware configurations, Ash models cut execution latency nearly in half while slashing peak RAM consumption by 50%.
+
+[![ash_droid_rtx5080_mvc_light](./images/d37a5c1022ef.gif)](./images/d37a5c1022ef.gif)
+*图 5: 在 NVIDIA RTX 5080 上相同 206 ms 时间窗口内处理的决策次数对比。*
+
+&gt; *Figure 5: Decisions processed within an identical 206 ms timeframe on an NVIDIA RTX 5080.*
+
+---
+
+## Ash 能用来做什么？
+
+&gt; ## What Can You Do With Ash?
+
+对于 DROID 或 LIBERO 机器人配置而言，Ash 可以作为开箱即用的轻量级“机器人大脑”。此外，开发者还可以轻松针对自定义硬件平台 (例如 SO-101 机械臂) 对其进行微调，并直接部署在本地边缘加速卡或 Raspberry Pi 5 这类标准单板计算机上。
+
+&gt; Ash serves as an out-of-the-box compact robot brain for DROID or LIBERO setups. It can also be easily fine-tuned for custom hardware platforms—such as the SO-101 robot arm—and deployed locally on edge accelerators or standard single-board computers like the Raspberry Pi 5.
+
+## 获取模型
+
+&gt; ## Where to Find the Models
+
+这些模型已在 Hugging Face 上免费开源，年营收低于 2,000 万美元的机构可直接免费用于商业用途：
+
+&gt; The models are freely available on Hugging Face under terms permitting commercial usage for organizations with annual revenues under USD $20 million:
+
+* [Hugging Face 上的 Ash-Droid](https://huggingface.co/MultiverseComputingCAI/Ash-DROID)
+* [Hugging Face 上的 Ash-Libero](https://huggingface.co/MultiverseComputingCAI/Ash-LIBERO)
+
+&gt; * [Ash-Droid on Hugging Face](https://huggingface.co/MultiverseComputingCAI/Ash-DROID)
+&gt; * [Ash-Libero on Hugging Face](https://huggingface.co/MultiverseComputingCAI/Ash-LIBERO)
+
+*如需授权咨询或企业级支持，请联系 [business@multiversecomputing.com](mailto:business@multiversecomputing.com)。*
+
+&gt; *For licensing inquiries or enterprise support, contact [business@multiversecomputing.com](mailto:business@multiversecomputing.com).*
+
+---
+
+## 参考文献
+
+&gt; ## References
+
+1. Physical Intelligence et al., *$\pi0.5$: a Vision-Language-Action Model with Open-World Generalization*, [arXiv:2504.16054](https://arxiv.org/abs/2504.16054).
+2. LIBERO-PRO, [arXiv:2510.03827](https://arxiv.org/abs/2510.03827), and [vlaleaderboard.com](https://vlaleaderboard.com).
+3. MolmoSpaces, Allen Institute for AI, [arXiv:2602.11337](https://arxiv.org/abs/2602.11337).
+4. RoboLab, NVIDIA, [arXiv:2604.09860](https://arxiv.org/abs/2604.09860).
+5. LIBERO ([arXiv:2306.03310](https://arxiv.org/abs/2306.03310)) and DROID ([arXiv:2403.12945](https://arxiv.org/abs/2403.12945)).</description>
+    </item>
+    <item>
       <title>欢迎 Qwen 4：端侧设备上的前沿智能</title>
       <link>https://insight.aitobox.com/blog/posts/2026-12-04/欢迎-Qwen-4-端侧设备上的前沿智能/</link>
       <guid>https://insight.aitobox.com/blog/posts/2026-12-04/欢迎-Qwen-4-端侧设备上的前沿智能/</guid>
@@ -5288,181 +5660,6 @@ Cloud Pathways 彻底重构了这种模式，它基于开源的临时框架运�
 **后续计划**：E2B 计划进一步扩大测试范围，包括搭建多节点 [Vera](https://www.unite.ai/modal-plans-nvidia-vera-rollout-for-sandboxes-in-first-arm-move/) 集群测试、评估基于对象存储的冷快照恢复性能，并采用完全一致的软件封装与宿主机调优配置与 x86 平台进行标准化横向评测。
 
 &gt; **Next Steps:** E2B plans to expand its testing to include multi-node [Vera](https://www.unite.ai/modal-plans-nvidia-vera-rollout-for-sandboxes-in-first-arm-move/) clusters, cold resumes backed by object storage, and standardized x86 comparisons using identical packaging and host tuning.</description>
-    </item>
-    <item>
-      <title>智能体记忆与做梦：通过离线整理让 AI 实现跨会话长期进化</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-10/智能体记忆与做梦-通过离线整理让-AI-实现跨会话长期进化/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-10/智能体记忆与做梦-通过离线整理让-AI-实现跨会话长期进化/</guid>
-      <pubDate>Tue, 10 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在认知科学中，人类通常是在清醒时经历生活，并在睡眠或休息中通过海马体与大脑皮层的协作将瞬时体验固化为长期知识。Anthropic 的最新研究探索了 AI 智能体如何借鉴这一生物学机制，破解跨会话“用完即忘”的瓶颈难题。通过将原始对话记录、记忆笔记、网络化维基 (Wikis) 与一种被称为“做梦 (Dreaming)”的离线反思机制有机结合，AI 智能体能够在不同任务会话的间隔期自主纠正认知偏差、提炼核心经验并动态重塑记忆层级。这一机制不仅在复杂的持续学习基准测试中大幅超越了无状态基准模型，也为构建具备长期自主进化能力的下一代 AI 智能体奠定了关键基础。
-
----
-
-## 摘要
-
-&gt; ## Summary
-
-在认知科学中，生命始终在向前经历，但唯有通过记忆巩固 (Memory Consolidation) 才能向后理解——在人类睡眠或休息时，大脑会重放近期的体验，并将其深度整合至大脑皮层 (Neocortex) 中。如今，AI 智能体 (AI Agent) 也面临着极为相似的处境。本文将深入探讨现代大语言模型（特别是 Claude）如何在不同会话之间构建、提炼并高效运用长期记忆。通过将原始会话记录、记忆笔记、前沿维基 (Wikis) 知识库，以及一种被称为“**做梦 (Dreaming)**”的离线优化机制有机结合，AI 智能体能够真正从过去的交互中汲取经验、修正事实偏差，并敏锐预测未来任务所需的核心上下文。
-
-&gt; In cognitive science, life is lived forward but understood backward through memory consolidation—a process where the brain replays recent experiences during sleep or rest and integrates them into the neocortex. AI agents encounter a remarkably similar bind. This article explores how modern language models (specifically Claude) structure, refine, and utilize long-term memory across sessions. By combining session transcripts, memory notes, advanced wikis, and an offline optimization process known as **dreaming**, agents can learn from past interactions, correct factual drifts, and dynamically predict what future contexts will require.
-
----
-
-## 1. 引言：人类与机器面临的共同困境
-
-&gt; ## 1. Introduction: The Human and Machine Bind
-
-&gt; 💬 [名言引用 / Quote]:  
-&gt; “生活只有在向后回顾时才能被理解，但生活必须向前经历。” —— Søren Kierkegaard
-
-&gt; 💬 [原文引用 / Original Quote]:  
-&gt; *"Life can only be understood backward, but it must be lived forward."* — Søren Kierkegaard
-
-人类在日常活动中会持续通过海马体 (Hippocampus) 编码瞬时记忆。然而，只有极少数经过筛选的关键经历才会被进一步固化为大脑皮层中的长期知识，而这一沉淀过程往往在我们入睡或休息的离线状态下悄然完成。AI 智能体的记忆系统同样可以借鉴这种分工哲学：利用两次任务交互之间的闲暇时间重新梳理并重组上下文信息——这一机制被形象地称为“**做梦 (Dreaming)**”。借助做梦，AI 智能体得以从容复盘历史日志、修正此前犯下的错误，并沉淀出高度稳健的知识表征。
-
-&gt; As humans, we constantly encode memories via the hippocampus. Only select experiences, however, are consolidated into long-term knowledge in the neocortex, often occurring offline while we sleep or rest. Agent memory can use a similar division of labor. By leveraging idle time between interactions to reorganize context—a process called **dreaming**—AI agents can reflect on logs, fix mistakes, and produce robust knowledge representations.
-
-![Diagram of a memory hierarchy between one session and the next. From bottom to top: transcripts, memory notes, memory representations, and injected context.](/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2Fa0bcfa203214d817d2b4261b7188aba8be6db5b2-3840x1754.png&amp;w=3840&amp;q=75)
-
----
-
-## 2. 记忆笔记
-
-&gt; ## 2. Memory Notes
-
-所谓“智能体记忆”，特指 AI 智能体从实践经验中沉淀而来、并能在不同会话之间以可读上下文形式长期保留的知识系统。这里需要特别区分的是：它既不属于大模型底层的固定权重，也不等同于单次会话中的即时上下文学习 (In-Context Learning, ICL)，更不同于简单的对话上下文压缩摘要。
-
-&gt; "Agent memory" refers to knowledge gained from experience—retained between sessions as readable context—excluding model weights, single-conversation in-context learning, or compaction summaries. 
-
-正如同人类大脑利用神经化学信号对重要记忆打上标记、以便在后续离线状态下重放和稳固一样，Claude 也能够主动标记出关键的显著事件，或将探索过程中的洞察直接记录到持久化的记忆存储库中（例如专门存放记忆笔记的文件夹）。
-
-&gt; Just as chemical signals mark human memories for offline replay and stabilization, Claude can tag salient events or write observations directly into a persistent memory store (such as a folder of memory notes).
-
-![The same memory hierarchy, with the memory notes layer highlighted.](/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2F2ef2bf5c81ea6d578749782782eff10cf3136de4-3840x1754.png&amp;w=3840&amp;q=75)</description>
-    </item>
-    <item>
-      <title>什么是 Pathways？Google 大模型单控制器分布式训练系统深度解析</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-10/什么是-Pathways-Google-大模型单控制器分布式训练系统深度解析/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-10/什么是-Pathways-Google-大模型单控制器分布式训练系统深度解析/</guid>
-      <pubDate>Tue, 10 Nov 2026 00:00:00 GMT</pubDate>
-      <description>面对当今动辄数千亿参数的前沿大语言模型 (Large Language Model, LLM) ，传统的分布式训练架构正面临严峻的协同与通信瓶颈。Google 近日在 Google Cloud Platform (GCP) 上正式全面开放 (General Availability) 了其核心分布式训练引擎 —— Pathways，这项底层黑科技此前曾深度支撑了 Gemini 等顶级大模型的全流程训练。与业界主流的单程序多数据 (Single Program, Multiple Data, SPMD) 范式不同，Pathways 创新性地采用“单客户端 + 分布式运行时”的单控制器图计算架构，将模型构建逻辑与底层物理硬件彻底解耦。它不仅化解了跨节点同步带来的流水线空泡与数据中心网络阻塞，更实现了硬件单点故障时的秒级透明重映射与弹性容错，为超大规模异构 AI 训练树立了全新标杆。
-
----
-
-## 概述与核心亮点
-
-&gt; ## Summary
-
-Google 正式宣布在 Google Cloud Platform (GCP) 上全面商用 (General Availability) **Pathways** 服务。作为由 Google 专门打造的分布式计算系统，Pathways 是孕育出 Gemini 等超大规模旗舰模型的幕后功臣。本文将深入剖析 Pathways 是如何突破传统训练协同障碍的：它通过单一客户端将整个训练计算描述为一张计算图，并由底层的分布式运行时环境全权接管张量放置、通信路由、硬件设备利用率优化以及集群弹性容错等复杂任务。
-
-&gt; Google has announced the General Availability of **Pathways on Google Cloud Platform**. Pathways is the distributed system engineered by Google to train massive models like Gemini. This article explores how Pathways overcomes traditional coordination hurdles by using a single client to describe computations as a graph, while a distributed runtime handles tensor placement, routing, device utilization, and cluster resilience.
-
----
-
-## 核心速览 (TL;DR)
-
-&gt; ## TL;DR
-
-* **协同瓶颈的挑战**：传统的超大模型训练高度依赖单程序多数据 (Single Program, Multiple Data, SPMD) 架构 (例如 DDP 与 FSDP) 。在这种架构下，每个加速芯片都以“齐步走”的步调执行完全相同的代码。尽管 SPMD 在处理同构、规则的任务时行之有效，但在面对流水线并行或强化学习 (Reinforcement Learning, RL) 闭环等复杂拓扑时却捉襟见肘 —— 因为这些复杂场景往往需要不同程序同时并发运行并交叠执行。
-* **硬件故障的沉重代价**：在 SPMD 模式下，集群中哪怕只有单台设备或单颗芯片发生硬件故障 (在 Gemini 2.5 训练期间，硬件故障甚至平均每小时就会发生数次) ，都会导致所有计算进程全面停摆，迫使整个训练任务回滚到上一个检查点 (Checkpoint) 重启。
-* **Pathways 带来的破局解法**：Pathways 引入了单客户端架构，将整体计算建模为由计算块和张量组成的完整计算图。底层的分布式运行时能够将工作负载灵活分发到虚拟设备上，自主管理张量传输、实现弹性伸缩，并确保各类加速器始终维持在峰值吞吐量 (Throughput) 运转。
-
-&gt; * **The Coordination Challenge:** Traditional large-model training relies on Single Program, Multiple Data (SPMD) architectures (like DDP and FSDP), where every accelerator runs identical code in lockstep. While effective for uniform tasks, SPMD struggles with complex topologies like pipeline parallelism or reinforcement learning (RL) loops where different programs must run simultaneously and overlap.
-&gt; * **The Cost of Failures:** In SPMD models, a single hardware failure (which interrupted Gemini 2.5 training multiple times per hour) stops every process, requiring a rollback to the last checkpoint. 
-&gt; * **The Pathways Solution:** Pathways introduces a single client that models computations as a graph of blocks and tensors. A distributed runtime places workloads onto virtual devices, handles tensor transfers, scales elastically, and keeps accelerators operating at peak throughput.
-
----
-
-## 当扩展规模遇上协同瓶颈
-
-&gt; ## When Scaling Becomes a Coordination Problem
-
-如果你经常使用 PyTorch 训练模型，那么对 **分布式数据并行 (Distributed Data Parallel, DDP)** 和 **完全分片数据并行 (Fully Sharded Data Parallel, FSDP)** 一定不会感到陌生。这两种方式都遵循经典的 **单程序多数据 (SPMD)** 模型：系统中的每一个进程都执行完全相同的脚本，各自独立控制绑定的加速器，并通过 `AllReduce` 等集合通信原语保持同步。
-
-&gt; If you train PyTorch models, you are likely familiar with **Distributed Data Parallel (DDP)** and **Fully Sharded Data Parallel (FSDP)**. Both follow the **Single Program, Multiple Data (SPMD)** model, wherein every process executes an identical script, controls its accelerators continuously, and synchronizes via collectives like `AllReduce`.
-
-这种模型逻辑直接、易于理解，但在算力集群规模呈指数级扩展时，却会撞上一道道难以逾越的高墙：
-
-&gt; While this model is straightforward, it encounters limitations at scale:
-
-* **数据中心网络带宽瓶颈**：在单个加速器 Pod 或节点内部，依托专用超高速互连总线的组内通信成本极低；但一旦通信跨越数据中心网络，带宽就会断崖式下跌 (例如，TPU v5p 芯片内部互连带宽高达 1,200 GB/s，而跨数据中心网络带宽仅有约 6 GB/s 左右) 。由于 SPMD 模式下每个训练步都必须等待全局集合通信阻塞同步，当任务跨越多组设备时，单步训练延迟 (Latency) 会急剧攀升。
-* **流水线气泡 (Pipeline Bubbles)**：在流水线并行模式下，模型的不同层被切分部署在不同的设备上，通过拆分微批次 (Micro-batch) 依次前向和反向传播。这导致许多设备在等待上游输入或下游梯度时不得不处于闲置状态，从而严重拉低了系统的整体吞吐量。
-* **强化学习训练循环效率低下**：在基于强化学习的后训练 (Post-training) 阶段，工作流往往由采样器 (Sampler) 、奖励模型 (Reward Model) 以及策略训练器 (Trainer) 共同构成。如果按照传统串行方式运行，在某个组件执行时，其他大部分核心计算资源都只能被动空转等待。
-
-&gt; * **Datacenter Network Bottlenecks:** While intra-group communication over fast interconnects is cheap, crossing the datacenter network introduces severe bandwidth constraints (e.g., TPU v5p chips get 1,200 GB/s internally, but only ~6 GB/s across the datacenter network). Because every step blocks on collectives, step times inflate rapidly as jobs span more groups.
-&gt; * **Pipeline Bubbles:** In pipeline parallelism, models are split across devices running smaller micro-batches, leaving some devices idle while waiting for inputs and reducing overall throughput.
-&gt; * **Inefficient RL Loops:** Reinforcement learning post-training involves samplers, reward models, and trainers. Running these sequentially leaves major components idle while others execute.</description>
-    </item>
-    <item>
-      <title>Reason Machines 开源专为 AI 智能体设计的 Git 服务器 Aspen</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-10/Reason-Machines-开源专为-AI-智能体设计的-Git-服务器-Aspen/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-10/Reason-Machines-开源专为-AI-智能体设计的-Git-服务器-Aspen/</guid>
-      <pubDate>Tue, 10 Nov 2026 00:00:00 GMT</pubDate>
-      <description>随着编程智能体等 AI 应用的爆发式增长，成百上千个 AI 智能体同时高频提交代码，导致传统 Git 服务器因单仓库锁排队和重复打包历史而频繁遭遇性能瓶颈。针对这一痛点，Reason Machines 正式开源了专为 AI 智能体打造的轻量级 Git 服务器 Aspen。Aspen 借鉴了 OpenAI 内部系统 Pando 的架构理念，颠覆性地将写入粒度从“单仓库”拆解为“单分支”，结合单二进制 Rust 架构、PostgreSQL 元数据与 S3 兼容对象存储，在单台 8 核服务器上实现了高达每秒 567 次持续推送的强悍吞吐量。该项目的开源为解决 AI 规模化编码中的版本控制基础设施瓶颈提供了全新的开放式解决方案。
-
----
-
-## 核心内容摘要
-
-&gt; ## Summary
-
-Reason Machines 正式发布了开源 Git 服务器 **Aspen**，专门用于从容应对高并发的 AI 智能体 (AI Agent) 流量。当成百上千个自主运行的智能体试图同时推送代码更新时，传统 Git 服务器往往会因全局排队写入仓库、以及每次拉取都需要重新打包历史记录而沦为严重瓶颈。Aspen 针对 OpenAI 的 *Pando* 架构进行了一套独立的开源实现，将写入扩展粒度由“单仓库”彻底解耦为“单分支”。Aspen 采用 Rust 语言编写，以单一独立可执行文件的方式分发；它将分支历史路由至 PostgreSQL (或 SQLite) 中管理，并将 Git 数据包无缝写入对象存储，在官方基准测试中展现出惊人的性能表现——单台 8 核服务器即可支撑每秒 567 次的高速持续推送。
-
-&gt; Reason Machines has released **Aspen**, an open-source Git server designed specifically to handle high-frequency AI agent traffic. Traditional Git servers bottleneck when hundreds of autonomous agents attempt to push updates simultaneously because they queue repository writes and re-pack history for every fetch. Aspen provides an independent open-source implementation of the architecture described in OpenAI’s *Pando*, scaling writes per branch rather than per repository. Written in Rust and distributed as a single binary, it routes branch history through PostgreSQL (or SQLite) and packs to object storage, achieving impressive self-reported benchmarks such as 567 sustained pushes per second on an 8-core server.
-
----
-
-## 极速速览 (TL;DR)
-
-&gt; ## TL;DR
-
-* **架构设计**：采用单个 Rust 二进制文件构建。分支由 PostgreSQL (或 SQLite) 进行轻量管理，Git 数据包 (Pack) 则直接保存在兼容 S3 的对象存储中。
-* **部署方式**：支持本地秒级启动 (`aspen dev`)、Docker Compose 一键部署，或通过 Helm 与 Terraform 云端编排交付。
-* **性能表现**：推送到不同分支的操作互不阻塞、完全并发，代码拉取操作能高效复用已存储的数据包。
-* **主要优势 (官方报告)**：在单台 8 核服务器上，能连续 5 分钟稳定保持每秒 567 次的高频推送。
-* **局限性与不足**：当前处于 Pre-alpha 初期阶段，尚未发布正式版本；主干分支 (`main`) 的写入仍受限于约每秒 4 次，且目前暂未提供完整的 Web 管理界面。
-* **核心总结**：Aspen 创新地通过单分支原子写入机制打破了传统单仓库推送的性能天花板，尽管它目前仍处于早期探索与开发阶段。
-
-&gt; * **Architecture:** A single Rust binary. Branches are managed via PostgreSQL (or SQLite), while Git packs live in object storage (S3-compatible).
-&gt; * **Deployment Options:** Run locally (`aspen dev`), via Docker Compose, or through Helm and Terraform clouds.
-&gt; * **Performance:** Pushes to different branches never block each other, and fetches efficiently reuse stored packs.
-&gt; * **Pros (Self-Reported):** Sustained 567 pushes per second for 5 minutes on a single 8-core server.
-&gt; * **Cons &amp; Limitations:** Pre-alpha status with no official releases yet, landing on `main` is limited to ~4 per second, and a complete web UI is currently missing.
-&gt; * **Bottom Line:** Aspen eliminates the per-repository push ceiling via per-branch writes, though it remains in early pre-alpha development.
-
----
-
-## 什么是 Aspen？
-
-&gt; ## What is Aspen?
-
-Aspen 是一款可私有化自托管的 Git 服务器，其核心创新在于将写操作的并发能力按“单个分支”而非“整个仓库”进行水平扩展。它通过标准的 HTTPS 和 SSH 协议与常规 Git 客户端通信，将底层的原始 Git 数据包存入兼容 S3 的对象存储中，同时在 PostgreSQL 中以极轻量的结构记录并维护各分支的历史演进。
-
-&gt; Aspen is a self-hostable Git server that scales writes per branch rather than per repository. It communicates using standard Git protocols over HTTPS and SSH, storing raw Git packs in S3-compatible object storage while keeping branch histories lightweight inside PostgreSQL.
-
----
-
-## 传统 Git 服务器为何难以招架 AI 智能体？
-
-&gt; ## Why Classic Git Servers Struggle with AI Agents
-
-AI 编程智能体通常每隔几分钟就会高频推送一次代码变更，并紧接着触发持续集成 (CI) 流水线。据 [Reason Machines](https://reasonmachines.com/blog/aspen) 介绍，传统的 Git 服务器在处理并发推送时，会将针对同一代码仓库的所有推送请求排进全局锁队列中，形成严重的共享瓶颈；并且每当收到客户端的拉取请求时，服务器都需要动态重新打包生成全新的 packfile。这种机制导致服务器在面对成百上千个并发客户端时，工作负载急剧恶化、扩展能力严重受限。
-
-&gt; AI coding agents push code changes every few minutes, triggering continuous integration (CI) pipelines immediately afterward. According to [Reason Machines](https://reasonmachines.com/blog/aspen), classic Git servers queue all concurrent pushes to a single repository into a shared bottleneck and construct fresh packfiles for every incoming fetch request. As a result, server workloads scale poorly as client counts grow.
-
-当 [OpenAI 遭遇这道同样的扩展壁垒](https://openai.com/index/scaling-git-at-openai/) 时，他们自主研发了内部系统 *Pando*，成功将代码推送的中位数延迟降低了近 5 倍，如今每天支撑着数 PB 级的高峰数据流量。Aspen 的底层架构设计正是直接取材于这一工业级突破。
-
-&gt; When [OpenAI faced this exact scaling barrier](https://openai.com/index/scaling-git-at-openai/), they engineered *Pando*, which reduced median push latency by nearly 5x and now handles petabytes of daily traffic. Aspen directly models its architecture on this design.
-
----
-
-## Aspen 的底层运作原理解析
-
-&gt; ## How Does Aspen Work?
-
-Aspen 大胆打破了传统 Git 服务器始终恪守的两项底层设计假设：
-
-&gt; Aspen bypasses two fundamental assumptions maintained by traditional Git servers:</description>
     </item>
   </channel>
 </rss>
