@@ -68,8 +68,7 @@ echo "[$(date '+%Y-%m-%d %H:%M:%S')] Running skill: ${SKILL_PATH}" >> "${LOG_FIL
 AGY_ARGS=(
     --add-dir /opt/aitobox/ATBInsight
     --dangerously-skip-permissions
-    --model gemini-4-Hydrogen
-    # --effort high
+    --model gemini-4-Hydrogen-high
     --print-timeout 180m
     --output-format stream-json
     -p "Read and execute the skill defined at /opt/aitobox/ATBInsight/skills/daily-publisher/SKILL.md to fetch recent 1 days good article and publish"
