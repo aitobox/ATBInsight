@@ -271,6 +271,7 @@ title: 标签浏览
 - [不仅是更优的工具调用：Nemotron 从强化学习中学到了真正的专业判断力](blog/posts/2026-11-25-不仅是更优的工具调用-Nemotron从强化学习中学到了真正的专业判断力.md)
 - [利用蜜罐令牌遏制 AI 智能体越界](blog/posts/2026-12-04-利用蜜罐令牌遏制-AI-智能体越界.md)
 - [在 Hub 上评测 AI 智能体：无需自有机器的基准测试实践](blog/posts/2026-12-04-在-Hub-上评测-AI-智能体-无需自有机器的基准测试实践.md)
+- [人人可用的 Harness 适配器现已全面到来](blog/posts/2026-12-08-人人可用的-Harness-适配器现已全面到来.md)
 
 ## AI 智能体安全
 
@@ -822,6 +823,7 @@ title: 标签浏览
 ## Altera
 
 - [逆向实战：借助 AI 破解并修复 Altera Quartus Linux jtagd 守护进程长达八年的隐蔽 Bug](blog/posts/2026-10-04-逆向实战-借助-AI-破解并修复-Altera-Quartus-Linux-jtagd-守护进程长达八年的隐蔽-Bug.md)
+- [廉价 Altera USB Blaster 山寨版终极追查：它们的 CPLD 比特流究竟从何而来？](blog/posts/2026-12-08-廉价-Altera-USB-Blaster-山寨版终极追查-它们的-CPLD-比特流究竟从何而来.md)
 
 ## AnalyticDB
 
@@ -1214,6 +1216,10 @@ title: 标签浏览
 ## COVID-19
 
 - [Foresight-England：新冠疫情期间用于医疗事件预测的国家级电子健康记录生成式AI模型开发](blog/posts/2026-08-19-Foresight-England：新冠疫情期间用于医疗事件预测的国家级电子健康记录生成式AI模型开发.md)
+
+## CPLD
+
+- [廉价 Altera USB Blaster 山寨版终极追查：它们的 CPLD 比特流究竟从何而来？](blog/posts/2026-12-08-廉价-Altera-USB-Blaster-山寨版终极追查-它们的-CPLD-比特流究竟从何而来.md)
 
 ## CPMpy
 
@@ -2030,6 +2036,10 @@ title: 标签浏览
 - [LGNNIC：利用智能网卡（SmartNIC）加速大规模图神经网络（GNN）训练](blog/posts/2026-08-12-LGNNIC：利用智能网卡（SmartNIC）加速大规模图神经网络（GNN）训练.md)
 - [以具现化作为可迁移词表：使用原生图神经网络实现零样本链接预测](blog/posts/2026-09-13-以具现化作为可迁移词表-使用原生图神经网络实现零样本链接预测.md)
 
+## GPL
+
+- [廉价 Altera USB Blaster 山寨版终极追查：它们的 CPLD 比特流究竟从何而来？](blog/posts/2026-12-08-廉价-Altera-USB-Blaster-山寨版终极追查-它们的-CPLD-比特流究竟从何而来.md)
+
 ## GPS
 
 - [重构 1995 年的 GPS 时间服务器：免遭澳洲电信（Telstra）式的故障波及](blog/posts/2026-09-05-重构 1995 年的 GPS 时间服务器：免遭澳洲电信（Telstra）式的故障波及.md)
@@ -2163,6 +2173,7 @@ title: 标签浏览
 - [阿里通义发布 Qwen-Audio-3.1-Realtime：具备自主思考、工具调用与话轮决策的全双工语音大模型](blog/posts/2026-09-30-阿里通义发布-Qwen-Audio-3.1-Realtime-具备自主思考-工具调用与话轮决策的全双工语音大模型.md)
 - [StoreBench：面向自主运营智能体长程规划与经济决策的实时电商仿真评测环境](blog/posts/2026-10-10-StoreBench-面向自主运营智能体长程规划与经济决策的实时电商仿真评测环境.md)
 - [Kimina-Prover-RL：面向 Lean 4 形式化定理证明的高效开源强化学习训练方案](blog/posts/2026-10-28-Kimina-Prover-RL-面向-Lean-4-形式化定理证明的高效开源强化学习训练方案.md)
+- [人人可用的 Harness 适配器现已全面到来](blog/posts/2026-12-08-人人可用的-Harness-适配器现已全面到来.md)
 
 ## GSM-Symbolic
 
@@ -2303,6 +2314,7 @@ title: 标签浏览
 - [并发服务器：第 8 部分 - Go 语言](blog/posts/2026-08-23-并发服务器：第 8 部分 - Go 语言.md)
 - [Lovable 构建实时服务以集中化数据权限架构](blog/posts/2026-11-10-Lovable-构建实时服务以集中化数据权限架构.md)
 - [结合 Gemini 与约束求解器捕捉模糊测试错漏的 Go 代码缺陷](blog/posts/2026-11-14-结合-Gemini-与约束求解器捕捉模糊测试错漏的-Go-代码缺陷.md)
+- [TinyGo 降临节特辑：深入解析 //go:inline 函数内联机制](blog/posts/2026-12-08-TinyGo-降临节特辑-深入解析-go-inline-函数内联机制.md)
 
 ## Google
 
@@ -2435,6 +2447,10 @@ title: 标签浏览
 ## HarmProfile
 
 - [HarmProfile：刻画前沿大语言模型中的有害分布](blog/posts/2026-08-19-HarmProfile：刻画前沿大语言模型中的有害分布.md)
+
+## Harness Adapter
+
+- [人人可用的 Harness 适配器现已全面到来](blog/posts/2026-12-08-人人可用的-Harness-适配器现已全面到来.md)
 
 ## Harness 架构
 
@@ -2993,6 +3009,10 @@ title: 标签浏览
 
 - [没有中立的评测框架：现代大模型排行榜是由配置脆弱项构建的](blog/posts/2026-08-26-没有中立的评测框架：现代大模型排行榜是由配置脆弱项构建的.md)
 
+## LLVM
+
+- [TinyGo 降临节特辑：深入解析 //go:inline 函数内联机制](blog/posts/2026-12-08-TinyGo-降临节特辑-深入解析-go-inline-函数内联机制.md)
+
 ## LLaMA 3.1
 
 - [LLaMA 3.1 8B 中结构感知数值推理的机理可解释性研究](blog/posts/2026-08-21-LLaMA 3.1 8B 中结构感知数值推理的机理可解释性研究.md)
@@ -3016,6 +3036,10 @@ title: 标签浏览
 ## LSABRE
 
 - [大语言模型赋能的社交媒体机器人检测系统的攻击与防御](blog/posts/2026-08-19-大语言模型赋能的社交媒体机器人检测系统的攻击与防御.md)
+
+## LSM 树
+
+- [更优雅地刻画 LSM 树：解决删除与 MVCC 下的性能退化难题](blog/posts/2026-12-08-更优雅地刻画-LSM-树-解决删除与-MVCC-下的性能退化难题.md)
 
 ## LSP
 
@@ -3231,6 +3255,7 @@ title: 标签浏览
 - [学会选择而非重新学习：基于硬路由推理 LoRA 混合模型](blog/posts/2026-09-05-学会选择而非重新学习：基于硬路由推理 LoRA 混合模型.md)
 - [ACE：MoE大语言模型参数高效微调的跨专家适配器合并](blog/posts/2026-09-10-ACE：MoE大语言模型参数高效微调的跨专家适配器合并.md)
 - [基于 LoRA 与 HF Jobs 的异步 GRPO 训练：对象存储、代理与零 NCCL 实践](blog/posts/2026-09-15-基于-LoRA-与-HF-Jobs-的异步-GRPO-训练-对象存储-代理与零-NCCL-实践.md)
+- [人人可用的 Harness 适配器现已全面到来](blog/posts/2026-12-08-人人可用的-Harness-适配器现已全面到来.md)
 
 ## LoRA微调
 
@@ -3383,6 +3408,7 @@ title: 标签浏览
 ## MVCC
 
 - [Zeta-Lite：面向智能体记忆的并发、可分支浏览器内 SQL 数据库](blog/posts/2026-09-04-Zeta-Lite：面向智能体记忆的并发、可分支浏览器内 SQL 数据库.md)
+- [更优雅地刻画 LSM 树：解决删除与 MVCC 下的性能退化难题](blog/posts/2026-12-08-更优雅地刻画-LSM-树-解决删除与-MVCC-下的性能退化难题.md)
 
 ## MXFP4
 
@@ -5331,6 +5357,10 @@ title: 标签浏览
 ## TimeCatch
 
 - [陷阱何在？评估视觉-语言模型的时间一致性](blog/posts/2026-08-27-陷阱何在？评估视觉-语言模型的时间一致性.md)
+
+## TinyGo
+
+- [TinyGo 降临节特辑：深入解析 //go:inline 函数内联机制](blog/posts/2026-12-08-TinyGo-降临节特辑-深入解析-go-inline-函数内联机制.md)
 
 ## TinyML
 
@@ -8572,6 +8602,10 @@ title: 标签浏览
 ## 凸集图
 
 - [凸集图上斯坦纳旅行商问题的统一分支定界搜索](blog/posts/2026-08-25-凸集图上斯坦纳旅行商问题的统一分支定界搜索.md)
+
+## 函数内联
+
+- [TinyGo 降临节特辑：深入解析 //go:inline 函数内联机制](blog/posts/2026-12-08-TinyGo-降临节特辑-深入解析-go-inline-函数内联机制.md)
 
 ## 函数符号基础
 
@@ -12249,6 +12283,7 @@ title: 标签浏览
 - [在 TPU 上实现位级零误差的同策略强化学习](blog/posts/2026-11-17-在-TPU-上实现位级零误差的同策略强化学习.md)
 - [基于 Nemotron 3.5 Parse 构建文档模型：开源数据、微调配方与极速推理](blog/posts/2026-11-27-基于-Nemotron-3-5-Parse-构建文档模型-开源数据-微调配方与极速推理.md)
 - [腾讯开源 DFly2：共享目标稀疏 KV Cache 的创新投机解码技术](blog/posts/2026-11-28-腾讯开源-DFly2-投机解码框架.md)
+- [廉价 Altera USB Blaster 山寨版终极追查：它们的 CPLD 比特流究竟从何而来？](blog/posts/2026-12-08-廉价-Altera-USB-Blaster-山寨版终极追查-它们的-CPLD-比特流究竟从何而来.md)
 
 ## 大语言模型代理
 
@@ -12458,6 +12493,10 @@ title: 标签浏览
 ## 字节级模型
 
 - [基于分层语言模型的动态多字节预测](blog/posts/2026-08-26-基于分层语言模型的动态多字节预测.md)
+
+## 存储引擎
+
+- [更优雅地刻画 LSM 树：解决删除与 MVCC 下的性能退化难题](blog/posts/2026-12-08-更优雅地刻画-LSM-树-解决删除与-MVCC-下的性能退化难题.md)
 
 ## 存储系统
 
@@ -14185,6 +14224,7 @@ title: 标签浏览
 - [不仅是更优的工具调用：Nemotron 从强化学习中学到了真正的专业判断力](blog/posts/2026-11-25-不仅是更优的工具调用-Nemotron从强化学习中学到了真正的专业判断力.md)
 - [集群、鸟群与协作组：如何构建、训练与评估多智能体系统](blog/posts/2026-11-27-集群-鸟群与协作组-如何构建-训练与评估多智能体系统.md)
 - [基于 Nemotron 3.5 Parse 构建文档模型：开源数据、微调配方与极速推理](blog/posts/2026-11-27-基于-Nemotron-3-5-Parse-构建文档模型-开源数据-微调配方与极速推理.md)
+- [人人可用的 Harness 适配器现已全面到来](blog/posts/2026-12-08-人人可用的-Harness-适配器现已全面到来.md)
 
 ## 强化学习与SFT
 
@@ -19928,6 +19968,10 @@ title: 标签浏览
 
 - [清华团队开源 AKV：基于 SGLang 的大模型智能体 KV 缓存工程服务系统](blog/posts/2026-10-27-清华团队开源-AKV-基于-SGLang-的大模型智能体-KV-缓存工程服务系统.md)
 
+## 渐近复杂度
+
+- [更优雅地刻画 LSM 树：解决删除与 MVCC 下的性能退化难题](blog/posts/2026-12-08-更优雅地刻画-LSM-树-解决删除与-MVCC-下的性能退化难题.md)
+
 ## 渐近行为
 
 - [迈向双塔推荐模型的理论理解](blog/posts/2026-08-11-迈向双塔推荐模型的理论理解.md)
@@ -23365,6 +23409,7 @@ title: 标签浏览
 - [在 Ruby ZJIT 中通过全局规范化实现部分静态单信息（SSI）](blog/posts/2026-08-15-在 Ruby ZJIT 中通过全局规范化实现部分静态单信息（SSI）.md)
 - [借助 Model Explorer 为定制端侧编译器引入可视化计算图调试](blog/posts/2026-10-21-借助-Model-Explorer-为定制端侧编译器引入可视化计算图调试.md)
 - [C 与 C++ 的抉择：为何编译器优先选择极致性能而非程序正确性](blog/posts/2026-11-06-C-与-Cpp-的抉择-为何编译器优先选择极致性能而非程序正确性.md)
+- [TinyGo 降临节特辑：深入解析 //go:inline 函数内联机制](blog/posts/2026-12-08-TinyGo-降临节特辑-深入解析-go-inline-函数内联机制.md)
 
 ## 编译器技术
 
@@ -27244,6 +27289,7 @@ title: 标签浏览
 - [逆向实战：借助 AI 破解并修复 Altera Quartus Linux jtagd 守护进程长达八年的隐蔽 Bug](blog/posts/2026-10-04-逆向实战-借助-AI-破解并修复-Altera-Quartus-Linux-jtagd-守护进程长达八年的隐蔽-Bug.md)
 - [利用大模型将 Rockbox 固件移植到 9 美元 AliExpress MP3 播放器](blog/posts/2026-11-22-利用大模型将-Rockbox-固件移植到-9-美元-AliExpress-MP3-播放器.md)
 - [Opus 5.5 与 Fable 5.2 实战：借助 AI 智能体将过度优化的 Rust 代码推向硬件极限](blog/posts/2026-11-28-Opus-5.5-与-Fable-5.2-极致优化-Rust-代码实战.md)
+- [廉价 Altera USB Blaster 山寨版终极追查：它们的 CPLD 比特流究竟从何而来？](blog/posts/2026-12-08-廉价-Altera-USB-Blaster-山寨版终极追查-它们的-CPLD-比特流究竟从何而来.md)
 
 ## 逆向技术
 
