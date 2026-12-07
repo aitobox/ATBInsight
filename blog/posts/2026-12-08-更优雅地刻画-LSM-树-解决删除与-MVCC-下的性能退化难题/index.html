@@ -1,0 +1,954 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-08-%E6%9B%B4%E4%BC%98%E9%9B%85%E5%9C%B0%E5%88%BB%E7%94%BB-LSM-%E6%A0%91-%E8%A7%A3%E5%86%B3%E5%88%A0%E9%99%A4%E4%B8%8E-MVCC-%E4%B8%8B%E7%9A%84%E6%80%A7%E8%83%BD%E9%80%80%E5%8C%96%E9%9A%BE%E9%A2%98/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>更优雅地刻画 LSM 树：解决删除与 MVCC 下的性能退化难题 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#lsm-mvcc" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              更优雅地刻画 LSM 树：解决删除与 MVCC 下的性能退化难题
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="lsm-mvcc">更优雅地刻画 LSM 树：解决删除与 MVCC 下的性能退化难题</h1>
+<blockquote>
+<h1 id="a-better-description-of-lsm-trees">A Better Description of LSM Trees</h1>
+</blockquote>
+<h3 id="_1">文章背景与核心概要</h3>
+<p>在现代数据库与分布式存储引擎中，日志结构合并树 (Log-Structured Merge-tree, LSM 树) 几乎是高吞吐写入架构的代名词。然而，计算机科学课堂上常讲的“只增不删”极简模型，一旦面对真实世界中的批量删除、数据集缩容以及多版本并发控制 (Multi-Version Concurrency Control, MVCC) 等需求，看似微小的实现差异就会让读写与空间性能悄然崩塌，甚至导致已删除的数据长期滞留磁盘。本文深入剖析了几种常见 LSM 树变体在复杂工作负载下的渐近性能失效模式，并提出了一种基于全局操作时钟 (<code>n_total</code>) 触发合并的优雅方案——甚至彻底抛弃了“层级”这一传统概念，从而在高频增删、数据缩容与 MVCC 场景下同时实现读写、空间以及清理滞后的渐近最优。</p>
+<hr />
+<h2 id="_2">核心摘要</h2>
+<blockquote>
+<h2 id="summary">Summary</h2>
+</blockquote>
+<p>本文探讨了日志结构合并树 (LSM 树) 的不同描述方式与实现变体，在面对删除操作、数据缩容以及多版本并发控制 (MVCC) 等真实数据库特性时，如何对性能和系统行为产生深远影响。虽然仅支持插入的简化版 LSM 树在计算机科学导论课上表现完美，但一些看似朴素的变体在实际场景中很容易破坏渐近性能 (Asymptotics) 保证，导致存储空间无限膨胀 (“滞后”，Lag)，或在数据集缩小时无法回收空间。通过重新定义合并策略——例如利用全局操作时钟 (<code>n_total</code>) 而非严格固定的层级大小来决定合并时机——即使在高频增删更替、数据规模萎缩以及 MVCC 约束下，我们依然能够同时实现最理想的读、写、空间以及滞后渐近表现。</p>
+<blockquote>
+<p>This post explores how different descriptions and implementations of Log-Structured Merge-tree (LSM tree) variants impact performance and behavior when handling real-world database features like deletions, data shrinkage, and Multi-Version Concurrency Control (MVCC). While simple insert-only LSM trees work well in introductory computer science classes, naïve variations can easily break performance asymptotics, lead to unbounded storage growth ("lag"), or fail to recover space when datasets shrink. By redefining merge strategies—such as timing merges using a global operation clock (<code>n_total</code>) instead of strict static level sizes—we can achieve optimal read, write, space, and lag asymptotics even under heavy churn, shrinking workloads, and MVCC constraints.</p>
+</blockquote>
+<hr />
+<h2 id="1-lsm">1. 引言：只增不删的极简 LSM 树</h2>
+<blockquote>
+<h2 id="1-introduction-the-insert-only-lsm-tree">1. Introduction: The Insert-Only LSM Tree</h2>
+</blockquote>
+<p>描述 LSM 树的方式有很多种。对于计算机科学课堂上最常讲授的“只增不删”集合模型来说，本文提到的所有描述方式在本质上都是等价的。</p>
+<blockquote>
+<p>There are many ways to describe an LSM tree. All descriptions in this post are effectively equivalent in the case of a simple insert-only collection, which is what is usually presented in CS classes.</p>
+</blockquote>
+<p>然而，一旦你开始引入删除操作和多版本并发控制这类重要的数据库特性，不同的描述方式就会演化出截然不同的系统行为。一不小心，你写出的 LSM 树实现就可能彻底打破原有的渐近复杂度保证。</p>
+<blockquote>
+<p>However, once you start adding important database features like deletion and multi-version concurrency control, the different descriptions lead to very different behavior. It's very easy to implement an LSM tree in a way that breaks the asymptotics.</p>
+</blockquote>
+<p><em>在本文中，我只通过具体示例来展示各种失效模式；不过我也提供了一份配套的 Lean 形式化代码，感兴趣的读者可以点击<a href="https://github.com/jamii/a-better-description-of-lsm-trees">这里</a>查看。</em></p>
+<blockquote>
+<p><em>Throughout the post, I'll just demonstrate failure modes by example, but there is some accompanying Lean code <a href="https://github.com/jamii/a-better-description-of-lsm-trees">here</a>.</em></p>
+</blockquote>
+<p>让我们先从一棵用来存储键集合的简单 LSM 树开始。其核心算法如下：</p>
+<blockquote>
+<p>Let's start with a simple LSM tree that stores a set of keys. The core algorithm is:</p>
+</blockquote>
+<ul>
+<li>每一层都包含零个或多个按键排序的数组。</li>
+<li>插入新键时，只需在第 0 层新增一个有序数组即可。</li>
+<li>当第 <span class="arithmatex">\(i\)</span> 层包含的键超过 <span class="arithmatex">\(2^i\)</span> 个时，将该层的所有数组合并到一起，并把合并结果放到第 <span class="arithmatex">\(i+1\)</span> 层 (如果结果为空则直接丢弃)。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Each level contains zero or more sorted arrays of keys.</li>
+<li>New keys are inserted by adding a new sorted array at level 0.</li>
+<li>When level <span class="arithmatex">\(i\)</span> contains more than <span class="arithmatex">\(2^i\)</span> keys, merge all the arrays together and put the result at level <span class="arithmatex">\(i+1\)</span> (or throw the result away if it's empty).</li>
+</ul>
+</blockquote>
+<div class="lsm lsm-error" data-animation="0-insert-only" data-description="Inserting 64 keys. The arrays get merged into bigger and bigger levels.">Error: this animation requires javascript.</div>
+
+<p><em>(动画演示说明：插入 64 个键。数组不断被合并到越来越大的层级中。)</em></p>
+<blockquote>
+<p><em>(Animation description: Inserting 64 keys. The arrays get merged into bigger and bigger levels.)</em></p>
+</blockquote>
+<p>由于我是做数据库出身，我习惯用<strong>放大 (Amplification)</strong> 这个指标来刻画这里的渐近性能：</p>
+<blockquote>
+<p>Coming from the database world, I'm used to describing the asymptotics here in terms of <strong>amplification</strong>:</p>
+</blockquote>
+<ul>
+<li><strong>读放大 (Read Amplification)：</strong> 为了读取单个键，我们必须在每一层上做二分查找 (Binary Search)，总共需要访问 <span class="arithmatex">\(O(\log(n)^2)\)</span> 个键。</li>
+<li><strong>写放大 (Write Amplification)：</strong> 每向集合中插入一个键，我们在后续合并过程中平均要写入 <span class="arithmatex">\(O(\log(n))\)</span> 个键 [^1]。</li>
+<li><strong>空间放大 (Space Amplification)：</strong> 对于集合中存储的每一个键，平均占用的字节数相当于 <span class="arithmatex">\(O(1)\)</span> 个键的空间。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Read amplification:</strong> To read a single key we have to touch <span class="arithmatex">\(O(\log(n)^2)\)</span> keys for a binary search of each level.</li>
+<li><strong>Write amplification:</strong> For each key inserted into the collection we write <span class="arithmatex">\(O(\log(n))\)</span> keys in merges [^1].</li>
+<li><strong>Space amplification:</strong> For each key in the collection we use <span class="arithmatex">\(O(1)\)</span> keys worth of bytes.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="2">2. 删除与高频更替带来的困境</h2>
+<blockquote>
+<h2 id="2-the-problem-with-deletions-and-churn">2. The Problem with Deletions and Churn</h2>
+</blockquote>
+<p>到目前为止一切都很顺利。现在，让我们把这个结构扩展为键的多重集 (Multiset)。在每个键的旁边，我们额外存储一个计数，用来表示当前拥有该键的副本数量。这样一来，我们只需插入一个计数为 <code>-1</code> 的记录，就能实现键的删除操作。在合并各层数据时，如果两个数组中都存在同一个键，就把它们的计数相加——只要结果归 <code>0</code>，就可以把这个键彻底丢弃。</p>
+<blockquote>
+<p>So far so good. Now let's extend this to a multiset of keys. Next to each key, we'll store a count representing the number of copies of that key we have. We can delete keys by inserting a <code>-1</code> count. When we merge levels, if both levels have a copy of the same key, we add the counts together—if the result is <code>0</code>, we can drop the key entirely.</p>
+</blockquote>
+<p>下面这个动画演示了一种持续批量插入又批量删除键的工作负载 (Workload)——比如它正在后台追踪你的待办事项清单！</p>
+<blockquote>
+<p>Here's an animation of a workload that constantly bulk inserts and bulk deletes keys (maybe it's tracking your todo list!):</p>
+</blockquote>
+<div class="lsm lsm-error" data-animation="0-todos" data-description="Bulk inserts and deletes. Small arrays of garbage pile up on the higher levels.">Error: this animation requires javascript.</div>
+
+<p><em>(动画演示说明：批量插入与删除操作下，零散的垃圾小数组不断在更高层级堆积。)</em></p>
+<blockquote>
+<p><em>(Animation description: Bulk inserts and deletes. Small arrays of garbage pile up on the higher levels.)</em></p>
+</blockquote>
+<p>为了准确刻画此时的渐近性能，我们必须区分以下三个变量：</p>
+<blockquote>
+<p>To describe the asymptotics, we have to distinguish between:</p>
+</blockquote>
+<ul>
+<li><span class="arithmatex">\(n\)</span>：<strong>当前</strong>依然存活在集合中的行数。</li>
+<li><span class="arithmatex">\(n_{\max}\)</span>：集合自创建以来曾经同时存活过的<strong>最大</strong>行数。</li>
+<li><span class="arithmatex">\(n_{\text{total}}\)</span>：自始至终发生过的插入与删除操作的<strong>总次数</strong>。</li>
+</ul>
+<blockquote>
+<ul>
+<li><span class="arithmatex">\(n\)</span>: the number of rows <strong>currently</strong> live in the collection.</li>
+<li><span class="arithmatex">\(n_{\max}\)</span>: the <strong>maximum</strong> number of rows that were ever live in the collection at once.</li>
+<li><span class="arithmatex">\(n_{\text{total}}\)</span>: the <strong>total</strong> number of inserts and deletes over all time.</li>
+</ul>
+</blockquote>
+<p>引入这些变量后，系统的渐近性能就变成了：</p>
+<blockquote>
+<p>With these variables, the asymptotics become:</p>
+</blockquote>
+<ul>
+<li><strong>读放大：</strong> <span class="arithmatex">\(O(n_{\max} \cdot 2^{\sqrt{2 \log(n_{\text{total}} / n_{\max})}})\)</span></li>
+<li><strong>写放大：</strong> <span class="arithmatex">\(O(\log(n))\)</span></li>
+<li><strong>空间放大：</strong> <span class="arithmatex">\(O\left(\frac{n_{\max}}{n} \cdot 2^{\sqrt{2 \log(n_{\text{total}} / n_{\max})}}\right)\)</span></li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Read:</strong> <span class="arithmatex">\(O(n_{\max} \cdot 2^{\sqrt{2 \log(n_{\text{total}} / n_{\max})}})\)</span></li>
+<li><strong>Write:</strong> <span class="arithmatex">\(O(\log(n))\)</span></li>
+<li><strong>Space:</strong> <span class="arithmatex">\(O\left(\frac{n_{\max}}{n} \cdot 2^{\sqrt{2 \log(n_{\text{total}} / n_{\max})}}\right)\)</span></li>
+</ul>
+</blockquote>
+<p>这结果……实在算不上理想。在之前只增不删的版本里，<span class="arithmatex">\(n\)</span>、<span class="arithmatex">\(n_{\max}\)</span> 和 <span class="arithmatex">\(n_{\text{total}}\)</span> 三者完全相等；但现在允许删除键之后，这三个变量就彻底分道扬镳了。在上面的动画中，<span class="arithmatex">\(n\)</span> 始终满足 <span class="arithmatex">\(n \le 9\)</span>，然而 <span class="arithmatex">\(n_{\text{total}}\)</span> 却会趋向于无穷大 (<span class="arithmatex">\(\to \infty\)</span>)。</p>
+<blockquote>
+<p>That's... not ideal. In the insert-only version, <span class="arithmatex">\(n\)</span>, <span class="arithmatex">\(n_{\max}\)</span>, and <span class="arithmatex">\(n_{\text{total}}\)</span> were identical, but now that we can delete keys, these variables are all different. In the animation above, <span class="arithmatex">\(n \le 9\)</span>, but <span class="arithmatex">\(n_{\text{total}} \to \infty\)</span>.</p>
+</blockquote>
+<p>与此同时，我们还多了一个不得不担心的新问题：</p>
+<blockquote>
+<p>We also have a new problem to worry about:</p>
+</blockquote>
+<ul>
+<li><strong>滞后 (Lag)：</strong> 现在被删除的一个键，在接下来的 <span class="arithmatex">\(O(\infty)\)</span> 次操作中依然会残留在存储介质里。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Lag:</strong> A key deleted now will remain in storage for <span class="arithmatex">\(O(\infty)\)</span> more operations.</li>
+</ul>
+</blockquote>
+<p><em>对于已删除数据被无限期保留这件事，法务部门往往会非常有意见！</em></p>
+<blockquote>
+<p><em>The legal department often has opinions about unbounded retention of deleted data!</em></p>
+</blockquote>
+<hr />
+<h2 id="3">3. 常见的微调方案及其失效模式</h2>
+<blockquote>
+<h2 id="3-alternative-tweaks-and-their-failure-modes">3. Alternative Tweaks and Their Failure Modes</h2>
+</blockquote>
+<h3 id="_3">方案一：层级溢出时立即合并</h3>
+<blockquote>
+<h3 id="approach-1-immediate-level-merging-on-overflow">Approach 1: Immediate Level Merging on Overflow</h3>
+</blockquote>
+<p>让我们换个思路再试一次。新的核心算法如下：</p>
+<blockquote>
+<p>Let's try this again. The core algorithm is:</p>
+</blockquote>
+<ul>
+<li>每一层都包含零个或多个按键排序的数组。</li>
+<li>插入新键时，在第 0 层新增一个有序数组。</li>
+<li>只要第 <span class="arithmatex">\(i\)</span> 层包含的数组<strong>超过一个</strong>，就立刻将它们全部合并，并把结果放到第 <span class="arithmatex">\(i+1\)</span> 层。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Each level contains zero or more sorted arrays of keys.</li>
+<li>New keys are inserted by adding a new sorted array at level 0.</li>
+<li>When level <span class="arithmatex">\(i\)</span> contains more than one array, merge all the arrays together and put the result at level <span class="arithmatex">\(i+1\)</span>.</li>
+</ul>
+</blockquote>
+<div class="lsm lsm-error" data-animation="1-churn" data-description="Constantly replacing keys. Every new level fills up with garbage.">Error: this animation requires javascript.</div>
+
+<p><em>(动画演示说明：持续替换旧键时，每一个新层级都会迅速被垃圾数据填满。)</em></p>
+<blockquote>
+<p><em>(Animation description: Constantly replacing keys. Every new level fills up with garbage.)</em></p>
+</blockquote>
+<p>这种做法最终会导致如下表现：</p>
+<blockquote>
+<p>This results in:</p>
+</blockquote>
+<ul>
+<li><strong>读放大：</strong> <span class="arithmatex">\(O(\log(n_{\text{total}}) \cdot \log(n_{\max}))\)</span></li>
+<li><strong>写放大：</strong> <span class="arithmatex">\(O(\log(n))\)</span></li>
+<li><strong>空间放大：</strong> <span class="arithmatex">\(O\left(\frac{n_{\max}}{n} \cdot (1 + \log(n_{\text{total}} / n_{\max}))\right)\)</span></li>
+<li><strong>滞后：</strong> <span class="arithmatex">\(O(n_{\text{total}})\)</span></li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Read:</strong> <span class="arithmatex">\(O(\log(n_{\text{total}}) \cdot \log(n_{\max}))\)</span></li>
+<li><strong>Write:</strong> <span class="arithmatex">\(O(\log(n))\)</span></li>
+<li><strong>Space:</strong> <span class="arithmatex">\(O\left(\frac{n_{\max}}{n} \cdot (1 + \log(n_{\text{total}} / n_{\max}))\right)\)</span></li>
+<li><strong>Lag:</strong> <span class="arithmatex">\(O(n_{\text{total}})\)</span></li>
+</ul>
+</blockquote>
+<p>很不凑巧，上面动画中展示的这种极为常见的使用模式——例如二级索引 (Secondary Index)、物化视图 (Materialized View)，或是带有生存时间 (Time To Live, TTL) 过期策略的只追加表——偏偏就是这种算法的“最坏情况”，会直接导致读放大、空间放大和清理滞后随着时间推移全部趋向于无穷大 (<span class="arithmatex">\(\to \infty\)</span>)。</p>
+<blockquote>
+<p>It's bad luck that the very common usage pattern in the animation above (like a secondary index, materialized view, or append-only table with a TTL) also happens to be the worst case, causing read amplification, space amplification, and lag to <span class="arithmatex">\(\to \infty\)</span> over time.</p>
+</blockquote>
+<hr />
+<h3 id="_4">方案二：限制每层的容量上限</h3>
+<blockquote>
+<h3 id="approach-2-bounded-level-capacity">Approach 2: Bounded Level Capacity</h3>
+</blockquote>
+<p>那我们再来试试另一种微调思路：</p>
+<blockquote>
+<p>Let's try another tweak:</p>
+</blockquote>
+<ul>
+<li>每一层都包含零个或多个按键排序的数组。</li>
+<li>插入新键时，在第 0 层新增一个有序数组。</li>
+<li>当第 <span class="arithmatex">\(i\)</span> 层有多个数组时，将它们合并。如果合并后的键总数 <span class="arithmatex">\(\le 2^i\)</span>，就依然留在第 <span class="arithmatex">\(i\)</span> 层；否则，才放到第 <span class="arithmatex">\(i+1\)</span> 层。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Each level contains zero or more sorted arrays of keys.</li>
+<li>New keys are inserted by adding a new sorted array at level 0.</li>
+<li>When level <span class="arithmatex">\(i\)</span> has more than one array, merge them together. If the result has <span class="arithmatex">\(\le 2^i\)</span> keys, put it on level <span class="arithmatex">\(i\)</span>; otherwise, put it on level <span class="arithmatex">\(i+1\)</span>.</li>
+</ul>
+</blockquote>
+<div class="lsm lsm-error" data-animation="2-churn" data-description="Constantly replacing keys. There is never much garbage.">Error: this animation requires javascript.</div>
+
+<p><em>(动画演示说明：持续替换旧键时，系统里几乎不会残留太多垃圾。)</em></p>
+<blockquote>
+<p><em>(Animation description: Constantly replacing keys. There is never much garbage.)</em></p>
+</blockquote>
+<p>这下看起来好多了！各项放大指标现在变成了：</p>
+<blockquote>
+<p>This looks better! The amplification is now:</p>
+</blockquote>
+<ul>
+<li><strong>读放大：</strong> <span class="arithmatex">\(O(\log(n_{\max})^2)\)</span></li>
+<li><strong>写放大：</strong> <span class="arithmatex">\(O(\log(n))\)</span></li>
+<li><strong>空间放大：</strong> <span class="arithmatex">\(O\left(\frac{n_{\max}}{n}\right)\)</span></li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Read:</strong> <span class="arithmatex">\(O(\log(n_{\max})^2)\)</span></li>
+<li><strong>Write:</strong> <span class="arithmatex">\(O(\log(n))\)</span></li>
+<li><strong>Space:</strong> <span class="arithmatex">\(O\left(\frac{n_{\max}}{n}\right)\)</span></li>
+</ul>
+</blockquote>
+<p>由于公式里不再出现 <span class="arithmatex">\(n_{\text{total}}\)</span>，我们再也不用担心性能会随着运行时间慢慢恶化了。不过，一个老毛病却卷土重来了：</p>
+<blockquote>
+<p>Now that <span class="arithmatex">\(n_{\text{total}}\)</span> no longer appears, we don't have to worry about slow degradation over time. But an old problem has re-emerged:</p>
+</blockquote>
+<ul>
+<li><strong>滞后：</strong> <span class="arithmatex">\(O(\infty)\)</span></li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Lag:</strong> <span class="arithmatex">\(O(\infty)\)</span></li>
+</ul>
+</blockquote>
+<p>引发这一问题的最坏情况，恰恰就是让 <span class="arithmatex">\(n_{\max}\)</span> 出现在复杂度上界里的那种场景。假设一开始我们运行和前面一样的频繁更替 (Churn) 工作负载，只不过涉及 64 个键。接着，在运行到大约四分之一进度时，我们删除了大部分数据，只留下 4 个键，并继续在这 4 个键上反复增删更新。此时，最古老的那个数组将永远没有机会再触发合并，导致陈旧的垃圾数据永远躺在磁盘上无人清理。</p>
+<blockquote>
+<p>This occurs in the same worst case that makes <span class="arithmatex">\(n_{\max}\)</span> appear in our amplification bounds. We start out with the same churning workload as before, except on 64 keys. Then, about a quarter of the way through, we delete down to 4 keys and continue churning on those 4. The oldest array will now never get merged again, leaving old garbage lying around forever.</p>
+</blockquote>
+<div class="lsm lsm-error" data-animation="2-shrink" data-description="Shrinking from 64 keys to 4 keys. The garbage on the higher levels is never removed.">Error: this animation requires javascript.</div>
+
+<p><em>(动画演示说明：数据规模从 64 个键缩减到 4 个键后，高层级上的垃圾数据永远不会被清除。)</em></p>
+<blockquote>
+<p><em>(Animation description: Shrinking from 64 keys to 4 keys. The garbage on the higher levels is never removed.)</em></p>
+</blockquote>
+<p>这种情况非常令人头疼。举个例子，也许你为了节省存储空间调低了数据表的 TTL 过期时间，结果总存储占用却依然居高不下；或者你的系统经历了一次短暂的流量高峰，流量退去之后，存储占用却死死停留在当年的高水位线 (High Watermark) 上下不来。</p>
+<blockquote>
+<p>This is annoying. For example, maybe you reduce the TTL on your table to try to save space, but the total storage stays stubbornly high, or you had a brief spike of traffic that passes, but your storage stays at the high watermark.</p>
+</blockquote>
+<p>而如果我们想要支持多版本并发控制 (MVCC)，情况还会变得更糟。让我们为每个键都加上一个版本号。为了便于讨论，假设我们规定固定保留最近 8 个版本的历史记录。这意味着在合并两层数据时，除非同一个键的两个版本都已经落后于最新版本超过 8 个代际，否则我们不能把它们的计数合并抵消。</p>
+<blockquote>
+<p>Things get even worse if we want to do Multi-Version Concurrency Control (MVCC). Let's add a version number to every key. To keep things simple, let's say we want to store a fixed 8 versions of history. That means when we merge two levels, we can't combine the counts of keys unless their versions are both more than 8 behind the latest version.</p>
+</blockquote>
+<p>在这套规则下，甚至不需要整体缩容，系统也会直接卡死。在下面的动画中，我们有一张包含 8 个键的表，系统保留最近 8 个版本的历史。在前一半时间里，每次版本更新都会改动全部 8 个键；到了后一半时间，每次版本更新只改动其中的 1 个键。仅仅是这种更新模式的变化导致历史版本体积缩小，就足以让一大堆旧版本永远滞留在 LSM 树的最高层里。</p>
+<blockquote>
+<p>Now we don't even have to shrink the table to get stuck. In the animation below, we have a table with 8 keys and we keep the last 8 versions of history. In the first half, we update all keys each version. In the second half, we update just one key each version. The changing pattern of updates shrinks the size of the history, which is enough to leave a bunch of old versions stuck at the highest level of the tree.</p>
+</blockquote>
+<div class="lsm lsm-error" data-animation="2-mvcc" data-description="Updating every key each version, and then just one key each version. The garbage on the higher levels is never removed.">Error: this animation requires javascript.</div>
+
+<p><em>(动画演示说明：起初每次更新所有键，随后改为每次仅更新一个键，高层级上的旧版本垃圾同样永远无法被清除。)</em></p>
+<blockquote>
+<p><em>(Animation description: Updating every key each version, and then just one key each version. The garbage on the higher levels is never removed.)</em></p>
+</blockquote>
+<hr />
+<h2 id="4-n_texttotal">4. 更稳健的解法：引入 <span class="arithmatex">\(n_{\text{total}}\)</span> 全局时钟</h2>
+<blockquote>
+<h2 id="4-a-robust-solution-the-n_texttotal-clock">4. A Robust Solution: The <span class="arithmatex">\(n_{\text{total}}\)</span> Clock</h2>
+</blockquote>
+<p>让我们最后再重新设计一次。核心算法如下：</p>
+<blockquote>
+<p>Let's try this one more time:</p>
+</blockquote>
+<ul>
+<li>每一层都包含零个或多个按键排序的数组。</li>
+<li>插入新键时，在第 0 层新增一个有序数组。</li>
+<li>每当全局操作计数 <span class="arithmatex">\(n_{\text{total}}\)</span> 跨越 <span class="arithmatex">\(2^i\)</span> 的整数倍时，我们将第 0 层到第 <span class="arithmatex">\(i\)</span> 层的所有数据合并在一起，然后把合并结果放到满足“结果中键的数量 <span class="arithmatex">\(\le 2^j\)</span>”的最小层级 <span class="arithmatex">\(j\)</span> 上。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Each level contains zero or more sorted arrays of keys.</li>
+<li>New keys are inserted by adding a new sorted array at level 0.</li>
+<li>When <span class="arithmatex">\(n_{\text{total}}\)</span> passes a multiple of <span class="arithmatex">\(2^i\)</span>, we merge together levels 0 through <span class="arithmatex">\(i\)</span>, and put the result at the smallest level <span class="arithmatex">\(j\)</span> such that the number of keys in the result is <span class="arithmatex">\(\le 2^j\)</span>.</li>
+</ul>
+</blockquote>
+<p>下面展示的是和刚才完全相同的测试动画——运行到四分之一进度时，存活键的数量从 64 个骤降到 4 个。但这一次，LSM 树很快就恢复了清爽：</p>
+<blockquote>
+<p>Here is the same animation as before, where we shrink the number of keys from 64 to 4 a quarter of the way through. But this time, the LSM tree recovers quickly:</p>
+</blockquote>
+<div class="lsm lsm-error" data-animation="3-shrink" data-description="Shrinking from 64 keys to 4 keys. The garbage is soon removed.">Error: this animation requires javascript.</div>
+
+<p><em>(动画演示说明：数据规模从 64 个键缩减到 4 个键后，残留的垃圾数据很快就被清除了。)</em></p>
+<blockquote>
+<p><em>(Animation description: Shrinking from 64 keys to 4 keys. The garbage is soon removed.)</em></p>
+</blockquote>
+<p>要描述这套新机制的渐近性能，我们只需引入一个新变量：</p>
+<blockquote>
+<p>To describe the asymptotics, we need one new variable:</p>
+</blockquote>
+<ul>
+<li><span class="arithmatex">\(n_{\text{last}}\)</span>：最古老的那一层上一次参与合并时，集合中存活的行数。</li>
+</ul>
+<blockquote>
+<ul>
+<li><span class="arithmatex">\(n_{\text{last}}\)</span>: the number of rows live in the collection at the time the oldest level was last merged.</li>
+</ul>
+</blockquote>
+<p>此时系统的各项放大指标变成了：</p>
+<blockquote>
+<p>The amplification is now:</p>
+</blockquote>
+<ul>
+<li><strong>读放大：</strong> <span class="arithmatex">\(O(\log(n_{\text{last}})^2)\)</span></li>
+<li><strong>写放大：</strong> <span class="arithmatex">\(O(\log(n))\)</span></li>
+<li><strong>空间放大：</strong> <span class="arithmatex">\(O\left(\frac{n_{\text{last}}}{n}\right)\)</span></li>
+<li><strong>滞后：</strong> <span class="arithmatex">\(O(n_{\text{last}})\)</span></li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Read:</strong> <span class="arithmatex">\(O(\log(n_{\text{last}})^2)\)</span></li>
+<li><strong>Write:</strong> <span class="arithmatex">\(O(\log(n))\)</span></li>
+<li><strong>Space:</strong> <span class="arithmatex">\(O\left(\frac{n_{\text{last}}}{n}\right)\)</span></li>
+<li><strong>Lag:</strong> <span class="arithmatex">\(O(n_{\text{last}})\)</span></li>
+</ul>
+</blockquote>
+<p>这意味着，只要存活键的数量下降，读放大、空间放大和清理滞后最终都会随之降下来。</p>
+<blockquote>
+<p>That means if the number of keys drops, the read amplification, space amplification, and lag will eventually drop too.</p>
+</blockquote>
+<p>这套机制在 MVCC 场景下也表现极佳，因为哪怕是最古老的那个数组，也能保证每经历 <span class="arithmatex">\(2 \cdot n_{\text{last}}\)</span> 次操作就一定会参与一次合并，从而严格限制了旧版本在磁盘上滞留的时间上限。</p>
+<blockquote>
+<p>It also works well with MVCC, because even the oldest array is guaranteed to get merged once every <span class="arithmatex">\(2 \cdot n_{\text{last}}\)</span> operations, which bounds how long old versions can hang around.</p>
+</blockquote>
+<div class="lsm lsm-error" data-animation="3-mvcc" data-description="Updating every key each version, and then just one key each version. The garbage is eventually removed.">Error: this animation requires javascript.</div>
+
+<p><em>(动画演示说明：起初每次更新所有键，随后改为每次仅更新一个键，旧版本垃圾最终依然能够被顺利清除。)</em></p>
+<blockquote>
+<p><em>(Animation description: Updating every key each version, and then just one key each version. The garbage is eventually removed.)</em></p>
+</blockquote>
+<p>在引入 MVCC 后，上述渐近复杂度依然保持不变，只需要调整两点定义：</p>
+<blockquote>
+<p>The asymptotics stay the same with MVCC, except that:</p>
+</blockquote>
+<ul>
+<li>我们必须将 <span class="arithmatex">\(n\)</span> 定义为“完整表达整个版本历史所需的行数”，而不再仅仅是最新版本中的存活行数。</li>
+<li>计算滞后时，应当从“被删除的行彻底退出历史版本保留窗口”那一刻开始计时，而不是从执行删除操作的那一刻算起。</li>
+</ul>
+<blockquote>
+<ul>
+<li>We have to define <span class="arithmatex">\(n\)</span> to be the number of rows required to represent the version history, rather than just the number of rows in the latest version.</li>
+<li>We start measuring lag from when the deleted row falls out of history, rather than from when it is deleted.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="5">5. 重新思考“层级”的意义</h2>
+<blockquote>
+<h2 id="5-rethinking-levels">5. Rethinking "Levels"</h2>
+</blockquote>
+<p>既然我们已经改用 <span class="arithmatex">\(n_{\text{total}}\)</span> 全局时钟来统一调度合并时机，我觉得“层级” (Level) 这个传统概念其实已经帮不上什么忙了。下面给出上述算法的一个完全等价的新描述：</p>
+<blockquote>
+<p>Now that we time merges in terms of the <span class="arithmatex">\(n_{\text{total}}\)</span> clock, I think the concept of a "level" isn't actually helpful anymore. Here is an equivalent description of the previous algorithm:</p>
+</blockquote>
+<ul>
+<li>我们维护一个按“从新到旧”顺序排列的有序键数组列表。</li>
+<li>插入新键时，只需在列表“最新”的一端追加一个新的有序数组。</li>
+<li>每当 <span class="arithmatex">\(n_{\text{total}}\)</span> 跨越 <span class="arithmatex">\(2^i\)</span> 的整数倍时，我们从列表中找出键数 <span class="arithmatex">\(\le 2^i\)</span> 的最古老的那个数组，并将它与所有比它更新的数组一起合并。</li>
+</ul>
+<blockquote>
+<ul>
+<li>We have a list of sorted arrays of keys, ordered from newest to oldest.</li>
+<li>New keys are inserted by adding a new sorted array at the new end of the list.</li>
+<li>When <span class="arithmatex">\(n_{\text{total}}\)</span> passes a multiple of <span class="arithmatex">\(2^i\)</span>, we take the oldest array with <span class="arithmatex">\(\le 2^i\)</span> keys and merge it together with all newer arrays.</li>
+</ul>
+</blockquote>
+<p>如果你想先把零碎的小更新缓冲攒一波再合并，只需要限定仅在 <span class="arithmatex">\(i &gt; K\)</span> 时才执行上述合并即可——这在效果上就等价于传统第 0 层的层内分级 (Tiering)。</p>
+<blockquote>
+<p>If you want to buffer small updates, you can merge only for <span class="arithmatex">\(i &gt; K\)</span>, giving you the equivalent of level 0 tiering.</p>
+</blockquote>
+<p>我认为这套思路还可以进一步推广到更通用的层内分级 (General Tiering) 乃至局部压缩 (Partial Compaction) 策略中，不过目前我还没有把所有细节完全推敲透彻。</p>
+<blockquote>
+<p>I think we can also extend this to general tiering and partial compaction too, although I haven't fully thought it through yet.</p>
+</blockquote>
+<hr />
+<p>[^1]: 这个指标在严格定义上其实有点讲究。所谓写放大，是指在一段操作时间窗口内，当窗口大小趋向于无穷大 (<span class="arithmatex">\(\to \infty\)</span>) 时，合并所写入的总行数除以插入或删除的总行数；其中 <span class="arithmatex">\(n\)</span> 表示该时间窗口内任意时刻集合中存活行数的最大值。</p>
+<blockquote>
+<p>[^1]: This is actually a little tricky to define. The write amplification is, over a window of operations, the number of rows merged divided by the number of rows inserted/deleted, as the size of the window <span class="arithmatex">\(\to \infty\)</span>, where <span class="arithmatex">\(n\)</span> is the maximum number of rows in the collection at any point over the window.</p>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">LSM 树</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">存储引擎</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">MVCC</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">渐近复杂度</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>

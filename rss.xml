@@ -5,6 +5,575 @@
     <link>https://insight.aitobox.com/</link>
     <description>AI Insight Pipeline &amp; Tech Blog</description>
     <item>
+      <title>更优雅地刻画 LSM 树：解决删除与 MVCC 下的性能退化难题</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-08/更优雅地刻画-LSM-树-解决删除与-MVCC-下的性能退化难题/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-08/更优雅地刻画-LSM-树-解决删除与-MVCC-下的性能退化难题/</guid>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+      <description>在现代数据库与分布式存储引擎中，日志结构合并树 (Log-Structured Merge-tree, LSM 树) 几乎是高吞吐写入架构的代名词。然而，计算机科学课堂上常讲的“只增不删”极简模型，一旦面对真实世界中的批量删除、数据集缩容以及多版本并发控制 (Multi-Version Concurrency Control, MVCC) 等需求，看似微小的实现差异就会让读写与空间性能悄然崩塌，甚至导致已删除的数据长期滞留磁盘。本文深入剖析了几种常见 LSM 树变体在复杂工作负载下的渐近性能失效模式，并提出了一种基于全局操作时钟 (`n_total`) 触发合并的优雅方案——甚至彻底抛弃了“层级”这一传统概念，从而在高频增删、数据缩容与 MVCC 场景下同时实现读写、空间以及清理滞后的渐近最优。
+
+---
+
+## 核心摘要
+
+&gt; ## Summary
+
+本文探讨了日志结构合并树 (LSM 树) 的不同描述方式与实现变体，在面对删除操作、数据缩容以及多版本并发控制 (MVCC) 等真实数据库特性时，如何对性能和系统行为产生深远影响。虽然仅支持插入的简化版 LSM 树在计算机科学导论课上表现完美，但一些看似朴素的变体在实际场景中很容易破坏渐近性能 (Asymptotics) 保证，导致存储空间无限膨胀 (“滞后”，Lag)，或在数据集缩小时无法回收空间。通过重新定义合并策略——例如利用全局操作时钟 (`n_total`) 而非严格固定的层级大小来决定合并时机——即使在高频增删更替、数据规模萎缩以及 MVCC 约束下，我们依然能够同时实现最理想的读、写、空间以及滞后渐近表现。
+
+&gt; This post explores how different descriptions and implementations of Log-Structured Merge-tree (LSM tree) variants impact performance and behavior when handling real-world database features like deletions, data shrinkage, and Multi-Version Concurrency Control (MVCC). While simple insert-only LSM trees work well in introductory computer science classes, naïve variations can easily break performance asymptotics, lead to unbounded storage growth ("lag"), or fail to recover space when datasets shrink. By redefining merge strategies—such as timing merges using a global operation clock (`n_total`) instead of strict static level sizes—we can achieve optimal read, write, space, and lag asymptotics even under heavy churn, shrinking workloads, and MVCC constraints.
+
+---
+
+## 1. 引言：只增不删的极简 LSM 树
+
+&gt; ## 1. Introduction: The Insert-Only LSM Tree
+
+描述 LSM 树的方式有很多种。对于计算机科学课堂上最常讲授的“只增不删”集合模型来说，本文提到的所有描述方式在本质上都是等价的。
+
+&gt; There are many ways to describe an LSM tree. All descriptions in this post are effectively equivalent in the case of a simple insert-only collection, which is what is usually presented in CS classes.
+
+然而，一旦你开始引入删除操作和多版本并发控制这类重要的数据库特性，不同的描述方式就会演化出截然不同的系统行为。一不小心，你写出的 LSM 树实现就可能彻底打破原有的渐近复杂度保证。
+
+&gt; However, once you start adding important database features like deletion and multi-version concurrency control, the different descriptions lead to very different behavior. It's very easy to implement an LSM tree in a way that breaks the asymptotics.
+
+*在本文中，我只通过具体示例来展示各种失效模式；不过我也提供了一份配套的 Lean 形式化代码，感兴趣的读者可以点击[这里](https://github.com/jamii/a-better-description-of-lsm-trees)查看。*
+
+&gt; *Throughout the post, I'll just demonstrate failure modes by example, but there is some accompanying Lean code [here](https://github.com/jamii/a-better-description-of-lsm-trees).*
+
+让我们先从一棵用来存储键集合的简单 LSM 树开始。其核心算法如下：
+
+&gt; Let's start with a simple LSM tree that stores a set of keys. The core algorithm is:
+
+* 每一层都包含零个或多个按键排序的数组。
+* 插入新键时，只需在第 0 层新增一个有序数组即可。
+* 当第 $i$ 层包含的键超过 $2^i$ 个时，将该层的所有数组合并到一起，并把合并结果放到第 $i+1$ 层 (如果结果为空则直接丢弃)。
+
+&gt; * Each level contains zero or more sorted arrays of keys.
+&gt; * New keys are inserted by adding a new sorted array at level 0.
+&gt; * When level $i$ contains more than $2^i$ keys, merge all the arrays together and put the result at level $i+1$ (or throw the result away if it's empty).
+
+&lt;div class="lsm lsm-error" data-animation="0-insert-only" data-description="Inserting 64 keys. The arrays get merged into bigger and bigger levels."&gt;Error: this animation requires javascript.&lt;/div&gt;
+
+*(动画演示说明：插入 64 个键。数组不断被合并到越来越大的层级中。)*
+
+&gt; *(Animation description: Inserting 64 keys. The arrays get merged into bigger and bigger levels.)*
+
+由于我是做数据库出身，我习惯用**放大 (Amplification)** 这个指标来刻画这里的渐近性能：
+
+&gt; Coming from the database world, I'm used to describing the asymptotics here in terms of **amplification**:
+
+* **读放大 (Read Amplification)：** 为了读取单个键，我们必须在每一层上做二分查找 (Binary Search)，总共需要访问 $O(\log(n)^2)$ 个键。
+* **写放大 (Write Amplification)：** 每向集合中插入一个键，我们在后续合并过程中平均要写入 $O(\log(n))$ 个键 [^1]。
+* **空间放大 (Space Amplification)：** 对于集合中存储的每一个键，平均占用的字节数相当于 $O(1)$ 个键的空间。
+
+&gt; * **Read amplification:** To read a single key we have to touch $O(\log(n)^2)$ keys for a binary search of each level.
+&gt; * **Write amplification:** For each key inserted into the collection we write $O(\log(n))$ keys in merges [^1].
+&gt; * **Space amplification:** For each key in the collection we use $O(1)$ keys worth of bytes.
+
+---
+
+## 2. 删除与高频更替带来的困境
+
+&gt; ## 2. The Problem with Deletions and Churn
+
+到目前为止一切都很顺利。现在，让我们把这个结构扩展为键的多重集 (Multiset)。在每个键的旁边，我们额外存储一个计数，用来表示当前拥有该键的副本数量。这样一来，我们只需插入一个计数为 `-1` 的记录，就能实现键的删除操作。在合并各层数据时，如果两个数组中都存在同一个键，就把它们的计数相加——只要结果归 `0`，就可以把这个键彻底丢弃。
+
+&gt; So far so good. Now let's extend this to a multiset of keys. Next to each key, we'll store a count representing the number of copies of that key we have. We can delete keys by inserting a `-1` count. When we merge levels, if both levels have a copy of the same key, we add the counts together—if the result is `0`, we can drop the key entirely.
+
+下面这个动画演示了一种持续批量插入又批量删除键的工作负载 (Workload)——比如它正在后台追踪你的待办事项清单！
+
+&gt; Here's an animation of a workload that constantly bulk inserts and bulk deletes keys (maybe it's tracking your todo list!):
+
+&lt;div class="lsm lsm-error" data-animation="0-todos" data-description="Bulk inserts and deletes. Small arrays of garbage pile up on the higher levels."&gt;Error: this animation requires javascript.&lt;/div&gt;
+
+*(动画演示说明：批量插入与删除操作下，零散的垃圾小数组不断在更高层级堆积。)*
+
+&gt; *(Animation description: Bulk inserts and deletes. Small arrays of garbage pile up on the higher levels.)*
+
+为了准确刻画此时的渐近性能，我们必须区分以下三个变量：
+
+&gt; To describe the asymptotics, we have to distinguish between:
+
+* $n$：**当前**依然存活在集合中的行数。
+* $n_{\max}$：集合自创建以来曾经同时存活过的**最大**行数。
+* $n_{\text{total}}$：自始至终发生过的插入与删除操作的**总次数**。
+
+&gt; * $n$: the number of rows **currently** live in the collection.
+&gt; * $n_{\max}$: the **maximum** number of rows that were ever live in the collection at once.
+&gt; * $n_{\text{total}}$: the **total** number of inserts and deletes over all time.
+
+引入这些变量后，系统的渐近性能就变成了：
+
+&gt; With these variables, the asymptotics become:
+
+* **读放大：** $O(n_{\max} \cdot 2^{\sqrt{2 \log(n_{\text{total}} / n_{\max})}})$
+* **写放大：** $O(\log(n))$
+* **空间放大：** $O\left(\frac{n_{\max}}{n} \cdot 2^{\sqrt{2 \log(n_{\text{total}} / n_{\max})}}\right)$
+
+&gt; * **Read:** $O(n_{\max} \cdot 2^{\sqrt{2 \log(n_{\text{total}} / n_{\max})}})$
+&gt; * **Write:** $O(\log(n))$
+&gt; * **Space:** $O\left(\frac{n_{\max}}{n} \cdot 2^{\sqrt{2 \log(n_{\text{total}} / n_{\max})}}\right)$
+
+这结果……实在算不上理想。在之前只增不删的版本里，$n$、$n_{\max}$ 和 $n_{\text{total}}$ 三者完全相等；但现在允许删除键之后，这三个变量就彻底分道扬镳了。在上面的动画中，$n$ 始终满足 $n \le 9$，然而 $n_{\text{total}}$ 却会趋向于无穷大 ($\to \infty$)。
+
+&gt; That's... not ideal. In the insert-only version, $n$, $n_{\max}$, and $n_{\text{total}}$ were identical, but now that we can delete keys, these variables are all different. In the animation above, $n \le 9$, but $n_{\text{total}} \to \infty$.
+
+与此同时，我们还多了一个不得不担心的新问题：
+
+&gt; We also have a new problem to worry about:
+
+* **滞后 (Lag)：** 现在被删除的一个键，在接下来的 $O(\infty)$ 次操作中依然会残留在存储介质里。
+
+&gt; * **Lag:** A key deleted now will remain in storage for $O(\infty)$ more operations.
+
+*对于已删除数据被无限期保留这件事，法务部门往往会非常有意见！*
+
+&gt; *The legal department often has opinions about unbounded retention of deleted data!*
+
+---
+
+## 3. 常见的微调方案及其失效模式
+
+&gt; ## 3. Alternative Tweaks and Their Failure Modes</description>
+    </item>
+    <item>
+      <title>廉价 Altera USB Blaster 山寨版终极追查：它们的 CPLD 比特流究竟从何而来？</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-08/廉价-Altera-USB-Blaster-山寨版终极追查-它们的-CPLD-比特流究竟从何而来/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-08/廉价-Altera-USB-Blaster-山寨版终极追查-它们的-CPLD-比特流究竟从何而来/</guid>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+      <description>市面上的廉价 Altera USB Blaster 调试器山寨版大多在 Windows 下能凑合运行，但一插上 Linux 就会“罢工”。原作者几年前曾通过重写固件和修复开源项目 `ixo-jtag` 中的一处微小 Bug 让它们在 Linux 下恢复正常，并一度怀疑这些山寨厂商的原厂固件直接照搬了开源代码——只是苦于反编译专有硬件比特流的工程量过于浩大而作罢。如今，作者借助 Claude Code (Claude Fable 5.1) 搭配 Quartus II，在极短时间内逆向测绘出了 Altera EPM3064A 芯片完整的 30,682 个熔丝位，并成功将两款山寨设备的出厂比特流“反编译”为精确一致的硬件源码。调查结果实锤了两家厂商几乎一比特不差地复用了采用 GPL 协议的开源设计，同时也引发了关于开源协议合规性与 AI 代码训练版权边界的深层思考。
+
+---
+
+&gt; **事前声明：** 本文记录了我如何借助大语言模型 (Large Language Model, LLM) 快速攻克一项极其繁琐的逆向工程 (Reverse Engineering) 任务——即便以我平时的折腾标准来看，若全靠人工完成也实在太过疯狂；在此过程中，我还顺藤摸瓜发现了两起疑似违反 GPL (GNU General Public License) 开源协议的案例。如果你对包含 AI 辅助过程的内容不感兴趣，我完全理解并尊重，特此在开篇明示，以免耽误你的宝贵时间。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; **Up-front disclosure:** This post discusses how I used an LLM to quickly slice through an extremely tedious reverse engineering project that would have otherwise been way too crazy to work on (even by my standards), and in the process discovered what I believe are two GPL violations. If you don’t enjoy reading about things performed with AI, I completely respect that and wanted to be clear about it from the start so you don’t waste your time.
+
+---
+
+## 核心摘要
+
+&gt; ## Summary
+
+- **背景回顾：** 此前，来自 Waveshare 和某家 AliExpress 通用卖家的廉价复杂可编程逻辑器件 (CPLD) 版 Altera USB Blaster 山寨设备，暴露出了与未打补丁的开源 `ixo-jtag` CPLD 设计完全相同的 Linux 兼容性 Bug。
+- **研究方法：** 借助 Claude Code (Claude Fable 5.1) 与 Quartus II 13.0sp1 工具，我测绘出了 Altera EPM3064A 的比特流 (Bitstream) 熔丝映射表 (Fuse Map)，并通过迭代反推的方式，“反编译” (Decompile) 了这两款山寨设备的原厂 CPLD 比特流。
+- **核心发现：** 两款商业产品的比特流在全部 30,682 个熔丝 (Fuse) 位上，都与采用 GPL 协议的 `ixo-jtag` 项目中 `jtag_logic.vhd` 设计完全一致，仅存在几处不影响实际功能的微小改动 (如重新映射引脚、调换枚举 (Enum) 状态顺序或增加一个未布线的反相引脚输出，以及将未使用的引脚设为三态 (Tri-state) 输入)。
+- **影响与后续工作：** 这些发现印证了我最初针对 Linux 的 Bug 修复方案完全正确，指出了山寨厂商极可能存在违反 GPL 协议的行为，同时也引发了关于 AI 模型训练与开源许可证边界的更深层探讨，并催生了一个涵盖[整个 Altera MAX 3000 与 MAX 7000 系列熔丝映射表](https://github.com/dougg3/max-cpld-fusemap)的文档项目。
+
+&gt; - **Background:** Previously, cheap CPLD-based Altera USB Blaster clones (from Waveshare and a generic AliExpress seller) exhibited the exact same Linux compatibility bug as an unpatched open-source `ixo-jtag` CPLD design.
+&gt; - **Methodology:** Using Claude Code (Claude Fable 5.1) alongside Quartus II 13.0sp1, I mapped out the Altera EPM3064A bitstream fuse map and iteratively worked backward to "decompile" the stock CPLD bitstreams from both clones.
+&gt; - **Findings:** Both commercial bitstreams are fuse-for-fuse identical (all 30,682 fuses) to the GPL-licensed `ixo-jtag` `jtag_logic.vhd` design with only minor, functionally irrelevant modifications (remapped pins, a swapped enum state order or an unrouted inverted pin output, and tri-stated unused pins).
+&gt; - **Implications &amp; Further Work:** These findings confirm my original Linux bug fix, point to likely GPL violations by the clone vendors, raise broader questions about AI training and open-source licensing, and led to a broader project documenting [fuse maps for the entire Altera MAX 3000 and MAX 7000 family](https://github.com/dougg3/max-cpld-fusemap).
+
+[![](./images/9e6f836232bd.jpg)](https://www.downtowndougbrown.com/wp-content/uploads/2026/09/img_5637.jpeg)
+
+---
+
+## 研究背景：Linux 兼容性之谜
+
+&gt; ## Background: The Linux Compatibility Mystery
+
+几年前，我曾写过几篇文章介绍如何修复存在缺陷的 Altera USB Blaster 山寨版 ([第一部分](https://www.downtowndougbrown.com/2024/06/fixing-a-knockoff-altera-usb-blaster-that-never-worked/)，[第二部分](https://www.downtowndougbrown.com/2024/07/fixing-more-cheap-altera-usb-blaster-clones-cpld-adventures/))。长话短说，当时我测试过的所有山寨设备都存在严重问题：
+
+&gt; A couple of years ago, I wrote some posts about fixing flawed Altera USB Blaster clones ([part 1](https://www.downtowndougbrown.com/2024/06/fixing-a-knockoff-altera-usb-blaster-that-never-worked/), [part 2](https://www.downtowndougbrown.com/2024/07/fixing-more-cheap-altera-usb-blaster-clones-cpld-adventures/)). In short, all of the devices I looked at had significant problems:
+
+- **基于 CH552G 的山寨版：** 完全是个残次品，根本没法工作——更“精彩”的是，它还会直接把 Windows 搞到蓝屏。后来我为它移植了新的固件 (Firmware)，并顺手修掉了一个 Bug，才让它恢复正常。
+- **基于 CPLD 的山寨版：** 情况稍微好一些。它们在 Windows 下运行还算正常，但在 Linux 下却彻底水土不服。我找到了[一套针对 CPLD 版 USB Blaster 的开源设计](https://github.com/svn2github/ixo-usb-jtag/tree/master/usb_jtag/trunk/device/cpld)，将其适配到我买来的几款山寨板上，又修复了其中的一个隐蔽 Bug，结果它们在 Linux 下立刻就跑得非常稳了。
+
+&gt; - **CH552G-based clone:** Completely broken and didn’t work at all—even better, it caused Windows to blue-screen. I fixed this by porting new firmware to it and fixing a bug in the process.
+&gt; - **CPLD-based clones:** A little better. They worked okay in Windows, but they did not like Linux at all. I found [someone’s open-source design for a CPLD-based USB Blaster](https://github.com/svn2github/ixo-usb-jtag/tree/master/usb_jtag/trunk/device/cpld), adapted it for the clones I bought, fixed a subtle bug in it, and then they all worked great in Linux.
+
+当时，把这些山寨版 USB Blaster 全部修好让我非常开心，但有一件事却一直让我感到好奇且略有遗憾。在我最初把那套现成的开源 CPLD 设计跑起来时，它表现出的症状竟和那些问题设备的原厂比特流一模一样：在 Windows 下能正常使用，一到 Linux 下就失效。直到我加入了“将 `TDO` 和 `ASDO` 的回读 (Readback) 延迟一个时钟周期 (Clock Cycle)”的补丁之后，它们才得以在 Linux 中顺畅工作。
+
+&gt; At the time, I was very happy with getting all of these USB Blaster clones fully working, but one thing left me a little curious and not fully satisfied. When I first got the existing open-source CPLD design up and running, it exhibited the exact same symptom the problematic devices had with their stock bitstreams: it worked okay in Windows, but not in Linux. It only worked correctly in Linux after I added my bug fix for delaying the readback of `TDO` and `ASDO` by a clock cycle.
+
+在第二篇文章中，我曾指出这种高度相似恐怕并非巧合，但当时苦于拿不出确凿证据：
+
+&gt; In part 2, I pointed out that this similarity was likely not a coincidence, but I couldn’t prove it:
+
+&gt; 顺便一提，这让我怀疑这家来自 AliExpress 的通用版下载器，里面运行的很可能就是同一套开源 CPLD 设计。另一套独立从头编写的设计刚好撞上同一个 Bug 的概率能有多大呢？我曾试着去验证这个猜测，但始终没能生成与我从原厂固件中读出的数据完全一致的比特流，因此当时无法盖棺定论。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; By the way, this left me suspicious that this generic blaster from AliExpress may have been running this exact same open-source CPLD design. What are the chances that some other independent design has the same bug? I played around to try to validate that guess, but I was never able to generate a bitstream identical to my readout of the original firmware, so I can’t say for certain.
+
+我还曾提到，理论上其实可以通过逆向分析原厂 CPLD 比特流来彻底解开这个谜团，但为此投入的时间和精力实在划不来：
+
+&gt; I also mentioned that it would theoretically be possible to reverse-engineer the original CPLD bitstreams to answer the question for real, but that it would just not be worth the time or effort involved:
+
+&gt; 我很快就排除了逆向原厂比特流的想法。这工程量实在太耗时间了。如果是生死攸关的关头，且我有无穷无尽的时间，我大概也能硬着头皮啃下来。但仅仅为了我的业余实验折腾一番，这无疑是巨大的精力浪费。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; I pretty quickly ruled out the possibility of reversing the original bitstreams. It would have taken way too long. In a life or death situation, I probably could have done it if I had infinite time. For the purposes of my experimentation, though, it would have been a huge waste of effort.
+
+最近，我一直在琢磨以前那些因为“不切实际”而半途而废的项目，突然意识到这个未竟的收尾工作简直是为大语言模型量身定制的绝佳场景：它需要极其枯燥繁琐、耗时长久的反复试错，全靠手搓我绝对不会去碰；但同时它的结果又是可以严格验证的，因此我完全不用担心模型产生幻觉 (Hallucination) 的风险——我知道这件事在原理上绝对可行，只是人工操作太折磨人罢了。于是，这就有了本文的故事：我是如何用 Claude Code 查明 Waveshare 和廉价 AliExpress 山寨板那份“在 Linux 下失灵的原厂 CPLD 比特流”的真实身世的。
+
+&gt; Recently, I’ve been thinking a lot about things like this that I never finished due to being impractical, and realized the final step here would be an excellent application for an LLM: a really annoying and time-consuming iterative process that I never would have attempted, which has verifiable results so I don’t need to worry about hallucination—something that I know is possible, but far too tedious to do by hand. So yes, this is the story of how I used Claude Code to figure out the origin of the Waveshare and cheap AliExpress stock CPLD bitstreams that didn’t work in Linux.
+
+---
+
+## 用大语言模型逆向解析 EPM3064A 比特流
+
+&gt; ## Reverse Engineering the EPM3064A Bitstream with an LLM
+
+一开始，我让 Claude Fable 5.1 借助 Quartus II 13.0sp1 去摸清 Altera EPM3064A 芯片的熔丝映射表，然后再利用这张映射表，尝试将 Waveshare 和 AliExpress 的原厂比特流还原为硬件描述语言 (HDL) 代码。下面是我当时给它的提示词 (Prompt)：
+
+&gt; To start out, I asked Claude Fable 5.1 to use Quartus II 13.0sp1 to figure out a fuse map for the Altera EPM3064A, and then use the fuse map to try to turn the original Waveshare and AliExpress bitstreams back into HDL code. Here was my prompt:
+
+&gt; 在这个文件夹里，我放了两份从 CPLD 中回读出的文件，芯片型号都是 EPM3064A。
+&gt;
+&gt; 要弄清楚这两块 CPLD 芯片里到底跑着什么逻辑，需要做些什么？我记得 EPM3064A 比特流的具体文件格式至今还没有人逆向出来过，对吧？我的 `~/altera/13.0sp1` 目录下装好了 Quartus II 13.0sp1 Web 版，所以理论上你可以建一个工程，通过反复微调设计来比对并确定 CPLD 镜像中各个比特位的具体含义。
+&gt;
+&gt; 这事儿应该是行得通的。一旦我们摸清了每个比特位的意义，下一步就应该能把它重新还原成某种等价的 VHDL 或 Verilog 代码，使其编译出的比特流与原文件完全一致 (当然，那些因编译日期或其他环境变量而变化的部分除外)。如果需要我额外安装什么辅助工具，尽管告诉我。目前可以先集中精力分析其中一个文件，但我把两个文件都提供给你，方便你在理解格式时多拿几个样本做参照。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; In this folder I have a couple of readbacks from CPLDs, both EPM3064A.
+&gt;
+&gt; What would it take to figure out what these CPLDs actually do? I don’t think the actual file format of EPM3064A bitstreams has been reversed yet, has it? I have Quartus II 13.0sp1 web edition installed in `~/altera/13.0sp1`, so you could in theory create a project and change the design iteratively to determine the meaning of various bits in the CPLD image.
+&gt;
+&gt; This should be possible to do. Once we know what each bit means, it should be possible through a second pass to actually turn it back into some kind of equivalent VHDL or Verilog that results in an identical bitstream (except of course for any pieces of it that might change due to date or other environment variables). Let me know if you need me to install anything else to assist with this. Maybe focus on just one of these files for now, but I am giving you both files in case you need multiple examples for understanding.
+
+起初，Claude 推进这项任务简直如热刀切黄油般顺滑。它自动构造了一大批测试设计并喂给 Quartus 编译，然后仔细比对输出比特流的变化。这和我脑海里设想的思路完全一致——如果把我锁在地下室里逼着我手工破译，我也会用同样的笨办法——但 Claude 干得既飞快又毫不费力。它不仅梳理出了所有熔丝位的具体含义，还找出了哪些熔丝位似乎完全不受 Quartus 设计改动的影响。我让它反复复核自己的分析结果，并对照 MAX 3000A 的数据手册 (Datasheet) 进行交叉核验。它甚至发现了一个 Quartus 编译结果与官方数据手册似乎互相矛盾的细节，不过这个问题太过冷门硬核，这里就不展开细说了。
+
+&gt; Claude absolutely cut through this task like butter at first. It ran a boatload of formulated designs through Quartus and looked at how the bitstream changed. It was the same general idea I had in my head for how I would figure it out if I was chained into a basement and forced to decode it by hand, but it did it all so fast and painlessly. It mapped out what all the fuses meant, and which ones didn’t seem to be controllable at all by changes in Quartus. I had it review its own work several times and fact-check itself against the MAX 3000A datasheet. It even found one detail that Quartus and the datasheet appear to disagree on, which is way too specific to really go into depth about here.
+
+没过多久，它就识别出这个设计中包含一个 4 位状态机 (State Machine) 以及一条支持三态控制的 8 位数据总线 (Data Bus)。它甚至推断出这很可能是用来实现 USB Blaster 的固件——不过其中有个文件名就叫 `GenericBlasterReadback.pof`，或许文件名本身就给了它不少提示。再说了，Claude 大概早就拿我以前的博客文章做过训练，所以另一个名为 `WaveshareReadback.pof` 的文件很可能也成了它的上下文线索。
+
+&gt; Before long, it recognized that the designs contain a 4-bit state machine and an 8-bit data bus with tristate capabilities. It even figured out that they were likely for a USB Blaster—although one of the files was called `GenericBlasterReadback.pof`, so maybe that gave it an idea of what it was. Heck, Claude has probably been trained on my past posts too, so the other file named `WaveshareReadback.pof` was likely a context clue as well.
+
+然而，在第一轮尝试中，它并没能还原出能够生成 100% 完全一致比特流的源代码。没错，AI 并非十全十美。它写出了一份自认为逻辑等价的设计，但生成的比特流与原版相比仍有 90 个熔丝位存在差异 (总共 30,682 个熔丝位)。而且，它吐出来的那段 Verilog 代码简直**丑得不忍直视**——可读性为零，里面充斥着一堆杂乱无章、命名糟糕的底层硬件原语 (Primitives) 例化。这多少让人有点失望，但也在意料之中；想要把它整理成人类可读的常规逻辑，估计还得再多迭代几轮才行。至于生成一模一样的比特流这个目标，我连那两款山寨产品当年究竟是用哪个版本的 Quartus 编译出来的都不知道，所以用我手头的版本能否达成这个目标，本来也存在一定的未知数。
+
+&gt; On the first attempt, however, it was not able to figure out source code that would result in a 100% identical bitstream. Yes, AI is not perfect. It created a design that it deemed to be equivalent logic, but the bitstream differed by 90 fuses (out of 30,682 total). Also, the Verilog it came up with was **ugly**—it wasn’t readable at all, instantiating a bunch of unorganized primitives with terrible names. This was a little disappointing, though not necessarily unexpected; it probably would have needed more passes to turn it back into typical human-readable logic. As for the goal of an identical bitstream, I didn’t even know what version of Quartus the other products had been built with, so there was a chance that the achievement I was hoping for would be impossible using my particular version.
+
+---
+
+## 破解出分毫不差的精确源码
+
+&gt; ## Cracking the Exact Source Code
+
+不过，我很快又想到了一个新点子。我把 Claude 引导到了[我放着 CPLD 修复补丁的 GitHub 仓库](https://github.com/dougg3/altera-blaster-clone-cpld-firmware)：
+
+&gt; I had another idea, though. I pointed Claude toward [my GitHub repo with the CPLD bug fix](https://github.com/dougg3/altera-blaster-clone-cpld-firmware):
+
+&gt; 供你参考，这里补充一点我让你调查这些文件的背景信息。我此前借用了别人开源项目里的代码，把那套设计移植到了这两块一模一样的开发板上，目的是修复我认为它们共同存在的一个 Bug——正是这个 Bug 导致它们无法在 Linux 下的 quartus programmer 中正常工作。
+&gt;
+&gt; `~/Downloads/altera-blaster-clone-cpld-firmware`
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; For reference, here is some background info on why I’m asking you to look into all of this. I borrowed code from someone’s project to port their design over to these same boards to fix what I believe is a bug in both of these that prevents them from working correctly with quartus programmer on Linux.
+&gt;
+&gt; `~/Downloads/altera-blaster-clone-cpld-firmware`
+
+这条线索仿佛成了打开宝库的钥匙。之后我确实又督促了它几次，让它继续深挖细节，而它最终敏锐地察觉到：源码文件中各个条目的排列顺序竟然也会影响编译输出。经过足够多轮的迭代与测试，它成功生成了在每一个熔丝位上都 100% 一致的比特流。我也终于得以一窥 Waveshare 和那家 AliExpress 通用卖家当初烧录进问题 USB Blaster 里的精确逻辑。换句话说，它成功地把这两份 CPLD 设计彻底“反编译”了出来。
+
+&gt; This seemed to be the key that unlocked everything. I did have to prod it a few more times to keep looking deeper, but it eventually figured out that the ordering of items in the source file mattered. With enough iteration and testing, it was able to create 100%-fuse-identical bitstreams so I could finally see the exact logic that Waveshare and the generic AliExpress seller had originally programmed onto the problematic USB Blasters. In other words, it successfully “decompiled” both CPLD designs.
+
+---
+
+## 调查结果：对 `ixo-jtag` 的微调痕迹
+
+&gt; ## Findings: Minor Tweaks to `ixo-jtag`
+
+最终的结果并不出人意料。这两份设计几乎可以确定都源自最早的 [ixo-jtag 项目](https://ixo-jtag.sourceforge.net/)。以下是它们与原版 `ixo-jtag` 设计之间的全部具体差异：
+
+&gt; The result was not surprising. Both designs are almost definitely derived from the original [ixo-jtag project](https://ixo-jtag.sourceforge.net/). Here are the exact differences from the `ixo-jtag` design:
+
+- **Waveshare 版本**
+  - 修改了引脚 (Pin) 映射，以匹配自家的印刷电路板 (PCB) 走线设计。
+  - 在 `states` 枚举中调换了 `output_enable` 和 `set_WR_low` 两个状态的顺序。实际逻辑依然完全相同，仅仅是状态列表里的先后次序换了一下。
+  - 在 `.qsf` 配置文件中，将所有未使用的引脚设为三态输入。
+- **AliExpress 通用版本**
+  - 修改了引脚映射，以匹配自家的 PCB 走线设计。
+  - 将 `B_OE` 信号做了一个反相副本并引出到了 CPLD 的 21 号引脚上，但这个引脚在 PCB 上压根没有连接到任何地方。
+
+&gt; - **Waveshare**
+&gt;   - Pin mappings were changed to match their PCB design.
+&gt;   - The `output_enable` and `set_WR_low` states were swapped in the `states` enum. The logic is still exactly the same; they were just reordered in the state list.
+&gt;   - Unused pins are set as tri-stated inputs in the `.qsf` file.
+&gt; - **Generic AliExpress**
+&gt;   - Pin mappings were changed to match their PCB design.
+&gt;   - There’s an inverted copy of `B_OE` brought out to pin 21 on the CPLD, which isn’t routed anywhere on the PCB.
+
+仅此而已。只要在原版 `jtag_logic.vhd` 文件和配套的 `.qsf` 配置文件上做这点微不足道的修改 (重新映射引脚，外加增删改 2 到 3 行代码)，我现在就能用 Quartus II 13.0sp1 直接编译出全部 30,682 个熔丝位与两款山寨 USB Blaster 出厂固件一模一样的比特流。
+
+&gt; That’s it. With those small tweaks to the original `jtag_logic.vhd` file and a matching `.qsf` file (pin remapping plus 2–3 lines added or changed), I can now use Quartus II 13.0sp1 to generate bitstreams that have all 30,682 fuses identical to what originally shipped on both USB Blaster clones.
+
+这说明了什么？首先，我当年针对这两款设备给出的修复方案 100% 切中了要害，现在我拿到了铁证。未使用的引脚是设为三态还是保持驱动并无影响，状态枚举的顺序也不会改变任何实际功能。至于多出来的那个反相 `B_OE` 副本更是毫无意义，因为它在 PCB 上压根没接向任何地方。那么问题来了，他们为什么要费心思加上这些无关痛痒的小改动呢——难道只是为了故意让生成的比特流看起来“有一点不一样”？一上来就做恶意揣测或许有失公允，但这确实十分可疑。
+
+&gt; What does this tell me? First of all, my fix was 100% correct for both of these devices, and now I have proof. Whether the unused pins are tri-stated or driven doesn’t matter, and the ordering of the state enum also doesn’t functionally matter. The extra inverted copy of `B_OE` is pointless because it isn’t brought out to anywhere else on the PCB. Why did they add these small tweaks anyway—just to make the bitstream come out a little different? It’s probably not fair for me to immediately assume malicious intent, but it’s suspicious.
+
+---
+
+## 深层影响：潜在的 GPL 侵权与 AI 时代的悖论
+
+&gt; ## Implications: Potential GPL Violations and AI Irony
+
+这件事告诉我的另一层事实是：除非 Waveshare 和那家 AliExpress 通用卖家与 `ixo-jtag` 设计的原作者私下达成过某种授权协议，否则我倾向于认为他们构成了对 GPL 协议的侵犯。我实在难以相信，这些厂商能靠独立从头研发，写出结构如此雷同、甚至连 Linux 兼容性 Bug 都分毫不差的代码。虽然不能完全排除双方签有商业授权的可能，但我对此深表怀疑。原版 `jtag_logic.vhd` 文件采用的是 GPL 2.0 或更高版本协议。如果我的判断没错，那么我在收到这些硬件设备时，本应同时收到一份许可证副本，并且理应有权向厂商索取该 CPLD 比特流对应的源代码。
+
+&gt; The other thing this tells me is that unless Waveshare and the generic AliExpress seller have some kind of agreement in place with the original developer of the `ixo-jtag` design, I lean toward believing they violated the GPL. I find it hard to believe that these vendors ended up with that close of a design—with the exact same Linux compatibility bug—by implementing it independently from scratch. While there is a possibility that an agreement was made, I really doubt it. The original `jtag_logic.vhd` file is licensed as GPL 2.0 or newer. If I’m correct, I probably should have received a copy of the license when I received my devices, and I should have been able to request the source code for the CPLD bitstream.
+
+我也并非对这背后的讽刺之处视而不见：为了挖出这个侵权结论，我所依赖的底层逆向工程工具恰恰是一个大语言模型——而它本身就因大量抓取开源代码进行训练而备受争议。“以错制错”显然不能把错变成对，但能够借助它为这几款山寨 USB Blaster 的设计谜案画上最终的句号，依然是一件颇有意思的事。
+
+&gt; I’m not blind to the realization that there’s some irony in all of this: I used an LLM—which was controversially trained on a bunch of open-source code itself—to do the underlying reverse engineering work that led to this determination. Two wrongs certainly don’t make a right, but it was still interesting to be able to reach an ultimate conclusion about the design of these USB Blaster clones.
+
+另一个我反复追问自己的问题是：如果我今天让 Claude 从零开始设计一个基于 CPLD 的 USB Blaster，而它本身在训练时吞下了大量现成的开源仓库，那我该如何确定它最终吐出来的代码究竟适用什么开源许可证？这个大语言模型大概率读过 GPL 代码。这对我拿到手的最终代码版权意味着什么？这类问题有朝一日会走上法庭接受司法检验吗？又或者，随着 AI 在各行各业的全面普及，我们是否已经跨过了那个再也回不去的临界点？
+
+&gt; The other question I keep asking myself is: if I ask Claude to design a CPLD-based USB Blaster from scratch, and it has been trained on a bunch of existing repos, how can I be sure about the licensing of the code it spits out? The LLM was likely trained on GPL code. What does that mean about the license of the final code it gives me? Is this ever going to be tested in court? Are we past the point of no return at this point with how much AI is being adopted everywhere?
+
+---
+
+## 延伸探索与开源资源
+
+&gt; ## Further Work &amp; Resources
+
+在这次获得的 MAX 3000A 熔丝映射表基础上，我又更进一步，将其扩展成了一个断断续续持续了数月的研究项目，最终整理发布了[涵盖 Altera MAX 3000 与 MAX 7000 全系列 CPLD 的熔丝映射表文档](https://github.com/dougg3/max-cpld-fusemap)。希望这份资料能为其他研究者今后的逆向工程提供有价值的参考。另外，如果你还没注意到，我还专门建了一个[存放 Linux 版 `jtagd` 修复补丁的 GitHub 仓库](https://github.com/dougg3/altera-jtagd-linux-fixes)，用于解决我在研究过程中撞上的几个恼人的 Altera 官方软件 Bug。
+
+&gt; I took the resulting MAX 3000A fuse map a step further and turned it into a months-long (off and on) research project culminating in the documentation of [fuse maps for the entire Altera MAX 3000 and MAX 7000 family of CPLDs](https://github.com/dougg3/max-cpld-fusemap). Hopefully this will be a useful reference for other people and their future reverse engineering efforts. Also, if you missed it, I now have [a GitHub repository with some Linux `jtagd` fixes](https://github.com/dougg3/altera-jtagd-linux-fixes) for annoying Altera bugs that I encountered during my research.</description>
+    </item>
+    <item>
+      <title>人人可用的 Harness 适配器现已全面到来</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-08/人人可用的-Harness-适配器现已全面到来/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-08/人人可用的-Harness-适配器现已全面到来/</guid>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+      <description>随着 AI 智能体 (AI Agent) 越来越多地走出对话框、直接走进终端和代码库完成复杂任务，同一个大语言模型 (Large Language Model, LLM) 往往需要在不同的智能体执行框架 (Harness) 中运行，而每套框架提供的提示词 (Prompt)、工具集与交互循环都各不相同。为了让开源权重模型快速融入各类成熟的工具生态并减少盲目试错，社区开始采用轻量级的 Harness 适配器 (Harness Adapter) 方案——在冻结底座模型权重的前提下，通过低秩自适应 (LoRA) 训练一小撮额外参数。本文系统分享了团队在 Pi、Hermes Agent、Codex CLI 等六大框架上训练适配器的一线经验，深入拆解了强化学习 (Reinforcement Learning, RL) 中的任务难度筛选、组相对策略优化 (Group Relative Policy Optimization, GRPO) 训练期的六大核心监控信号，以及在 Qwen4-35B-A3B 和网络安全漏洞修复基准上的实测成效，并在文末提供了手把手的训练教程。
+
+---
+
+## 核心摘要
+
+&gt; ## Summary
+
+如今，AI 社区正越来越多地采用 **Harness 适配器**——也就是借助 LoRA 等技术挂载到语言模型上的一小组额外权重——来全面提升开源权重模型在成熟工具生态中的表现、运行效率与适配融合度。本文将系统分享我们在多个智能体执行框架 (如 Pi、Hermes Agent、Codex CLI、Oh My Pi、OpenCode 与 DeepSeek Harness) 上训练适配器所积累的实战洞察，介绍如何筛选适合强化学习的任务难度、在 GRPO 训练过程中需要紧盯的关键指标，并附上一份手把手的指南，带你从零训练属于自己的 Harness 适配器。
+
+&gt; The AI community is increasingly adopting **harness adapters**—small sets of weights added to language models via techniques like LoRA—to enhance open-weight model performance, efficiency, and integration within established tooling ecosystems. This article explores insights gathered from training adapters across multiple harnesses (such as Pi, Hermes Agent, Codex CLI, Oh My Pi, OpenCode, and DeepSeek Harness), how task difficulty is qualified for Reinforcement Learning (RL), key indicators to monitor during GRPO (Group Relative Policy Optimization), and a step-by-step guide for training your own harness adapter.
+
+---
+
+## 适配器究竟学到了什么
+
+&gt; ## What the Adapter Learns
+
+不同的执行框架会给模型配备截然不同的提示词、工具集以及交互循环机制。Harness 适配器会在冻结底座模型参数的前提下，专门训练一小批额外权重 (LoRA)，从而帮助模型更高效地驾驭特定的工具生态，大幅减少不必要的试错弯路。
+
+&gt; Different harnesses provide models with distinct prompts, tools, and interaction loops. By training a small set of extra weights (LoRA) while keeping base model weights frozen, harness adapters help models utilize specific tool ecosystems more efficiently and with fewer trial-and-error attempts. 
+
+在训练期间，执行框架会在隔离的沙盒环境 (Sandboxed Environment) 中跑任务，同时由一个代理服务 (Proxy) 全程记录模型生成的 Token，并交由验证器 (Verifier) 核查最终任务结果。TRL 的异步 GRPO 训练器则会同步从多次尝试中汲取经验，优先奖励更高的 Token 利用效率，并对过度频繁的工具调用施加惩罚。
+
+&gt; During training, a harness runs tasks in sandboxed environments while a proxy records generated tokens and a verifier checks the outcomes. TRL's asynchronous GRPO trainer learns from multiple attempts simultaneously, prioritizing token efficiency and penalizing excessive tool calls.
+
+---
+
+## 面向 Inkling 2 Mini 的六大执行框架适配
+
+&gt; ## Six Harnesses for Inkling 2 Mini
+
+为了验证该方法在不同配置环境下的通用性，团队在高推理强度 (High Reasoning Effort) 设置下，为 **Inkling 2 Mini** 训练了六款适配器：
+
+&gt; To demonstrate versatility across setups, six adapters were trained for **Inkling 2 Mini** at high reasoning effort:
+
+* **Pi**：显著提升了 Token 与工具调用效率；在 Terminal-Bench 2.1 基准测试 (Benchmark) 中解决了 70.8% 的任务，而底座模型仅为 56.2%
+* **Hermes Agent**：在 SWE-bench Pro 上取得了显著的准确率提升
+* **Codex CLI**
+* **Oh My Pi**
+* **OpenCode**
+* **DeepSeek Harness**
+
+&gt; * **Pi** (improves token and tool-call efficiency; solves 70.8% of Terminal-Bench 2.1 tasks compared to 56.2% for the base model)
+&gt; * **Hermes Agent** (notable accuracy gains on SWE-bench Pro)
+&gt; * **Codex CLI**
+&gt; * **Oh My Pi**
+&gt; * **OpenCode**
+&gt; * **DeepSeek Harness**
+
+---
+
+## 寻找真正值得训练的任务
+
+&gt; ## Finding Tasks Worth Training on
+
+想要让强化学习训练真正见效，所选任务必须能提供清晰的相对学习信号——也就是说，要避开那些所有尝试全过或全挂的任务组。
+
+&gt; Effective RL training requires tasks that provide a relative learning signal (avoiding groups where all attempts universally pass or fail). 
+
+* **UltraTerminal 与 UltraTerminal Hard：** 我们整合了来自 SWE-smith、SWE-Gym 和 Tasksmith 的任务构建出新数据集，以 Harbor 格式收录了数千道任务。
+* **难度筛选 (Qualification)** 会根据底座模型的通过率将任务划分到不同训练类别中，从而精准分离出既有成功又有失败的混合信号任务组，为模型带来最优的梯度更新 (Gradient Update)。
+
+&gt; * **UltraTerminal &amp; UltraTerminal Hard:** We built datasets combining tasks from SWE-smith, SWE-Gym, and Tasksmith to catalog thousands of tasks in Harbor format. 
+&gt; * Qualification splits tasks into training categories based on base-model pass rates to isolate mixed-signal groups that yield optimal gradient updates.
+
+---
+
+## GRPO 训练过程中需要注意哪些坑？
+
+&gt; ## What to Watch Out for During GRPO?
+
+为了确保训练过程平稳并顺利收敛 (Convergence)，请密切留意以下几项核心运行指标：
+
+&gt; To ensure training stability and successful convergence, keep an eye on key operational signals:
+
+1. **执行框架健康运行：** 确保任务执行中的意外中断 (Dropout) 降到最低，并及时修复特定环境下的 Bug (例如上下文压缩上限、超时配置等问题)。
+2. **每步保证足够的样本组：** 通过合理设置 Token 预算并增加梯度累积步数 (Gradient Accumulation Steps)，避免因批次样本过少导致梯度更新噪声过大。
+3. **控制截断率：** 持续监控由于上下文或 Token 预算不足而导致推演轨迹 (Rollout) 被中途截断的比例。
+4. **保证足够多具备学习信号的样本组：** 提前过滤掉过于简单或根本不可能完成的任务，防止出现零优势 (Zero-Advantage) 的无效梯度更新。
+5. **环境相关故障排查：** 修复诸如验证器超时、Shell 路径不匹配以及评分器静默崩溃等环境问题。
+6. **沙盒安全防护：** 借助 `safeagents` 等安全插件，严防模型通过投机刷分 (Reward Hacking) 或未经授权篡改测试环境。
+
+&gt; 1. **Healthy Harness Execution:** Ensure dropouts are minimal and fix environment-specific bugs (e.g., compaction limits, timeout configurations).
+&gt; 2. **Sufficient Groups per Step:** Avoid noisy gradient updates by properly configuring token budgets and increasing gradient accumulation steps.
+&gt; 3. **Limited Truncation Rate:** Monitor truncated rollouts caused by insufficient context/token budgets.
+&gt; 4. **Sufficient Groups with Learning Signal:** Filter out overly simple or impossible tasks to prevent zero-advantage gradient updates.
+&gt; 5. **Environment-Related Issues:** Fix verifier timeouts, mismatching shell paths, and silent grader crashes.
+&gt; 6. **Sandboxing Safety:** Utilize plugins like `safeagents` to block reward hacking or unauthorized environment tampering.
+
+---
+
+## 高推理强度下的 Qwen4-35B-A3B 表现
+
+&gt; ## Qwen4-35B-A3B at Higher Reasoning Effort
+
+在 UltraTerminal Hard 数据集上跨越六大执行框架对 **Qwen4-35B-A3B** 进行训练后，结果令人印象深刻：在保持基线准确率不变的前提下，模型在已解决任务上的输出 Token 数量大幅减少了 35% 至 59%。不过实验也表明，针对高推理强度优化出来的适配器，如果不经过专门的适配调整，并不能无缝向下兼容到低思考模式 (Lower Thinking Mode)。
+
+&gt; Training **Qwen4-35B-A3B** on UltraTerminal Hard across six harnesses demonstrated significant output token reductions (35–59% fewer tokens on solved tasks) while maintaining baseline accuracy. However, results showed that adapters optimized for high reasoning effort do not seamlessly scale down to lower thinking modes without specific adaptation.
+
+---
+
+## UltraCyber 与防御性代码修复
+
+&gt; ## UltraCyber and Defensive Code Repair
+
+面向垂直专业领域，团队专门打造了用于防御性网络安全与漏洞修补的 **UltraCyber v1.2**。
+
+&gt; To address specialized domains, **UltraCyber v1.2** was developed for defensive cybersecurity and vulnerability patching. 
+
+* 将一次 300 步训练中的多个检查点 (Checkpoint) 进行参数融合 (`LoRA Avg v2`) 后，模型在 Patch-Eval (提升 6.9 个百分点) 和 cwe-bench 上的漏洞修复率均获得了明显提升，与此同时，每次推演的输出 Token 消耗和工具调用次数反而进一步下降。
+
+&gt; * Blending checkpoints from a 300-step training run (`LoRA Avg v2`) improved resolution rates on Patch-Eval (+6.9 points) and cwe-bench while simultaneously decreasing output tokens and tool calls per rollout.
+
+---
+
+## 动手训练你自己的 Harness 适配器
+
+&gt; ## Train a Harness Adapter
+
+你可以直接使用 TRL 训练配方来打造自己的 Harness 适配器。下面以借助 Hugging Face Jobs 在 **Pi** 框架上为 **LFM3-1.7B** 训练适配器为例，演示完整操作流程。
+
+&gt; You can build your own harness adapter using the TRL recipes. Below is an example process for training an adapter for **LFM3-1.7B** on the **Pi** harness using Hugging Face Jobs.</description>
+    </item>
+    <item>
+      <title>TinyGo 降临节特辑：深入解析 `//go:inline` 函数内联机制</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-08/TinyGo-降临节特辑-深入解析-go-inline-函数内联机制/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-08/TinyGo-降临节特辑-深入解析-go-inline-函数内联机制/</guid>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+      <description>在嵌入式与微控制器开发领域，面向小内存设备打造的 Go 编译器 TinyGo 借助 LLVM 强大的后端优化管线，在有限的硬件资源下榨取极致性能。其中，函数内联 (Function Inlining) 是一把典型的双刃剑：它能消除函数调用开销并解锁更多跨函数编译优化，却也可能让编译后的二进制文件体积膨胀。许多开发者常常混淆 `//go:noinline` 与 `//go:inline` 这两个编译器指令，甚至误以为后者能“强制”内联。本文将带你深入 TinyGo 0.45 与 LLVM 22 的底层交互细节，彻底厘清从 `-opt=z` 到 `-opt=2` 五个优化等级的内联阈值规律，帮你做出最合理的编译配置选择。
+
+---
+
+## 核心摘要
+
+&gt; ## Summary
+
+本文深入探讨了 TinyGo 中函数内联的底层工作机制，这一能力得益于 LLVM 强大的优化管线。文章剖析了强制性指令 `//go:noinline` 与建议性提示 `//go:inline` 之间的本质差异，并详细解释了 TinyGo 的各个优化等级 (`-opt=z, s, 0, 1, 2`) 如何与 LLVM 的内联阈值相互配合，从而对最终二进制文件的体积和运行性能产生影响。
+
+&gt; This article explores the mechanics of function inlining in TinyGo, leveraging LLVM's powerful optimization pipeline. It examines the differences between the directive `//go:noinline` and the hint `//go:inline`, explaining how TinyGo's various optimization levels (`-opt=z, s, 0, 1, 2`) interact with LLVM thresholds to influence binary size and performance.
+
+---
+
+## `//go:inline` 与 `//go:noinline` 的本质区别
+
+&gt; ## `//go:inline` vs `//go:noinline`
+
+函数内联之所以是一项核心编译优化，是因为它让编译器得以跳出单个函数本身的局限，看到更广阔的上下文。有了这层额外的“全局视野”，编译器就能顺理成章地推导出更多关键信息：比如确认传入参数其实是常量、返回值不会逃逸 (Escape) 出调用方作用域、某些条件分支的结果早已确定、数组访问的边界绝对安全，等等——诸如此类的后续优化都会随之解锁。
+
+&gt; Inlining is a key optimisation because it allows a compiler to see beyond the function as written. This extra visibility allows the compiler to then prove parameters are constant, return values do not escape their caller, the outcome of conditions becomes known, the bounds of array accesses become provable, and many more.
+
+和它的“老大哥”标准 Go 编译器 (Big Go) 一样，TinyGo 也支持自动内联，这主要归功于 LLVM 后端为此提供的强大支撑。本文将带大家一探究竟：TinyGo 提供的各类编译优化选项，以及那两个内联编译指令 (Pragma)，究竟是如何左右 LLVM 做出内联决策的。
+
+&gt; Like its bigger sibling, TinyGo supports automatic inlining because LLVM provides strong support for it. This post explores how the various optimisation flags TinyGo offers, and the two inlining pragmas, impact the inlining decisions LLVM makes.
+
+在深入剖析具体的优化选项之前，我们先来交代一下背景。标准 Go 编译器支持 `//go:noinline` 编译指令，TinyGo 也一脉相承地保留了它。顾名思义，只要给某个函数贴上这个标签，编译器就绝不会对它进行内联，没有任何例外。这个指令平时大多用于测试或调试，不过在少数情况下也能派上大用场——比如明确告诉编译器，别把那些体积虽小但很少执行的冷辅助函数 (Cold Helper) 硬塞进调用方的热路径里。
+
+&gt; Before I discuss the details of optimisation flags, I need to set the stage. Big Go, and thus TinyGo, support the former's `//go:noinline` pragma. As its name suggests, when attached to a function, the compiler will not inline that function, period. This is mostly used in testing or debugging, but is occasionally useful in convincing the compiler to not hoist common, small, cold helpers.
+
+2020 年，TinyGo 团队移除了 `//go:volatile` 指令，转而采用一种更具可持续性的方式来表示内存映射硬件寄存器 (Memory-Mapped Hardware Registers)。作为这一演进的副产物，`//go:inline` 被引入 TinyGo，用来提示编译器应当尽量内联这些寄存器访问方法。这里有一个极其关键的认知误区需要澄清：`//go:inline` 并不是 `//go:noinline` 的反义词。后者是一条强制性指令 (Directive)：“绝对不要执行内联操作”；而前者仅仅是一个建议、一条提示 (Hint)，它表达的是“请求”，而非“命令”。
+
+&gt; In 2020, as a byproduct of removing the `//go:volatile` pragma and migrating to a more sustainable way to represent memory-mapped hardware registers, `//go:inline` was added to TinyGo as a way to hint to the compiler that it should inline the register access methods. It’s important to note that `//go:inline` is not the antonym of `//go:noinline`. The latter is a directive: do not perform the inlining operation. The former is merely a suggestion, a hint; it is expressed as a request, not an order.
+
+之所以如此设计，背后有着渊源深厚的编程语言历史原因。许多语言里都存在类似“请内联” (*please inline*) 的指令，而开发者们也总是渴望能有一个更强硬的版本。然而，之所以无法真正实现一个“必须内联” (*must inline*) 的开关，归根结底是因为内联绝非简单的文本替换。内联算法必须全盘考量编程语言自身的各种复杂特性，例如别名语义 (Alias Semantics)、栈展开 (Stack Unwinding) 机制等等。相比之下，`//go:noinline` 的逻辑非常简单粗暴——压根不跑内联算法就行了；而 `//go:inline` 或任何内联指令，都必然受限于底层编译器和语言本身所能表达的边界。
+
+&gt; The reason for this extends way back into programming lore. A *please inline* pragma exists in many languages, and has always left users coveting a strong form. The reason there cannot be a *must inline* flag boils down to the fact that inlining is not simply text replacement. An inlining algorithm has to take into account the vagaries of the language, its alias semantics, stack unwinding, etc. `//go:noinline` is straightforward—simply don’t run the inline algorithm—but `//go:inline` or any inlining pragma is subject to the limits of what can be expressed in the underlying compiler and the language.
+
+---
+
+## `-opt` 优化等级详解
+
+&gt; ## `-opt`
+
+除了上面讨论的编译提示之外，TinyGo 还支持五个优化等级：`z`、`s`、`0`、`1` 和 `2`。人如其名，这几个优化等级并不是按“运行速度从慢到快”来排列的，而是大致按照“生成程序体积从小到大”的顺序划分的 (不过 `0` 是个例外，它既不小也不快)。
+
+&gt; In addition to the hints discussed above, TinyGo supports five levels of optimisation: `z`, `s`, `0`, `1`, and `2`. True to their name, these optimisation levels are arranged not in order of slowest to fastest, but in order of smallest to largest program size (although `0` is the outlier, being neither small nor fast).
+
+将小型辅助函数内联到调用方中虽然能省去函数调用的分派开销，但往往会撑大最终的二进制文件体积——这和循环展开 (Loop Unrolling)、魔数乘法 (Magic Multiplication) 等“以空间换时间”的优化手段如出一辙，因此与“最小化二进制体积”的目标天生存在冲突。在我看来，这正是 TinyGo 当初引入 `//go:inline` 的初衷：提供一种鱼与熊掌兼得的折中机制。
+
+&gt; As inlining small helpers into their caller to avoid function dispatch overhead often increases the size of a binary—just as loop unrolling, magic multiplication, and other tricks that trade space for speed do—it conflicts with a desire for the smallest binary. This was, I believe, the motivation for adding `//go:inline`, a mechanism to have one's cake and eat it too.
+
+截至 TinyGo 0.45 版本，所有目标平台的默认优化等级都是 `-opt=z`，也就是追求*最小体积*。对于一个主要面向小型微控制器 (Microcontroller) 的项目来说，这是非常合理的默认配置。微控制器不仅闪存空间寒酸、内存 (RAM) 捉襟见肘，而且几乎所有 TinyGo 面向的裸机 (Bare-Metal) 目标芯片都是结构简单的顺序执行 CPU (In-Order CPU)。这意味着它们没有 L1 缓存、没有分支预测 (Branch Prediction)，也没有推测执行 (Speculative Execution)——毕竟这些特性都会消耗宝贵的芯片面积与功耗，而这两样正是小型微控制器最稀缺的资源。
+
+&gt; As of TinyGo 0.45, for all targets the default optimisation level is `-opt=z`: *smallest*. For a project which targets small microcontrollers, this is a reasonable default. In addition to their paltry storage and parsimonious RAM, almost all TinyGo bare-metal targets are simple in-order CPUs. This means no L1 cache, no branch prediction, no speculative execution, as all these cost die space and power—two more things small microcontrollers lack.
+
+TinyGo 提供的这五个优化等级，最终都会映射为 LLVM 底层相应的控制参数。其中 `-opt=1` 和 `-opt=2` 比较直观，基本与 `clang` 的 `-O` 系列标志一一对应；而 `z` 和 `s` 则像是一套“组合拳”，通过拼凑不同的预算阈值、配置项以及函数属性 (Function Attributes)，引导 LLVM 倾向于生成更紧凑的二进制文件。具体到函数内联这一块，发挥关键作用的两个函数属性分别是 `inlinehint` 和 `minsize`。
+
+&gt; The five optimisation levels TinyGo offers are mapped into the controls that LLVM offers. `-opt=1/2` are straightforward as they map closely to `clang`'s `-O` flag; however, `z` and `s` are a pastiche of budgets, settings, and function attributes to guide LLVM to favour smaller binaries. In the context of inlining, the two function attributes are `inlinehint` and `minsize`.
+
+* 任何标注了 `//go:inline` 的函数，都会被附加上 `inlinehint` 属性。
+* 在 `-opt=z` 等级下，编译器会为*所有*函数都生成 `minsize` 属性，以此指示编译器优先追求最小体积，效果类似于 `clang` 或 `gcc` 中的 `-Os`。
+
+&gt; * `inlinehint` is attached to any `//go:inline` function.
+&gt; * `minsize` is emitted on *all* functions at `-opt=z` to instruct the compiler to prefer the smallest size, similar to `clang` / `gcc`'s `-Os`.
+
+最关键的一点在于：`minsize` 的优先级会直接覆盖 `inlinehint`。
+
+&gt; Crucially, `minsize` overrides `inlinehint`.
+
+正如所有编译器配置参数一样，随着不断在真实项目中经受检验，新参数会陆续加入，旧参数的实际含义也会随之演变。话虽如此，截至本文撰写时，在搭配 LLVM 22 的 TinyGo 0.45 版本中，`//go:inline` 的实际效果如下表所示：
+
+&gt; As with all configuration parameters, newer ones are added over time, and the meaning of older ones changes as their impact is tested in the real world. With that said, as of writing, for TinyGo 0.45 with LLVM 22, the impact of `//go:inline` is as follows:
+
+| `-opt` | 无提示时的内联阈值 | 附带 `inlinehint` 后的阈值 | `//go:inline` 的实际效果 |
+| :--- | :--- | :--- | :--- |
+| `z` | 5 | 被忽略 (`minsize`) | 无效果 |
+| `s` | 50 | 325 | 显著：所有开销在 50 到 325 之间的被调函数均会内联 |
+| `0` | 内联器不运行 | — | 无效果 |
+| `1` | 225 | 325 | 仅对开销在 225 到 325 之间的被调函数生效 |
+| `2` | 225 | 325 | 仅对开销在 225 到 325 之间的被调函数生效 |
+
+&gt; | `-opt` | Threshold without hint | With `inlinehint` | Effect of `//go:inline` |
+&gt; | :--- | :--- | :--- | :--- |
+&gt; | `z` | 5 | Ignored (`minsize`) | None |
+&gt; | `s` | 50 | 325 | Large: any callee costing 50 to 325 |
+&gt; | `0` | Inliner doesn't run | — | None |
+&gt; | `1` | 225 | 325 | Only callees costing 225 to 325 |
+&gt; | `2` | 225 | 325 | Only callees costing 225 to 325 |
+
+敏锐的读者可能已经发现了：`//go:inline` 发挥威力最大的地方恰恰是在 `-opt=s` 等级下——而在这里，它反而往往会让编译出的程序体积变得*更大*。
+
+&gt; Astute readers will observe that `//go:inline`'s biggest impact is at `-opt=s`, where it tends to make programs *larger*.
+
+---
+
+## 核心结论与实践建议
+
+&gt; ## Takeaways
+
+* **在 `-opt=z` 下**：编译器收到明确指令要“以速度换空间”，因此会刻意避免内联小函数。请记住，`-opt=z` 的核心诉求就是“尽一切可能把二进制文件压到最小”。
+* **在 `-opt=s` 下**：对于那些在原有预算下本就足以被内联的小函数而言，`//go:inline` 只是锦上添花地提高了上限；而放宽内联预算 (从 50 提升到 325) 除了可能把一些低频执行的冷函数也塞进调用方从而撑大程序体积之外，往往没有太多额外收益。
+* **在 `-opt=0` 下**：按照策略设定，任何函数都不会执行内联。
+* **在 `-opt=1/2` 下**：编译器本身的内联预算就已经足够激进，因此通常完全不需要再手动加上 `//go:inline`。
+
+&gt; * **At `-opt=z`**, the compiler is specifically instructed to trade speed for space, which will avoid inlining small functions. Remember, `-opt=z` says "make the smallest binary you can."
+&gt; * **At `-opt=s`**, `//go:inline` adds a boost to small functions which were already inlinable with the existing budget. Increasing the inlining budget has no impact beyond possibly inlining cold functions into their caller, increasing program size.
+&gt; * **At `-opt=0`**, nothing inlines by policy.
+&gt; * **At `-opt=1/2`**, the inlining budget is already aggressive, so `//go:inline` is generally not needed.</description>
+    </item>
+    <item>
       <title>用 nft 命令行工具增删防火墙规则实战笔记</title>
       <link>https://insight.aitobox.com/blog/posts/2026-12-07/用-nft-命令行工具增删防火墙规则实战笔记/</link>
       <guid>https://insight.aitobox.com/blog/posts/2026-12-07/用-nft-命令行工具增删防火墙规则实战笔记/</guid>
@@ -5422,286 +5991,6 @@ K-means 聚类算法的核心目标是最小化各向量与其所属最近质心
 大约二十年前，Werner 安排 Swami 与 Amazon 早期工程师 Al Vermeulen 合作，共同研发一款名为 **“Alf”** 的分布式锁服务。Alf 基于经典的一致性算法 Paxos 构建，后来成为了支撑 S3 和 DynamoDB 等极其复杂的大规模分布式系统的核心底层“可信数据源 (Truth Store)”。
 
 &gt; About twenty years ago, Werner asked Swami to work with early Amazon engineer Al Vermeulen on a distributed lock service called **"Alf"**. Built on Paxos, Alf became the underlying truth store powering complex distributed systems like S3 and DynamoDB.</description>
-    </item>
-    <item>
-      <title>长程 AI 智能体与持久化执行架构深度剖析</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-11/长程-AI-智能体与持久化执行架构深度剖析/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-11/长程-AI-智能体与持久化执行架构深度剖析/</guid>
-      <pubDate>Wed, 11 Nov 2026 00:00:00 GMT</pubDate>
-      <description>随着大语言模型 (Large Language Model, LLM) 能力的跃升，AI 智能体 (AI Agent) 正从单次问答迈向能够自主执行数天乃至数周复杂任务的“长程智能体”时代。然而，跨越漫长时间周期的自主任务面临进程崩溃、网络抖动、外部 API 超时以及现实世界状态突变等严峻的工程挑战。本文深入剖析了 Thoughtworks 提出的全新架构方案——持久化执行 (Durable Execution)，揭示其如何通过事件日志与状态重放技术，为长程 AI 智能体构筑坚不可摧的运行时底座。文章同时提醒开发者，“持久化”并不等同于“业务正确性”，必须在幂等性、过期数据重检、记忆分层和提示词 (Prompt) 注入防御等维度建立全面的韧性设计。
-
----
-
-## 执行概要
-
-&gt; ## Executive Summary
-
-长程 AI 智能体致力于自动化处理跨越数天、数周甚至数月的复杂长链条任务，这期间需要与人类用户及各类外部系统进行频繁的多轮交互。然而，由于这些多步骤流程极其容易遭受进程崩溃、网络故障以及瞬息万变的现实环境干扰，传统的程序执行模型往往在此类场景下败下阵来。
-
-&gt; Long-horizon agents automate complex tasks spanning days, weeks, or even months, requiring multiple exchanges with humans and external systems. Because these multi-step processes are vulnerable to system crashes, network failures, and unpredictable real-world changes, traditional execution models often fail.
-
-**持久化执行 (Durable Execution)** 正是一种旨在彻底解决这一痛点的新兴编程范式。通过持久化记录每一次与外部世界交互的步骤日志，持久化运行时环境能够在程序发生故障后实现无缝恢复：已成功执行的步骤会被直接跳过，而程序的运行状态则完全通过回放执行日志动态重建。然而，仅仅拥有持久化特性并不能保证业务层面的绝对正确；开发者仍然必须制定严密的工程策略，以从容应对数据失效、业务规则变更、外部不可见结果以及运行底座框架升级等一系列现实挑战。
-
-&gt; **Durable execution** is an emerging programming pattern that solves this problem. By maintaining a persistent record (log) of every step that interacts with the outside world, a durable runtime allows programs to recover seamlessly from failures: completed steps are skipped, and the program's state is dynamically rebuilt from the execution log. However, durability alone does not guarantee business correctness; developers must still build strategies to handle stale data, shifting business rules, unseen external outcomes, and harness updates.
-
----
-
-## 目录
-
-&gt; ## Contents
-
-- [跨越数周的长程工作](#跨越数周的长程工作)
-  - [贯穿全篇的实际案例](#贯穿全篇的实际案例)
-  - [智能体循环机制](#智能体循环机制)
-  - [可能出现哪些故障](#可能出现哪些故障)
-- [持久化执行](#持久化执行)
-  - [让智能体循环具备持久化能力](#让智能体循环具备持久化能力)
-  - [实体与工作流架构](#实体与工作流架构)
-  - [等待人类与外部系统响应](#等待人类与外部系统响应)
-  - [失败调用的重试机制：至少执行一次](#失败调用的重试机制至少执行一次)
-- [持久化并不等同于业务正确](#持久化并不等同于业务正确)
-  - [智能体无法直接感知的外部执行结果](#智能体无法直接感知的外部执行结果)
-  - [在你等待期间，现实世界已经发生改变](#在你等待期间现实世界已经发生改变)
-  - [运行中任务面临的代码与框架变更](#运行中任务面临的代码与框架变更)
-  - [记忆管理：智能体保留的内容与大模型看到的内容](#记忆管理智能体保留的内容与大模型看到的内容)
-  - [操控智能体意图的外部不可信文本](#操控智能体意图的外部不可信文本)
-- [总结与展望](#总结与展望)
-
-&gt; - [Work That Takes Weeks](#work-that-takes-weeks)
-&gt;   - [The Running Example](#the-running-example)
-&gt;   - [The Agentic Loop](#the-agentic-loop)
-&gt;   - [What Can Go Wrong](#what-can-go-wrong)
-&gt; - [Durable Execution](#durable-execution)
-&gt;   - [Making the Loop Durable](#making-the-loop-durable)
-&gt;   - [The Entity and the Workflow](#the-entity-and-the-workflow)
-&gt;   - [Waiting for People and Systems](#waiting-for-people-and-systems)
-&gt;   - [Retrying Failed Calls, At Least Once](#retrying-failed-calls-at-least-once)
-&gt; - [Durable Is Not the Same as Correct](#durable-is-not-the-same-as-correct)
-&gt;   - [Outcomes the Agent Doesn't See](#outcomes-the-agent-doesnt-see)
-&gt;   - [The World Moves On While You Wait](#the-world-moves-on-while-you-wait)
-&gt;   - [Code Change Under a Running Task](#code-change-under-a-running-task)
-&gt;   - [Memory: What the Agent Keeps, and What the Model Sees](#memory-what-the-agent-keeps-and-what-the-model-sees)
-&gt;   - [Text That Steers the Agent](#text-that-steers-the-agent)
-&gt; - [Conclusion](#conclusion)
-
----
-
-## 跨越数周的长程工作
-
-&gt; ## Work That Takes Weeks
-
-数十年来，现代企业的商业运营架构始终受限于“人类注意力”的稀缺性。而长程 AI 智能体的出现，从根本上改变了这种经济学规律——它们能够让过去在经济上不划算或流程极为繁复的工作流变得可行且高效。例如：引导流失客户完成高度个性化的重新激活与入职流程、统筹协调跨越多个部门的销售与采购大单，或是穿梭于复杂医疗体系中协调多方转诊。
-
-&gt; For decades, business operations have been structured around the scarcity of human attention. Long-horizon agents fundamental alter this economics by making previously uneconomical or tedious workflows viable—such as guiding churned customers through personalized onboarding, shepherding multi-department sales and procurement deals, or coordinating complex healthcare referrals.
-
-传统软件擅长自动化处理确定性高、路径可预测的既定流程；而长程智能体则是在高度不可预测的动态路径中，持续探索并最终达成既定目标。
-
-&gt; While traditional software automates predictable processes, long-horizon agents pursue outcomes across highly unpredictable pathways.</description>
-    </item>
-    <item>
-      <title>MaxText 推出上下文并行技术：在 TPU 上实现数百万 Token 级别长上下文训练</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-11/MaxText-推出上下文并行技术-在-TPU-上实现长上下文训练/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-11/MaxText-推出上下文并行技术-在-TPU-上实现长上下文训练/</guid>
-      <pubDate>Wed, 11 Nov 2026 00:00:00 GMT</pubDate>
-      <description>随着人工智能应用向超长代码库分析、数小时超长视频理解以及复杂长链路 AI 智能体任务演进，大语言模型 (Large Language Model, LLM) 对上下文长度的需求正呈爆发式增长，迈向百万乃至千万级 Token 的时代。然而，序列长度的飙升带来了计算量平方级膨胀、高带宽内存 (High-Bandwidth Memory, HBM) 显存告急以及跨设备通信瓶颈等严峻挑战。Google Cloud 宣布在其开源训练框架 MaxText v0.2.4 中，正式引入基于 Cloud TPU 的原生上下文并行 (Context Parallelism, CP) 技术，并深度整合 OpenXLA Tokamax 的 Splash Attention 加速算子。通过 All-gather、All-to-All、Ring Attention 及混合 USP 四大多元并行策略，MaxText 在 TPU 5p 上实现了高达 400 万 Token 训练时保持 70% 的模型 FLOPs 利用率 (Model FLOPs Utilization, MFU) ，并在新一代 TPU 7 (Ironwood) 上无缝扩展至 1400 万 Token，为超长上下文大模型的高效规模化训练奠定了全新基石。
-
----
-
-![long context banner](./images/38915f79aa45.jpg)
-
-## 📌 执行摘要
-
-&gt; ## 📌 Executive Summary
-
-长上下文训练已成为现代 AI 模型不可或缺的基石，它赋予了大语言模型 (Large Language Model, LLM) 吞吐海量代码仓库、解析数小时高清视频以及执行复杂长链路智能体任务的强大能力。然而，当序列长度扩展到数百万个 Token 时，注意力机制计算量、内存占用以及芯片间的通信开销都会遭遇极其严峻的系统瓶颈。
-
-&gt; Long-context training has become foundational for modern AI models, enabling large language models (LLMs) to ingest massive code repositories, hours of video, and execute complex agentic tasks. However, scaling sequence lengths to millions of tokens introduces significant bottlenecks in attention compute, memory, and communication. 
-
-Google Cloud 宣布在 **MaxText v0.2.4** 中基于 Cloud TPU 基础设施原生支持长上下文训练。通过融合四种截然不同的上下文并行策略，并结合来自 OpenXLA 的 **Tokamax Splash Attention 算子**，MaxText 展现出了令人瞩目的硬件运行效率 —— 例如在 TPU 5p 上处理长达 400 万 Token 的序列时，依然能够维持 **70% 的模型 FLOPs 利用率 (Model FLOPs Utilization, MFU)** ，而在新一代 TPU 7 (Ironwood) 上更是能无缝扩展至 1400 万 Token 规模的训练。
-
-&gt; Google Cloud has announced native long-context training support in **MaxText v0.2.4** using Cloud TPU infrastructure. By leveraging four distinct context-parallel strategies combined with the **Tokamax Splash Attention kernel**, MaxText achieves exceptional efficiency—such as maintaining **70% Model FLOPs Utilization (MFU)** on TPU 5p for sequence lengths up to 4 million tokens, and scaling seamlessly up to 14 million tokens on TPU 7 (Ironwood).
-
----
-
-## 引言：千万级 Token 时代的严峻挑战
-
-&gt; ## Introduction: The Multi-Million-Token Challenge
-
-随着上下文窗口从过去的 128K–200K Token 飞速跃升至 100 万到 200 万 Token，甚至千万级 Token 的模型也已呼之欲出，在如此超大规模下进行训练暴露出了底层的关键系统瓶颈：
-
-&gt; As context windows expand rapidly from 128K–200K tokens to 1M–2M—with 10M-token models on the horizon—training at these scales reveals critical system limitations:
-
-1. **注意力计算开销**：自注意力计算的浮点运算次数 (FLOPs) 随序列长度呈二次方级增长，使得注意力机制逐渐主导了单步训练耗时。系统的整体吞吐量 (Throughput) 极大程度上依赖于高度优化的注意力算子。
-2. **内存与通信瓶颈**：随着序列变长，中间激活值 (Activation) （包括每个 Token 的 Key 和 Value）呈线性急剧攀升。如果简单地采用单芯片完整复制等初级策略，将瞬间耗尽高带宽内存 (High-Bandwidth Memory, HBM) 并导致显存溢出 (Out-Of-Memory, OOM) 崩溃。而上下文并行 (Context Parallelism, CP) 技术通过流式传递 Key 和 Value、避免将其完整实例化，从而优雅地化解了这一危机。
-
-&gt; 1. **Attention Compute:** Attention FLOPs grow quadratically with sequence length, causing attention to dominate the training step. Throughput relies heavily on optimized attention kernels.
-&gt; 2. **Memory and Communication:** Activations (including keys and values for every token) scale with sequence length. Naive approaches like full chip replication exhaust High-Bandwidth Memory (HBM) and trigger Out-Of-Memory (OOM) errors. Context Parallelism (CP) solves this by streaming keys and values instead of materializing them fully.
-
-针对这些系统性难题，MaxText 提供了四种针对性的上下文并行策略：**全收集 (All-gather)** 、**全对全通信 (All-to-All, DeepSpeed Ulysses)** 、**点对点环状注意力 (P2P, Ring Attention)** ，以及融合二者的 **A2A + P2P 混合模式 (统一序列并行，Unified Sequence Parallelism, 简称 USP)** 。
-
-&gt; MaxText addresses these challenges through four context-parallel strategies: **All-gather, A2A (DeepSpeed Ulysses), P2P (Ring Attention)**, and the **A2A + P2P hybrid (Unified Sequence Parallelism, or USP)**.
-
----
-
-## MaxText 中的四种上下文并行策略
-
-&gt; ## Context Parallelism Strategies in MaxText
-
-上下文并行 (Context Parallelism) 的核心思想是将超长序列切分打散到多个计算芯片上，使任何单个芯片都无需承载整条序列的完整激活值。MaxText 重点支持以下四种并行策略：
-
-&gt; Context parallelism splits long sequences across chips so no single chip holds the entire sequence's activations. MaxText supports four primary strategies:</description>
-    </item>
-    <item>
-      <title>Google DeepMind 利用 AI 智能体形式化验证 Signal 核心机器码</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-11/Google-DeepMind-利用-AI-智能体形式化验证-Signal-核心机器码/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-11/Google-DeepMind-利用-AI-智能体形式化验证-Signal-核心机器码/</guid>
-      <pubDate>Wed, 11 Nov 2026 00:00:00 GMT</pubDate>
-      <description>长久以来，形式化验证 (Formal Verification) 被誉为保障关键软件与加密通信绝对安全的“终极护城河”，但因其需要耗费人类专家海量心血手动编写数学证明代码，过去往往只能局限于高层理论或简化的抽象模型，难以直接验证真实部署的底层编译机器码。2026 年 11 月 10 日，Google DeepMind 团队正式推出了里程碑式的 AlphaProof Code 系统，利用由 Gemini 4 Carbon 与 Claude Opus 5.5 驱动的自主 AI 智能体 (AI Agent) 战队，在短短 4 周内自动生成了约 650 万行经计算机严格检验的 Lean 形式化证明代码。这项技术突破首次在未做任何修改的前提下，对全球广泛使用的 Signal 核心加密通信库编译后的 AArch64 原生机器码完成了协议级安全性证明，并成功验证了捕获历史安全缺陷的能力。该成果开创了“人类专家把关安全规范边界、AI 智能体军团自动化推演证明”的高效协作范式，标志着高可信软件工程与形式化安全验证正式跨入全自动智能体时代。
-
----
-
-## 核心内容摘要
-
-&gt; ## Summary
-
-Google DeepMind 于 2026 年 11 月 10 日推出了 **AlphaProof Code**，通过调度多组自主 AI 智能体 (AI Agent) 团队，为著名加密通信软件 Signal 编译后的 `libsignal` 底层代码生成了经计算机严格检验的 Lean 形式化安全证明。在一个为期四周的项目周期内，一支仅有 5 人的研究团队与由 Gemini 4 Carbon 和 Claude Opus 5.5 驱动的自主 AI 智能体紧密协作，总共生成了约 650 万行经机器检验的形式化证明代码。这项成就树立了一座关键里程碑——这是人类历史上首次对大规模部署的主流加密通信协议在未做任何修改的原生二进制机器码层面上，完成了协议级形式化安全证明。
-
-&gt; Google DeepMind introduced **AlphaProof Code** on November 10, 2026, utilizing teams of AI agents to produce machine-checked Lean proofs for security properties in Signal’s compiled `libsignal` code. Over a four-week period, a five-person research team—collaborating with autonomous AI agents powered by Gemini 4 Carbon and Claude Opus 5.5—generated approximately 6.5 million lines of machine-checked proof code. This marks a significant milestone as the first protocol-level security proofs applied to the unmodified binary code of a widely deployed cryptographic messaging protocol.
-
----
-
-## AlphaProof Code 简介
-
-&gt; ## Introduction to AlphaProof Code
-
-Google DeepMind 于 2026 年 11 月 10 日发布的 [AlphaProof Code](https://deepmind.google/blog/introducing-alphaproof-code/)，标志着自动化软件形式化验证领域迎来了重大飞跃。过去，安全研究人员往往只能依赖高度抽象的协议设计模型来进行验证；而这一次，研究团队直接对最终编译生成的真实软件实现本身进行了验证。
-
-&gt; Google DeepMind’s rollout of [AlphaProof Code](https://deepmind.google/blog/introducing-alphaproof-code/) on November 10, 2026, represents a major leap in automated software verification. Rather than relying solely on abstract models of protocol design, researchers verified the compiled implementation itself. 
-
-该团队将未做任何修改的 `libsignal v0.105.4` 与 `SPQR v1.6.0` 两个 Rust 代码包打包封装成一个小巧的命令行测试程序，并使用标准的 `rustc` 编译器构建出了一个静态链接的 AArch64 Linux 可执行二进制文件。根据其官方发布的[技术论文](https://google-deepmind.github.io/code-verification/)显示，这是人类首次在未对代码做任何简化或修改的前提下，对主流加密协议的真实实现完成了协议级形式化安全证明。
-
-&gt; The team wrapped unmodified versions of `libsignal v0.105.4` and `SPQR v1.6.0` crates into a small command-line harness, building a statically linked AArch64 Linux executable using standard `rustc`. According to the [technical paper](https://google-deepmind.github.io/code-verification/), this achievement yields the first protocol-level security proofs for unmodified code in a major cryptographic protocol implementation.
-
-## AlphaProof Code 的人机协同分工模式
-
-&gt; ## How AlphaProof Code Divided the Work
-
-在这项历时四周的研究项目中，人类研究员与 AI 智能体之间建立了一套高度专业化的分工与协作体系：
-
-&gt; The project relied on a specialized division of labor between human supervisors and AI agents over a four-week period:
-
-* **人类专家的职责：** 研究员主要负责选定目标安全属性、厘清规则歧义、权衡安全性取舍、审查形式化安全规范，并掌握所有决策的最终审核与批准权。
-* **AI 智能体的职责：** 在 [Gemini 4 Carbon](https://www.unite.ai/staged-rollout-sends-googles-gemini-4-carbon-to-cyber-defenders-first/) 和 Claude Opus 5.5 的强大算力与推理能力支持下，AI 智能体基于 2.6 万行受信任规范和 AArch64 指令集语义，起草、交叉审查并最终生成了大约 **650 万行经机器检验的 Lean 证明代码**。在此过程中，没有一位人类作者手动撰写过证明代码。
-* **工作流协同机制：** 在典型的工作周期中，通常有 40 到 80 个自主智能体在工作站上以集群形式连续运行 24 到 72 小时。调度协调员 (Orchestrator) 与团队主管智能体负责统筹管理底层的证明生成工作者，而架构师与集成者智能体则负责维护整个证明库的一致性与严密性。
-
-&gt; * **Human Role:** Researchers selected target properties, resolved ambiguities, managed security trade-offs, reviewed specifications, and maintained final approval authority.
-&gt; * **AI Agent Role:** Powered by [Gemini 4 Carbon](https://www.unite.ai/staged-rollout-sends-googles-gemini-4-carbon-to-cyber-defenders-first/) and Claude Opus 5.5, the agents drafted, cross-reviewed, and generated roughly **6.5 million lines of machine-checked Lean proof code** built upon 26,000 lines of trusted specifications and AArch64 semantics. None of the human authors wrote the proof code manually.
-&gt; * **Workflow Dynamics:** Typical campaigns engaged 40 to 80 autonomous agents running continuously on workstations for 24 to 72 hours. Orchestrators and team leads managed proof workers, while architect and integrator roles maintained a unified proof base.
-
-为了保证整个证明链条的绝对可靠，研究团队设计了一套严密的看门人机制 (Gatekeeping System)：只有当比较器确认生成的证明在每一个传递性定义上都与人类批准的规范丝毫不差时，Lean 证明器内核才会启动对证明的检验。任何对受信任假设的改动，都必须获得人类专家的显式签署批准，以彻底杜绝因安全规范被暗中放宽而导致的形式化证明失效风险。
-
-&gt; A strict gatekeeping system ensured safety: Lean’s kernel verified proofs only after a comparator confirmed they matched human-approved specifications down to every transitive definition. Any changes to trusted assumptions required explicit human sign-off to mitigate the risk of indirect specification weakening.
-
-## 安全覆盖范围与历史已知漏洞验证
-
-&gt; ## Security Coverage and Historical Bug Tests
-
-本次形式化验证的目标聚焦于一对一单聊会话的核心代码，覆盖了 **PQXDH 握手协议** 以及 **三重棘轮 (Triple Ratchet) 消息收发机制**。整套验证体系建立在两组相互独立的论证基础之上：
-
-&gt; The verification target focused on one-to-one session code encompassing the **PQXDH handshake** and **Triple Ratchet messaging**. The verification suite rests on two independent arguments:
-
-1. **十项符号定理 (Symbolic Theorems)：** 在理想化的密码学数学假设下进行严格推导与求证。
-2. **计算安全性证明 (Computational Proof)：** 借助统计学界限与密码学计算复杂度，定量限制攻击者所能获取的最大优势。
-
-&gt; 1. **Ten symbolic theorems** evaluated under idealized cryptographic assumptions.
-&gt; 2. **A computational proof** bounding an attacker’s advantage through statistical and cryptographic terms.
-
-本次项目形式化验证的核心安全属性包括：
-
-&gt; Core properties verified include:
-
-* **前向保密 (Forward Secrecy)：** 即便通信当事方当前会话的状态密钥遭到窃取，历史过往的所有消息依然能够得到严密保护。
-* **身份认证与握手保密性 (Authentication &amp; Handshake Secrecy)**
-* **后妥协安全性 (Post-Compromise Security)：** 确保在系统经历局部安全泄露后，能够迅速自我修复并恢复端到端保密通信。
-
-&gt; * **Forward Secrecy:** Protecting historical messages if current state keys are stolen.
-&gt; * **Authentication &amp; Handshake Secrecy**
-&gt; * **Post-Compromise Security:** Ensuring recovery following a security breach.</description>
-    </item>
-    <item>
-      <title>Google Cloud Pathways 运行时在 GKE 上正式商用：为超大规模 TPU 集群打造统一控制平面</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-11/Google-Cloud-Pathways-运行时在-GKE-上正式商用/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-11/Google-Cloud-Pathways-运行时在-GKE-上正式商用/</guid>
-      <pubDate>Wed, 11 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在大模型与前沿多模态架构迈向万亿参数的时代，如何高效协同与调度成千上万颗 AI 芯片，是分布式机器学习领域面临的最核心瓶颈。Google Cloud 近日正式宣布，其划时代的分布式运行时 Cloud Pathways 在 Google Kubernetes Engine (GKE) 上进入正式商用 (General Availability, GA) 阶段。这项底层技术最初由 Google DeepMind 研发，曾作为孵化 Gemini 等旗舰前沿模型的核心算力中枢，通过颠覆性的单一控制器架构，彻底摆脱了传统多控制器 JAX 方案中局部视角受限与协调脆弱的困境。无论是面对硬件故障时的秒级透明重分片与弹性自愈，还是支撑数万颗 TPU 芯片的高吞吐训练与强化学习推理，Pathways 在 GKE 上的落地商用，都为超大规模 AI 算力集群的基础设施管理树立了全新标杆。
-
----
-
-## 概述
-
-&gt; ## Summary
-
-Google Cloud 正式宣布 **Cloud Pathways** 在 Google Kubernetes Engine (GKE) 上进入全面商用 (General Availability, GA) 阶段。该分布式机器学习 (ML) 运行时最初由 Google DeepMind 研发，专用于训练 Gemini 等前沿基座大模型，能为超大规模、异构的 TPU 计算集群提供先进的单一控制器 (Single-Controller) 架构。在正式发布前的短短 90 天内，各类用户通过 GKE 上的 Pathways 已经处理了超过 1.3 亿个 Cloud TPU 芯片时 (chip-hours) 的计算负载。该运行时不仅大幅简化了节点间的协同开销，显著提升了遇到硬件故障时的弹性恢复能力，还能够轻松扩展至数千颗 TPU 芯片上高效运转。
-
-&gt; Google Cloud has announced the General Availability (GA) of **Cloud Pathways** on Google Kubernetes Engine (GKE). Originally designed by Google DeepMind to train frontier models like Gemini, the distributed ML runtime offers a single-controller architecture for massive, heterogeneous TPU fleets. Within the first 90 days leading up to the announcement, users processed over 130 million Cloud TPU chip-hours using Pathways on GKE. The runtime simplifies coordination overhead, enhances elastic recovery, and scales efficiently across thousands of TPU chips.
-
----
-
-## 跨 TPU 切片的统一控制器
-
-&gt; ## One Controller Across TPU Slices
-
-在传统的默认多控制器 JAX 架构下，一旦计算规模扩大，系统就会变得异常复杂且脆弱，因为每一台 TPU 宿主机都必须运行独立的 Python 解释器，并且仅拥有自身所连设备的局部视角。
-
-&gt; Default multi-controller JAX setups can become complex and brittle at scale, requiring every TPU host to run a separate Python interpreter with only a local view of connected devices.
-
-Cloud Pathways 彻底重构了这种模式，它基于开源的临时框架运行时 (Interim Framework Runtime) 构建了统一控制器。只需配合 `pathwaysutils` 将环境变量设置为 `JAX_PLATFORMS=proxy`，单个 JAX 客户端就能以全局视角编排跨越数千颗芯片的多个大型 TPU 切片 (TPU Slices)，操作体验犹如直接连接在本地设备上一样流畅。
-
-&gt; Cloud Pathways solves this by replacing that arrangement with a unified controller built on the open-source Interim Framework Runtime. By setting `JAX_PLATFORMS=proxy` alongside `pathwaysutils`, a single JAX client can view and orchestrate multiple large TPU slices spanning thousands of chips as if they were connected locally.
-
-该统一控制器的核心能力包括：
-
-&gt; Key capabilities of the unified controller include:
-
-* **计算图求值与编译缓存 (Graph Evaluation &amp; Caching)**：统一管理计算图求值流程，并在 Cloud Storage 中实现持久化的编译缓存。
-* **异步调度分发 (Asynchronous Dispatch)**：负责在不同 TPU 切片之间高效处理 XLA 计算任务的异步分发。
-* **同机部署 Sidecar 容器 (Colocated Sidecars)**：支持共享内存的 Python Sidecar 容器可直接在 TPU 宿主机上运行分布式数据加载与模型检查点 (Checkpointing) 保存等高算力消耗任务。
-* **弹性自愈训练 (Elastic Training)**：借助宿主机内存快照技术，当发生硬件中断故障时，能够无缝地将训练作业动态重新分片 (Reshard) 到少一个切片的剩余硬件上继续运行，而不会导致主客户端崩溃中断。
-* **灵活的资源接入与共享 (Flexible Access)**：全面支持交互式 Notebook、终端命令行，以及 *共享 Pathways 服务 (Shared Pathways Service)*，允许多位用户按需共享同一个长期运行的 TPU 切片资源池。
-
-&gt; * **Graph Evaluation &amp; Caching:** Manages graph evaluation and persistent compilation caching in Cloud Storage.
-&gt; * **Asynchronous Dispatch:** Handles the asynchronous dispatch of XLA work across various slices.
-&gt; * **Colocated Sidecars:** Python sidecar containers with shared-memory support run compute-intensive tasks—such as distributed data loading and checkpointing—directly on TPU hosts.
-&gt; * **Elastic Training:** Uses host-memory snapshots to seamlessly reshard jobs onto one fewer slice after hardware interruptions without crashing the client.
-&gt; * **Flexible Access:** Supports interactive notebooks, terminals, and a *Shared Pathways Service* that lets multiple users draw from a long-running pool of TPU slices.
-
----
-
-## 生产落地与弹性故障自愈
-
-&gt; ## Production Use and Elastic Recovery
-
-众多知名企业与前沿科研机构已经开始将 Cloud Pathways 应用于高强度的生产级工作负载中：
-
-&gt; Enterprise and research organizations are already leveraging Cloud Pathways for heavy workloads:
-
-* **消费级科技巨头 (Consumer Technology)**：某大型消费科技企业在由数万颗 TPU v5p、Trillium v6e 和 Ironwood TPU7x 芯片构成的集群上，运行生产级批处理与强化学习推理任务，每季度消耗的计算量超过 1 亿芯片时。
-* **ZenteiQ 机构**：在将该技术栈应用于科学基座模型的研发中，ZenteiQ 在 GKE 上结合 Cluster Toolkit 和宿主机快照技术，利用 Cloud Pathways 实现了基于 MaxText 的弹性预训练和强化学习。创始人 Sashikumaar Ganesan 指出，动态网格拓扑重映射 (Dynamic Re-meshing) 与秒级快速恢复能力大幅缩短了系统停机等待时间，使 TPU 算力能够始终保持满负荷运转。
-
-&gt; * **Consumer Technology:** A major consumer tech company runs production batch and reinforcement-learning inference on tens of thousands of TPU v5p, Trillium v6e, and Ironwood TPU7x chips, consuming over 100 million chip-hours per quarter.
-&gt; * **ZenteiQ:** Applying the stack to scientific foundation models, ZenteiQ utilizes Cloud Pathways on GKE with Cluster Toolkit and host snapshotting for elastic MaxText pre-training and reinforcement learning. Founder Sashikumaar Ganesan noted that the dynamic re-meshing and rapid recovery significantly minimize downtime and keep TPU capacity fully utilized.
-
----
-
-## GKE 正式可用与 Slurm 预览支持
-
-&gt; ## GKE Availability and Slurm Preview
-
-* **GKE 正式商用 (GKE)**：Cloud Pathways 现已在所有支持 Cloud TPU v5e、TPU v5p、Trillium TPU v6e 及 Ironwood TPU 7x 的 Google Cloud 区域中正式面向 GKE 用户商用，并提供了适配 JAX 0.10.1 及更高版本的带版本容器镜像。
-* **Slurm 预览支持 (Slurm Preview)**：通过与 Cluster Director 的独立集成，Cloud Pathways 的能力进一步延伸至 Slurm TPU 集群——将统一的多切片 JAX 执行、弹性自愈训练以及交互式 Notebook 全面带入预览 (Preview) 阶段。
-
-&gt; * **GKE:** Cloud Pathways is now generally available on GKE in all Google Cloud regions supporting Cloud TPU v5e, TPU v5p, Trillium TPU v6e, and Ironwood TPU 7x, with versioned container images supporting JAX 0.10.1 and later.
-&gt; * **Slurm (Preview):** A separate integration with Cluster Director extends Cloud Pathways to Slurm TPU clusters—bringing unified multi-slice JAX execution, elastic training, and interactive notebooks into Preview status.</description>
     </item>
   </channel>
 </rss>

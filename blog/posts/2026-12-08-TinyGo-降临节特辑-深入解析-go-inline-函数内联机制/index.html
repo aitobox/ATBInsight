@@ -1,0 +1,749 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-08-TinyGo-%E9%99%8D%E4%B8%B4%E8%8A%82%E7%89%B9%E8%BE%91-%E6%B7%B1%E5%85%A5%E8%A7%A3%E6%9E%90-go-inline-%E5%87%BD%E6%95%B0%E5%86%85%E8%81%94%E6%9C%BA%E5%88%B6/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>TinyGo 降临节特辑：深入解析 //go:inline 函数内联机制 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#tinygo-goinline" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              TinyGo 降临节特辑：深入解析 //go:inline 函数内联机制
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="tinygo-goinline">TinyGo 降临节特辑：深入解析 <code>//go:inline</code> 函数内联机制</h1>
+<blockquote>
+<h1 id="advent-of-tinygo-goinline">Advent of TinyGo: <code>//go:inline</code></h1>
+</blockquote>
+<h3 id="_1">文章背景与核心概要</h3>
+<p>在嵌入式与微控制器开发领域，面向小内存设备打造的 Go 编译器 TinyGo 借助 LLVM 强大的后端优化管线，在有限的硬件资源下榨取极致性能。其中，函数内联 (Function Inlining) 是一把典型的双刃剑：它能消除函数调用开销并解锁更多跨函数编译优化，却也可能让编译后的二进制文件体积膨胀。许多开发者常常混淆 <code>//go:noinline</code> 与 <code>//go:inline</code> 这两个编译器指令，甚至误以为后者能“强制”内联。本文将带你深入 TinyGo 0.45 与 LLVM 22 的底层交互细节，彻底厘清从 <code>-opt=z</code> 到 <code>-opt=2</code> 五个优化等级的内联阈值规律，帮你做出最合理的编译配置选择。</p>
+<hr />
+<h2 id="_2">核心摘要</h2>
+<blockquote>
+<h2 id="summary">Summary</h2>
+</blockquote>
+<p>本文深入探讨了 TinyGo 中函数内联的底层工作机制，这一能力得益于 LLVM 强大的优化管线。文章剖析了强制性指令 <code>//go:noinline</code> 与建议性提示 <code>//go:inline</code> 之间的本质差异，并详细解释了 TinyGo 的各个优化等级 (<code>-opt=z, s, 0, 1, 2</code>) 如何与 LLVM 的内联阈值相互配合，从而对最终二进制文件的体积和运行性能产生影响。</p>
+<blockquote>
+<p>This article explores the mechanics of function inlining in TinyGo, leveraging LLVM's powerful optimization pipeline. It examines the differences between the directive <code>//go:noinline</code> and the hint <code>//go:inline</code>, explaining how TinyGo's various optimization levels (<code>-opt=z, s, 0, 1, 2</code>) interact with LLVM thresholds to influence binary size and performance.</p>
+</blockquote>
+<hr />
+<h2 id="goinline-gonoinline"><code>//go:inline</code> 与 <code>//go:noinline</code> 的本质区别</h2>
+<blockquote>
+<h2 id="goinline-vs-gonoinline"><code>//go:inline</code> vs <code>//go:noinline</code></h2>
+</blockquote>
+<p>函数内联之所以是一项核心编译优化，是因为它让编译器得以跳出单个函数本身的局限，看到更广阔的上下文。有了这层额外的“全局视野”，编译器就能顺理成章地推导出更多关键信息：比如确认传入参数其实是常量、返回值不会逃逸 (Escape) 出调用方作用域、某些条件分支的结果早已确定、数组访问的边界绝对安全，等等——诸如此类的后续优化都会随之解锁。</p>
+<blockquote>
+<p>Inlining is a key optimisation because it allows a compiler to see beyond the function as written. This extra visibility allows the compiler to then prove parameters are constant, return values do not escape their caller, the outcome of conditions becomes known, the bounds of array accesses become provable, and many more.</p>
+</blockquote>
+<p>和它的“老大哥”标准 Go 编译器 (Big Go) 一样，TinyGo 也支持自动内联，这主要归功于 LLVM 后端为此提供的强大支撑。本文将带大家一探究竟：TinyGo 提供的各类编译优化选项，以及那两个内联编译指令 (Pragma)，究竟是如何左右 LLVM 做出内联决策的。</p>
+<blockquote>
+<p>Like its bigger sibling, TinyGo supports automatic inlining because LLVM provides strong support for it. This post explores how the various optimisation flags TinyGo offers, and the two inlining pragmas, impact the inlining decisions LLVM makes.</p>
+</blockquote>
+<p>在深入剖析具体的优化选项之前，我们先来交代一下背景。标准 Go 编译器支持 <code>//go:noinline</code> 编译指令，TinyGo 也一脉相承地保留了它。顾名思义，只要给某个函数贴上这个标签，编译器就绝不会对它进行内联，没有任何例外。这个指令平时大多用于测试或调试，不过在少数情况下也能派上大用场——比如明确告诉编译器，别把那些体积虽小但很少执行的冷辅助函数 (Cold Helper) 硬塞进调用方的热路径里。</p>
+<blockquote>
+<p>Before I discuss the details of optimisation flags, I need to set the stage. Big Go, and thus TinyGo, support the former's <code>//go:noinline</code> pragma. As its name suggests, when attached to a function, the compiler will not inline that function, period. This is mostly used in testing or debugging, but is occasionally useful in convincing the compiler to not hoist common, small, cold helpers.</p>
+</blockquote>
+<p>2020 年，TinyGo 团队移除了 <code>//go:volatile</code> 指令，转而采用一种更具可持续性的方式来表示内存映射硬件寄存器 (Memory-Mapped Hardware Registers)。作为这一演进的副产物，<code>//go:inline</code> 被引入 TinyGo，用来提示编译器应当尽量内联这些寄存器访问方法。这里有一个极其关键的认知误区需要澄清：<code>//go:inline</code> 并不是 <code>//go:noinline</code> 的反义词。后者是一条强制性指令 (Directive)：“绝对不要执行内联操作”；而前者仅仅是一个建议、一条提示 (Hint)，它表达的是“请求”，而非“命令”。</p>
+<blockquote>
+<p>In 2020, as a byproduct of removing the <code>//go:volatile</code> pragma and migrating to a more sustainable way to represent memory-mapped hardware registers, <code>//go:inline</code> was added to TinyGo as a way to hint to the compiler that it should inline the register access methods. It’s important to note that <code>//go:inline</code> is not the antonym of <code>//go:noinline</code>. The latter is a directive: do not perform the inlining operation. The former is merely a suggestion, a hint; it is expressed as a request, not an order.</p>
+</blockquote>
+<p>之所以如此设计，背后有着渊源深厚的编程语言历史原因。许多语言里都存在类似“请内联” (<em>please inline</em>) 的指令，而开发者们也总是渴望能有一个更强硬的版本。然而，之所以无法真正实现一个“必须内联” (<em>must inline</em>) 的开关，归根结底是因为内联绝非简单的文本替换。内联算法必须全盘考量编程语言自身的各种复杂特性，例如别名语义 (Alias Semantics)、栈展开 (Stack Unwinding) 机制等等。相比之下，<code>//go:noinline</code> 的逻辑非常简单粗暴——压根不跑内联算法就行了；而 <code>//go:inline</code> 或任何内联指令，都必然受限于底层编译器和语言本身所能表达的边界。</p>
+<blockquote>
+<p>The reason for this extends way back into programming lore. A <em>please inline</em> pragma exists in many languages, and has always left users coveting a strong form. The reason there cannot be a <em>must inline</em> flag boils down to the fact that inlining is not simply text replacement. An inlining algorithm has to take into account the vagaries of the language, its alias semantics, stack unwinding, etc. <code>//go:noinline</code> is straightforward—simply don’t run the inline algorithm—but <code>//go:inline</code> or any inlining pragma is subject to the limits of what can be expressed in the underlying compiler and the language.</p>
+</blockquote>
+<hr />
+<h2 id="-opt"><code>-opt</code> 优化等级详解</h2>
+<blockquote>
+<h2 id="-opt_1"><code>-opt</code></h2>
+</blockquote>
+<p>除了上面讨论的编译提示之外，TinyGo 还支持五个优化等级：<code>z</code>、<code>s</code>、<code>0</code>、<code>1</code> 和 <code>2</code>。人如其名，这几个优化等级并不是按“运行速度从慢到快”来排列的，而是大致按照“生成程序体积从小到大”的顺序划分的 (不过 <code>0</code> 是个例外，它既不小也不快)。</p>
+<blockquote>
+<p>In addition to the hints discussed above, TinyGo supports five levels of optimisation: <code>z</code>, <code>s</code>, <code>0</code>, <code>1</code>, and <code>2</code>. True to their name, these optimisation levels are arranged not in order of slowest to fastest, but in order of smallest to largest program size (although <code>0</code> is the outlier, being neither small nor fast).</p>
+</blockquote>
+<p>将小型辅助函数内联到调用方中虽然能省去函数调用的分派开销，但往往会撑大最终的二进制文件体积——这和循环展开 (Loop Unrolling)、魔数乘法 (Magic Multiplication) 等“以空间换时间”的优化手段如出一辙，因此与“最小化二进制体积”的目标天生存在冲突。在我看来，这正是 TinyGo 当初引入 <code>//go:inline</code> 的初衷：提供一种鱼与熊掌兼得的折中机制。</p>
+<blockquote>
+<p>As inlining small helpers into their caller to avoid function dispatch overhead often increases the size of a binary—just as loop unrolling, magic multiplication, and other tricks that trade space for speed do—it conflicts with a desire for the smallest binary. This was, I believe, the motivation for adding <code>//go:inline</code>, a mechanism to have one's cake and eat it too.</p>
+</blockquote>
+<p>截至 TinyGo 0.45 版本，所有目标平台的默认优化等级都是 <code>-opt=z</code>，也就是追求<em>最小体积</em>。对于一个主要面向小型微控制器 (Microcontroller) 的项目来说，这是非常合理的默认配置。微控制器不仅闪存空间寒酸、内存 (RAM) 捉襟见肘，而且几乎所有 TinyGo 面向的裸机 (Bare-Metal) 目标芯片都是结构简单的顺序执行 CPU (In-Order CPU)。这意味着它们没有 L1 缓存、没有分支预测 (Branch Prediction)，也没有推测执行 (Speculative Execution)——毕竟这些特性都会消耗宝贵的芯片面积与功耗，而这两样正是小型微控制器最稀缺的资源。</p>
+<blockquote>
+<p>As of TinyGo 0.45, for all targets the default optimisation level is <code>-opt=z</code>: <em>smallest</em>. For a project which targets small microcontrollers, this is a reasonable default. In addition to their paltry storage and parsimonious RAM, almost all TinyGo bare-metal targets are simple in-order CPUs. This means no L1 cache, no branch prediction, no speculative execution, as all these cost die space and power—two more things small microcontrollers lack.</p>
+</blockquote>
+<p>TinyGo 提供的这五个优化等级，最终都会映射为 LLVM 底层相应的控制参数。其中 <code>-opt=1</code> 和 <code>-opt=2</code> 比较直观，基本与 <code>clang</code> 的 <code>-O</code> 系列标志一一对应；而 <code>z</code> 和 <code>s</code> 则像是一套“组合拳”，通过拼凑不同的预算阈值、配置项以及函数属性 (Function Attributes)，引导 LLVM 倾向于生成更紧凑的二进制文件。具体到函数内联这一块，发挥关键作用的两个函数属性分别是 <code>inlinehint</code> 和 <code>minsize</code>。</p>
+<blockquote>
+<p>The five optimisation levels TinyGo offers are mapped into the controls that LLVM offers. <code>-opt=1/2</code> are straightforward as they map closely to <code>clang</code>'s <code>-O</code> flag; however, <code>z</code> and <code>s</code> are a pastiche of budgets, settings, and function attributes to guide LLVM to favour smaller binaries. In the context of inlining, the two function attributes are <code>inlinehint</code> and <code>minsize</code>.</p>
+</blockquote>
+<ul>
+<li>任何标注了 <code>//go:inline</code> 的函数，都会被附加上 <code>inlinehint</code> 属性。</li>
+<li>在 <code>-opt=z</code> 等级下，编译器会为<em>所有</em>函数都生成 <code>minsize</code> 属性，以此指示编译器优先追求最小体积，效果类似于 <code>clang</code> 或 <code>gcc</code> 中的 <code>-Os</code>。</li>
+</ul>
+<blockquote>
+<ul>
+<li><code>inlinehint</code> is attached to any <code>//go:inline</code> function.</li>
+<li><code>minsize</code> is emitted on <em>all</em> functions at <code>-opt=z</code> to instruct the compiler to prefer the smallest size, similar to <code>clang</code> / <code>gcc</code>'s <code>-Os</code>.</li>
+</ul>
+</blockquote>
+<p>最关键的一点在于：<code>minsize</code> 的优先级会直接覆盖 <code>inlinehint</code>。</p>
+<blockquote>
+<p>Crucially, <code>minsize</code> overrides <code>inlinehint</code>.</p>
+</blockquote>
+<p>正如所有编译器配置参数一样，随着不断在真实项目中经受检验，新参数会陆续加入，旧参数的实际含义也会随之演变。话虽如此，截至本文撰写时，在搭配 LLVM 22 的 TinyGo 0.45 版本中，<code>//go:inline</code> 的实际效果如下表所示：</p>
+<blockquote>
+<p>As with all configuration parameters, newer ones are added over time, and the meaning of older ones changes as their impact is tested in the real world. With that said, as of writing, for TinyGo 0.45 with LLVM 22, the impact of <code>//go:inline</code> is as follows:</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"><code>-opt</code></th>
+<th style="text-align: left;">无提示时的内联阈值</th>
+<th style="text-align: left;">附带 <code>inlinehint</code> 后的阈值</th>
+<th style="text-align: left;"><code>//go:inline</code> 的实际效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>z</code></td>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;">被忽略 (<code>minsize</code>)</td>
+<td style="text-align: left;">无效果</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>s</code></td>
+<td style="text-align: left;">50</td>
+<td style="text-align: left;">325</td>
+<td style="text-align: left;">显著：所有开销在 50 到 325 之间的被调函数均会内联</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>0</code></td>
+<td style="text-align: left;">内联器不运行</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">无效果</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>1</code></td>
+<td style="text-align: left;">225</td>
+<td style="text-align: left;">325</td>
+<td style="text-align: left;">仅对开销在 225 到 325 之间的被调函数生效</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>2</code></td>
+<td style="text-align: left;">225</td>
+<td style="text-align: left;">325</td>
+<td style="text-align: left;">仅对开销在 225 到 325 之间的被调函数生效</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"><code>-opt</code></th>
+<th style="text-align: left;">Threshold without hint</th>
+<th style="text-align: left;">With <code>inlinehint</code></th>
+<th style="text-align: left;">Effect of <code>//go:inline</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>z</code></td>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;">Ignored (<code>minsize</code>)</td>
+<td style="text-align: left;">None</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>s</code></td>
+<td style="text-align: left;">50</td>
+<td style="text-align: left;">325</td>
+<td style="text-align: left;">Large: any callee costing 50 to 325</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>0</code></td>
+<td style="text-align: left;">Inliner doesn't run</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">None</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>1</code></td>
+<td style="text-align: left;">225</td>
+<td style="text-align: left;">325</td>
+<td style="text-align: left;">Only callees costing 225 to 325</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>2</code></td>
+<td style="text-align: left;">225</td>
+<td style="text-align: left;">325</td>
+<td style="text-align: left;">Only callees costing 225 to 325</td>
+</tr>
+</tbody>
+</table>
+</blockquote>
+<p>敏锐的读者可能已经发现了：<code>//go:inline</code> 发挥威力最大的地方恰恰是在 <code>-opt=s</code> 等级下——而在这里，它反而往往会让编译出的程序体积变得<em>更大</em>。</p>
+<blockquote>
+<p>Astute readers will observe that <code>//go:inline</code>'s biggest impact is at <code>-opt=s</code>, where it tends to make programs <em>larger</em>.</p>
+</blockquote>
+<hr />
+<h2 id="_3">核心结论与实践建议</h2>
+<blockquote>
+<h2 id="takeaways">Takeaways</h2>
+</blockquote>
+<ul>
+<li><strong>在 <code>-opt=z</code> 下</strong>：编译器收到明确指令要“以速度换空间”，因此会刻意避免内联小函数。请记住，<code>-opt=z</code> 的核心诉求就是“尽一切可能把二进制文件压到最小”。</li>
+<li><strong>在 <code>-opt=s</code> 下</strong>：对于那些在原有预算下本就足以被内联的小函数而言，<code>//go:inline</code> 只是锦上添花地提高了上限；而放宽内联预算 (从 50 提升到 325) 除了可能把一些低频执行的冷函数也塞进调用方从而撑大程序体积之外，往往没有太多额外收益。</li>
+<li><strong>在 <code>-opt=0</code> 下</strong>：按照策略设定，任何函数都不会执行内联。</li>
+<li><strong>在 <code>-opt=1/2</code> 下</strong>：编译器本身的内联预算就已经足够激进，因此通常完全不需要再手动加上 <code>//go:inline</code>。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>At <code>-opt=z</code></strong>, the compiler is specifically instructed to trade speed for space, which will avoid inlining small functions. Remember, <code>-opt=z</code> says "make the smallest binary you can."</li>
+<li><strong>At <code>-opt=s</code></strong>, <code>//go:inline</code> adds a boost to small functions which were already inlinable with the existing budget. Increasing the inlining budget has no impact beyond possibly inlining cold functions into their caller, increasing program size.</li>
+<li><strong>At <code>-opt=0</code></strong>, nothing inlines by policy.</li>
+<li><strong>At <code>-opt=1/2</code></strong>, the inlining budget is already aggressive, so <code>//go:inline</code> is generally not needed.</li>
+</ul>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">TinyGo</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">Go</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">LLVM</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">编译器优化</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">函数内联</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>
