@@ -7,6 +7,7 @@ ATBInsight 是一个自动化的 AI 科技资讯与技术研报平台。
 
 ## 每日头条
 
+- **2026-12-09**: [在 Ironwood (TPU v7x) 上用 JAX 与 XLA 优化 Splash Attention](blog/posts/2026-12-09-在-Ironwood-TPU-v7x-上用-JAX-与-XLA-优化-Splash-Attention.md)
 - **2026-12-08**: [廉价 Altera USB Blaster 山寨版终极追查：它们的 CPLD 比特流究竟从何而来？](blog/posts/2026-12-08-廉价-Altera-USB-Blaster-山寨版终极追查-它们的-CPLD-比特流究竟从何而来.md)
 - **2026-12-07**: [用 nft 命令行工具增删防火墙规则实战笔记](blog/posts/2026-12-07-用-nft-命令行工具增删防火墙规则实战笔记.md)
 - **2026-12-05**: [Ash：专为边缘端打造的领先物理 AI 模型](blog/posts/2026-12-05-Ash-专为边缘端打造的领先物理-AI-模型.md)

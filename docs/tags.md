@@ -1544,6 +1544,10 @@ title: 标签浏览
 - [基于扩散大语言模型的视觉语音识别](blog/posts/2026-09-03-基于扩散大语言模型的视觉语音识别.md)
 - [SpecFold：折叠多分支计算冗余加速扩散大语言模型推测解码](blog/posts/2026-10-08-SpecFold-折叠多分支计算冗余加速扩散大语言模型推测解码.md)
 
+## DMA
+
+- [深入理解 RP2350 的 DMA 数据请求机制](blog/posts/2026-12-09-深入理解-RP2350-的-DMA-数据请求机制.md)
+
 ## DPO
 
 - [开源权重模型的行为重编程：认知可塑性与对齐边界](blog/posts/2026-08-16-开源权重模型的行为重编程：认知可塑性与对齐边界.md)
@@ -2634,6 +2638,10 @@ title: 标签浏览
 
 - [混合专家（MoE）模块包含强有力的幻觉检测信号](blog/posts/2026-08-20-混合专家（MoE）模块包含强有力的幻觉检测信号.md)
 
+## Intel 8087
+
+- [深入 Intel 8087 芯片内部：揭秘对数运算算法](blog/posts/2026-12-09-深入-Intel-8087-芯片内部-揭秘对数运算算法.md)
+
 ## Intel Loihi 2
 
 - [面向持久化机器监测的低功耗神经形态声学异常检测](blog/posts/2026-08-21-面向持久化机器监测的低功耗神经形态声学异常检测.md)
@@ -2653,6 +2661,7 @@ title: 标签浏览
 ## Ironwood
 
 - [Google TPU7x Ironwood 八千卡规模训练 DeepSeek-V3 基准实测](blog/posts/2026-12-01-Google-TPU7x-Ironwood-八千卡规模训练-DeepSeek-V3-基准实测.md)
+- [在 Ironwood (TPU v7x) 上用 JAX 与 XLA 优化 Splash Attention](blog/posts/2026-12-09-在-Ironwood-TPU-v7x-上用-JAX-与-XLA-优化-Splash-Attention.md)
 
 ## Isabelle/HOL
 
@@ -2668,6 +2677,7 @@ title: 标签浏览
 - [SoRoMoX：快速、可微分且可并行化的软体机器人模型](blog/posts/2026-08-11-SoRoMoX：快速、可微分且可并行化的软体机器人模型.md)
 - [Fortran 通用转译器：概念验证](blog/posts/2026-08-11-Fortran 通用转译器：概念验证.md)
 - [在 TPU 上实现位级零误差的同策略强化学习](blog/posts/2026-11-17-在-TPU-上实现位级零误差的同策略强化学习.md)
+- [在 Ironwood (TPU v7x) 上用 JAX 与 XLA 优化 Splash Attention](blog/posts/2026-12-09-在-Ironwood-TPU-v7x-上用-JAX-与-XLA-优化-Splash-Attention.md)
 
 ## JEPA
 
@@ -4145,6 +4155,10 @@ title: 标签浏览
 
 - [PhysElite：大语言模型距离解决奥林匹克级物理题还有多远？](blog/posts/2026-08-29-PhysElite：大语言模型距离解决奥林匹克级物理题还有多远？.md)
 
+## Pico 2
+
+- [深入理解 RP2350 的 DMA 数据请求机制](blog/posts/2026-12-09-深入理解-RP2350-的-DMA-数据请求机制.md)
+
 ## Pinecone
 
 - [Pinecone 发布 pg_pinecone：在 Postgres 中实现原生高性能向量检索](blog/posts/2026-10-28-Pinecone-发布-pg_pinecone-在-Postgres-中实现原生高性能向量检索.md)
@@ -4576,6 +4590,10 @@ title: 标签浏览
 ## ROS2
 
 - [基于OpenArm的实验室移动操作之表征交接](blog/posts/2026-08-11-基于OpenArm的实验室移动操作之表征交接.md)
+
+## RP2350
+
+- [深入理解 RP2350 的 DMA 数据请求机制](blog/posts/2026-12-09-深入理解-RP2350-的-DMA-数据请求机制.md)
 
 ## RRF融合
 
@@ -5145,6 +5163,7 @@ title: 标签浏览
 ## Splash Attention
 
 - [MaxText 推出上下文并行技术：在 TPU 上实现数百万 Token 级别长上下文训练](blog/posts/2026-11-11-MaxText-推出上下文并行技术-在-TPU-上实现长上下文训练.md)
+- [在 Ironwood (TPU v7x) 上用 JAX 与 XLA 优化 Splash Attention](blog/posts/2026-12-09-在-Ironwood-TPU-v7x-上用-JAX-与-XLA-优化-Splash-Attention.md)
 
 ## Stable Audio Open
 
@@ -5284,6 +5303,10 @@ title: 标签浏览
 - [Google Cloud Pathways 运行时在 GKE 上正式商用：为超大规模 TPU 集群打造统一控制平面](blog/posts/2026-11-11-Google-Cloud-Pathways-运行时在-GKE-上正式商用.md)
 - [在 TPU 上实现位级零误差的同策略强化学习](blog/posts/2026-11-17-在-TPU-上实现位级零误差的同策略强化学习.md)
 - [Google TPU7x Ironwood 八千卡规模训练 DeepSeek-V3 基准实测](blog/posts/2026-12-01-Google-TPU7x-Ironwood-八千卡规模训练-DeepSeek-V3-基准实测.md)
+
+## TPU v7x
+
+- [在 Ironwood (TPU v7x) 上用 JAX 与 XLA 优化 Splash Attention](blog/posts/2026-12-09-在-Ironwood-TPU-v7x-上用-JAX-与-XLA-优化-Splash-Attention.md)
 
 ## TRL
 
@@ -5861,6 +5884,7 @@ title: 标签浏览
 ## XLA
 
 - [XLA 实战一线：超大规模 TPU 工作负载下的编译器正确性保障](blog/posts/2026-11-04-XLA实战经验-超大规模TPU工作负载下的编译器正确性保障.md)
+- [在 Ironwood (TPU v7x) 上用 JAX 与 XLA 优化 Splash Attention](blog/posts/2026-12-09-在-Ironwood-TPU-v7x-上用-JAX-与-XLA-优化-Splash-Attention.md)
 
 ## YAML
 
@@ -13292,6 +13316,7 @@ title: 标签浏览
 - [在 NTP 诞生之前：Daytime 与 Time 协议的前世今生](blog/posts/2026-09-01-在 NTP 诞生之前：Daytime 与 Time 协议的前世今生.md)
 - [逆向实战：借助 AI 破解并修复 Altera Quartus Linux jtagd 守护进程长达八年的隐蔽 Bug](blog/posts/2026-10-04-逆向实战-借助-AI-破解并修复-Altera-Quartus-Linux-jtagd-守护进程长达八年的隐蔽-Bug.md)
 - [利用大模型将 Rockbox 固件移植到 9 美元 AliExpress MP3 播放器](blog/posts/2026-11-22-利用大模型将-Rockbox-固件移植到-9-美元-AliExpress-MP3-播放器.md)
+- [深入理解 RP2350 的 DMA 数据请求机制](blog/posts/2026-12-09-深入理解-RP2350-的-DMA-数据请求机制.md)
 
 ## 嵌入式系统
 
@@ -14434,6 +14459,10 @@ title: 标签浏览
 ## 循证研究
 
 - [基于循证的科学问题发现：融合历史回测的框架](blog/posts/2026-08-14-基于循证的科学问题发现：融合历史回测的框架.md)
+
+## 微代码
+
+- [深入 Intel 8087 芯片内部：揭秘对数运算算法](blog/posts/2026-12-09-深入-Intel-8087-芯片内部-揭秘对数运算算法.md)
 
 ## 微分几何
 
@@ -15857,6 +15886,10 @@ title: 标签浏览
 ## 数值推理
 
 - [LLaMA 3.1 8B 中结构感知数值推理的机理可解释性研究](blog/posts/2026-08-21-LLaMA 3.1 8B 中结构感知数值推理的机理可解释性研究.md)
+
+## 数值算法
+
+- [深入 Intel 8087 芯片内部：揭秘对数运算算法](blog/posts/2026-12-09-深入-Intel-8087-芯片内部-揭秘对数运算算法.md)
 
 ## 数值计算
 
@@ -23410,6 +23443,10 @@ title: 标签浏览
 - [借助 Model Explorer 为定制端侧编译器引入可视化计算图调试](blog/posts/2026-10-21-借助-Model-Explorer-为定制端侧编译器引入可视化计算图调试.md)
 - [C 与 C++ 的抉择：为何编译器优先选择极致性能而非程序正确性](blog/posts/2026-11-06-C-与-Cpp-的抉择-为何编译器优先选择极致性能而非程序正确性.md)
 - [TinyGo 降临节特辑：深入解析 //go:inline 函数内联机制](blog/posts/2026-12-08-TinyGo-降临节特辑-深入解析-go-inline-函数内联机制.md)
+
+## 编译器协同设计
+
+- [在 Ironwood (TPU v7x) 上用 JAX 与 XLA 优化 Splash Attention](blog/posts/2026-12-09-在-Ironwood-TPU-v7x-上用-JAX-与-XLA-优化-Splash-Attention.md)
 
 ## 编译器技术
 

@@ -4,6 +4,9 @@
 
 ## 2026-12
 
+- **2026-12-09**: [深入 Intel 8087 芯片内部：揭秘对数运算算法](blog/posts/2026-12-09-深入-Intel-8087-芯片内部-揭秘对数运算算法.md)
+- **2026-12-09**: [在 Ironwood (TPU v7x) 上用 JAX 与 XLA 优化 Splash Attention](blog/posts/2026-12-09-在-Ironwood-TPU-v7x-上用-JAX-与-XLA-优化-Splash-Attention.md)
+- **2026-12-09**: [深入理解 RP2350 的 DMA 数据请求机制](blog/posts/2026-12-09-深入理解-RP2350-的-DMA-数据请求机制.md)
 - **2026-12-08**: [人人可用的 Harness 适配器现已全面到来](blog/posts/2026-12-08-人人可用的-Harness-适配器现已全面到来.md)
 - **2026-12-08**: [TinyGo 降临节特辑：深入解析 //go:inline 函数内联机制](blog/posts/2026-12-08-TinyGo-降临节特辑-深入解析-go-inline-函数内联机制.md)
 - **2026-12-08**: [更优雅地刻画 LSM 树：解决删除与 MVCC 下的性能退化难题](blog/posts/2026-12-08-更优雅地刻画-LSM-树-解决删除与-MVCC-下的性能退化难题.md)
