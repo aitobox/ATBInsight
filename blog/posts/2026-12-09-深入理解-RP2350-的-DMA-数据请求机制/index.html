@@ -1,0 +1,830 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-09-%E6%B7%B1%E5%85%A5%E7%90%86%E8%A7%A3-RP2350-%E7%9A%84-DMA-%E6%95%B0%E6%8D%AE%E8%AF%B7%E6%B1%82%E6%9C%BA%E5%88%B6/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>深入理解 RP2350 的 DMA 数据请求机制 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#rp2350-dma" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              深入理解 RP2350 的 DMA 数据请求机制
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="rp2350-dma">深入理解 RP2350 的 DMA 数据请求机制</h1>
+<blockquote>
+<h1 id="making-sense-of-rp2350-dma-data-requests">Making Sense of RP2350 DMA Data Requests</h1>
+</blockquote>
+<h3 id="_1">文章背景与核心概要</h3>
+<p>作为 Raspberry Pi 新一代微控制器 RP2350 的核心外设之一，直接内存访问 (Direct Memory Access, DMA) 控制器采用了基于“信用”的数据请求 (Data Request, DREQ) 机制来协调高速数据搬运。然而，官方数据手册对多通道共享 DREQ 的限制以及调试寄存器的行为描述语焉不详，甚至有些自相矛盾。为了揭开底层真相，作者在 Pico 2 开发板上搭建了一套精准到单个时钟周期 (Clock Cycle) 的测试框架，对 DMA 控制器的 6 位信用计数器 (Credit Counter) 进行了系统性实测。实验不仅澄清了定时器、硬件队列、握手同步以及通道链式触发的真实硬件行为，还展示了如何巧妙利用这些底层特性来消除队列延迟。</p>
+<hr />
+<h2 id="_2">核心摘要</h2>
+<blockquote>
+<h2 id="summary">Summary</h2>
+</blockquote>
+<p>本文深入探讨了 RP2350 微控制器 (Microcontroller) 内部 DMA 控制器的工作原理，重点聚焦于其基于信用机制的 <strong>DREQ</strong> 方案。由于官方数据手册的表述存在诸多含糊之处——尤其是关于多个通道共享 DREQ 的限制以及调试寄存器的真实行为——作者在 Pico 2 开发板上搭建了一套精确到单个时钟周期的测试框架。</p>
+<blockquote>
+<p>This article explores the inner workings of the Direct Memory Access (DMA) controller on the RP2350 microcontroller, specifically focusing on its credit-based <strong>Data Request (DREQ)</strong> scheme. Finding the official datasheet ambiguous—particularly regarding restrictions on sharing DREQs and the behavior of debugging registers—the author set up a cycle-accurate testing framework on a Pico 2 board.</p>
+</blockquote>
+<p>通过一系列实证测试，本文彻底厘清了定时器、先进先出 (First-In, First-Out, FIFO) 硬件队列、握手信号以及通道链式触发 (Chaining) 是如何与 DMA 控制器的 6 位信用计数器交互的。最后，文章还展示了如何将这些底层硬件机制投入实战，例如通过巧妙操控 DREQ 信用值来降低 FIFO 队列的延迟。</p>
+<blockquote>
+<p>Through empirical investigation, the article demystifies how timers, FIFOs, handshakes, and channel chaining interact with the DMA controller's 6-bit credit counters. Finally, it demonstrates how this low-level understanding can be harnessed practically, such as reducing FIFO latency by manipulating DREQ credits.</p>
+</blockquote>
+<hr />
+<h2 id="_3">引言</h2>
+<blockquote>
+<h2 id="introduction">Introduction</h2>
+</blockquote>
+<p><img alt="RP2350 microcontroller" src="../rp2350.jpg" /></p>
+<p>RP2350 微控制器内置了一套功能强大的 DMA 控制器，专门负责在外设与内存之间高速搬运数据。当从串口等外设读取数据或向其写入数据时，DMA 控制器必须耐心等待，直到外设中有数据可读，或者外设已准备好接收新数据为止。</p>
+<blockquote>
+<p>The RP2350 microcontroller features a powerful DMA controller for shuffling data between peripherals and memory. When reading from or writing to a peripheral (like a serial port), the DMA controller must wait until data is available or the peripheral is ready to accept new data.</p>
+</blockquote>
+<p>数据手册在 12.6.4.2 节中介绍称，DMA 控制器采用了一套<em>基于信用的数据请求方案</em>来协调这一过程。然而，这一节的描述读起来既含糊不清，又隐隐有些自相矛盾。手册一边警告说 <em>“多个通道绝不能连接到同一个 DREQ”</em>，转头却又建议将两个通道串联成乒乓配置 (Ping-Pong Configuration) ——而这恰恰意味着它们必须共用同一个 DREQ。为什么这种用法反而是被允许的呢？</p>
+<blockquote>
+<p>The datasheet explains that the DMA controller handles this using a <em>credit-based data request (DREQ) scheme</em> (Section 12.6.4.2). However, this section feels murky and somewhat self-contradictory. It warns that <em>“multiple channels must not be connected to the same DREQ,”</em> but later suggests that two channels can be chained in a ping-pong configuration—which implies they use the same DREQ. Why is this allowed?</p>
+</blockquote>
+<p>除此之外，手册里还留下了不少未解之谜。比如 <code>CHx_DBG_CTDREQ</code> 寄存器，文档只含糊地提了一句它似乎能 <em>“促使通道重新发起 DREQ 握手”</em> (第 12.6.10 节)，至于具体怎么回事则只字未提。</p>
+<blockquote>
+<p>Other loose ends include the <code>CHx_DBG_CTDREQ</code> registers, which supposedly <em>“cause channel[s] to re-initiate DREQ handshake”</em> (Section 12.6.10), with no further explanation.</p>
+<p><em>我非常想搞清楚 RP2350 在一系列边界场景下究竟会作何反应，比如在 CPU 访问与 DMA 驱动访问外设之间切换、用各种富有创意的方式串联通道、动态调整可编程输入输出 (Programmable I/O, PIO) 的 FIFO 队列大小，或者用一个 PIO 状态机来控制并未直接从该 PIO 读取数据的 DMA 通道的传输节奏。遗憾的是，这些关键细节都无法从现有文档中推演出来。</em></p>
+<p>💬 [原文引用 / Original Quote]:
+<em>I wanted to understand how the RP2350 would behave in a number of corner cases, such as switching between CPU- and DMA-driven access to peripherals, chaining together channels in creative ways, reconfiguring the size of a PIO FIFO, or using a PIO state machine to control the pacing of a DMA channel that didn't read directly from the PIO. None of this could be inferred from the available documentation.</em></p>
+</blockquote>
+<p>既然文档说不清，那就用实测说话！我搭建了一套实验测试框架，逐个时钟周期地追踪 DREQ 机制的真实表现。最终的发现既出人意料，又极具启发性。</p>
+<blockquote>
+<p>When in doubt, measure! I wired up a test framework to investigate the cycle-by-cycle behavior of the DREQ mechanism. The findings were both surprising and illuminating.</p>
+</blockquote>
+<hr />
+<h2 id="_4">已知的基准事实</h2>
+<blockquote>
+<h2 id="what-we-know">What We Know</h2>
+</blockquote>
+<p>RP2350 的许多外设都通过硬件 <strong>FIFO</strong> 队列来收发和缓冲数据字。由于 DMA 控制器内部存在流水线 (Pipelining) 设计，传统的“急停”信号在硬件实现上很不现实，因此外设转而向 DMA 发送被称为<em>数据请求信用 (Data Request Credits)</em> 的“放行”信号，每份信用对应授权一次数据传输。</p>
+<blockquote>
+<p>Many RP2350 peripherals communicate via First-In, First-Out (<strong>FIFO</strong>) hardware queues that buffer data words. Instead of a traditional stop signal (which is impractical due to DMA pipelining), peripherals send go-ahead signals called <em>data request credits</em>. Each credit authorizes one transfer.</p>
+</blockquote>
+<ul>
+<li><strong>向外设写入数据时：</strong> 信用数量代表输出 FIFO 中当前还有多少空闲槽位。</li>
+<li><strong>从外设读取数据时：</strong> 信用数量代表输入 FIFO 中当前已存放了多少个待读数据字。</li>
+<li><strong>定时器触发场景：</strong> 信用信号会由定时器按固定周期源源不断地发出 (例如用于音频采样数据的定时生成)。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Writing to a peripheral:</strong> Credits indicate available slots in the outgoing FIFO.</li>
+<li><strong>Reading from a peripheral:</strong> Credits indicate the presence of data words in the incoming FIFO.</li>
+<li><strong>Timers:</strong> Credits arrive periodically from a timer (e.g., for audio sample generation).</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="_5">我们能做出的合理推演</h2>
+<blockquote>
+<h2 id="what-we-can-deduce">What We Can Deduce</h2>
+</blockquote>
+<p>假设数据请求信号是通过单根信号线传输的，我们可以构建这样一个系统模型：在 DREQ 信号线处于高电平的每一个时钟周期里，DMA 通道内部的 6 位信用计数器都会加 1；每当执行一次数据传输，计数器就减 1；而一旦计数器归零，传输就会被暂停。</p>
+<blockquote>
+<p>Assuming data requests travel over a single wire, we can model the system: on every clock cycle that the DREQ line is high, an internal 6-bit credit counter in the DMA channel increments. When a transfer occurs, the counter decrements. If the counter reaches zero, transfers are inhibited.</p>
+</blockquote>
+<p>然而，官方文档并没有解释清楚一个关键问题：在初始启动时，这个 6 位计数器究竟是如何与外设 FIFO 的实际水位完成同步的？为了揭开谜底，我们只能靠实验一探究竟。</p>
+<blockquote>
+<p>However, the documentation doesn't explain how the 6-bit counter initially synchronizes with the actual FIFO level. We had to use an experimental approach to find out.</p>
+</blockquote>
+<hr />
+<h2 id="_6">实验装置与测试方法</h2>
+<blockquote>
+<h2 id="apparatus">Apparatus</h2>
+</blockquote>
+<p><img alt="Pico 2 board" src="../pico2.jpg" /></p>
+<p>本次测试使用了一块 Pico 2 开发板 (搭载 A2 修订版芯片)，仅启用单颗 CPU 核心并运行在 RISC-V 模式下；为了避免片上执行 (Execute-In-Place, XIP) 缓存未命中带来的时序干扰，我将测试代码全部隔离运行在 SRAM 中。</p>
+<blockquote>
+<p>Using a Pico 2 board (revision A2 chip) running RISC-V mode on a single CPU core, I isolated the test code in SRAM to avoid XIP cache misses.</p>
+</blockquote>
+<p>我利用对执行时间高度敏感的汇编指令序列，连续 16 个时钟周期不间断地监测 <code>CH0_DBG_CTDREQ</code> 寄存器的数值变化：</p>
+<blockquote>
+<p>I monitored the <code>CH0_DBG_CTDREQ</code> register across 16 consecutive clock cycles using time-critical instructions:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code>        lw      s0, 0(a6)
+        lw      s1, 0(a6)
+        lw      s2, 0(a6)
+        lw      s3, 0(a6)
+        lw      s4, 0(a6)
+        lw      s5, 0(a6)
+        lw      s6, 0(a6)
+        lw      s7, 0(a6)
+        lw      s8, 0(a6)
+        lw      t0, 0(a6)
+        lw      t1, 0(a6)
+        lw      t2, 0(a6)
+        lw      t3, 0(a6)
+        lw      t4, 0(a6)
+        lw      t5, 0(a6)
+        lw      t6, 0(a6)
+</code></pre></div>
+<p>通过配置另一个辅助 DMA 通道去<em>链式触发</em>通道 0，我就能精准控制在一连串采样指令的中间时刻，触发一次真正的 DMA 任务。</p>
+<blockquote>
+<p>By configuring a secondary DMA channel to <em>chain</em> to Channel 0, I could precisely trigger a DMA job in the middle of this sequence.</p>
+</blockquote>
+<hr />
+<h2 id="_7">发现一：定时器完全不受通道状态干扰</h2>
+<blockquote>
+<h2 id="first-finding-timers-are-unperturbed">First Finding: Timers Are Unperturbed</h2>
+</blockquote>
+<p>当把 DREQ 配置为永久有效模式 (<code>0x3f</code>) 时，即便 DMA 通道本身处于禁用状态，信用计数器依然会持续递增：</p>
+<blockquote>
+<p>Using the permanent DREQ setting (<code>0x3f</code>), the counter increments continuously even when the channel is disabled:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code>Run 00: 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16
+Run 01: 3f 3f 3f 3f 3f 3f 3f 3f 3f 3f 3f 3f 3f 3f 3f 3f
+</code></pre></div>
+<blockquote>
+<p><strong>观察发现：</strong> 只要选中了基于定时器或永久有效的 DREQ 源，哪怕 DMA 通道尚未启用，数据请求信用也会按固定节奏源源不断地送达。</p>
+<p>💬 [原文引用 / Original Quote]:
+<strong>Observation:</strong> As soon as a timer-based or permanent DREQ is selected, data request credits arrive at a regular pace even if the DMA channel is disabled.</p>
+</blockquote>
+<ul>
+<li>通过写入 <code>CH0_DBG_CTDREQ</code> <strong>清零计数器</strong>，并不会影响步调定时器的运行，下一个时钟节拍仍会准时到来。</li>
+<li><strong>触发通道开始传输</strong>会清零其自身的计数器，但同样不会打乱底层定时器的既有节奏。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Clearing the counter</strong> via <code>CH0_DBG_CTDREQ</code> has no effect on the pacing timer; the next tick arrives right on schedule.</li>
+<li><strong>Triggering a channel</strong> clears its counter, but does not disrupt the underlying timer.</li>
+</ul>
+<p><strong>实用结论：</strong> 尽管数据手册发出了警告，但实际上无论是外部的脉宽调制 (Pulse Width Modulation, PWM) 切片还是内部 DMA 步调定时器，都可以放心地同时连接到多个 DMA 通道，因为它们根本不会受到各通道操作行为的干扰。</p>
+<p>💬 [原文引用 / Original Quote]:
+<strong>Useful Conclusion:</strong> Despite what the datasheet says, timers (external PWM slices or internal DMA pacing timers) can safely be connected to multiple channels because they are completely unperturbed by channel actions.</p>
+</blockquote>
+<hr />
+<h2 id="fifo">发现二：FIFO 仅上报增量变化</h2>
+<blockquote>
+<h2 id="second-finding-fifos-report-incremental-changes">Second Finding: FIFOs Report Incremental Changes</h2>
+</blockquote>
+<p>当通道连接到 PIO 的接收 (Rx) 或发送 (Tx) FIFO 时，无论 DMA 通道是否处于激活状态，只要有数据被压入或拉出 FIFO，计数器就会随之逐次递增。</p>
+<blockquote>
+<p>When connected to a PIO Rx or Tx FIFO, the counter increments incrementally as data is pushed or pulled, regardless of whether the DMA channel is active.</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code>Run 00: 00 00 00 00 00 -- 00 01 01 01 01 01 01 01 01 01
+Run 01: 01 01 01 01 01 -- 01 02 02 02 02 02 02 02 02 02
+</code></pre></div>
+<p><em>(注：<code>--</code> 表示在那个时钟周期内发生了一次写操作。)</em></p>
+<blockquote>
+<p><em>(Note: <code>--</code> represents a write operation during that clock cycle).</em></p>
+</blockquote>
+<p>不过，这种“增量上报”机制依然无法解释：DMA 控制器在刚启动时，究竟是怎么得知 FIFO <em>初始</em>水位的？</p>
+<blockquote>
+<p>However, this incremental reporting doesn't explain how the DMA controller learns the <em>initial</em> FIFO levels upon startup.</p>
+</blockquote>
+<hr />
+<h2 id="_8">发现三：隐藏的初始化握手协议</h2>
+<blockquote>
+<h2 id="third-finding-the-secret-handshake">Third Finding: The Secret Handshake</h2>
+</blockquote>
+<p>当连接一个空的 PIO Tx FIFO 并触发 DMA 通道时，硬件内部会执行一次隐秘的握手流程：</p>
+<blockquote>
+<p>When an empty PIO Tx FIFO is connected and the channel is triggered, a handshake sequence occurs:</p>
+</blockquote>
+<p><img alt="From the RP2350 Datasheet" src="../dreq1.png" /></p>
+<p><em>摘自 RP2350 数据手册 (2026 年 11 月)。</em></p>
+<blockquote>
+<p><p class="stamp">From the RP2350 Datasheet (November 2026).</p></p>
+</blockquote>
+<div class="highlight"><pre><span></span><code>Run 00: 00 00 00 00 01 02 03 04 04 04 04 04 04 04 04 04
+Run 01: 04 04 00 00 01 02 03 04 04 04 04 04 04 04 04 04
+</code></pre></div>
+<blockquote>
+<p><strong>观察发现：</strong> 当一个 DMA 通道被触发时，与之相连的外设会连续发出一串脉冲式的 DREQ 信用 (每个时钟周期发送 1 个信用)，以此向 DMA 通报自己当前的初始状态。</p>
+<p>💬 [原文引用 / Original Quote]:
+<strong>Observation:</strong> When a channel is triggered, the connected peripheral transmits a burst of DREQ credits (one per clock cycle) to communicate its current state.</p>
+</blockquote>
+<ul>
+<li><strong>Rx FIFO</strong> 发送的脉冲数量，代表队列中当前已经存放了多少个数据字。</li>
+<li><strong>Tx FIFO</strong> 发送的脉冲数量，代表队列中当前还有多少个空闲槽位可用。</li>
+<li>直接向 <code>CH0_DBG_CTDREQ</code> 写入数据虽然能清空计数器，但<strong>并不会</strong>发起一次新的 DREQ 握手。只有真正触发通道运行，才会启动这一握手过程。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Rx FIFOs</strong> indicate the number of words already present.</li>
+<li><strong>Tx FIFOs</strong> indicate the number of free slots available.</li>
+<li>Writing directly to <code>CH0_DBG_CTDREQ</code> clears the counter, but <strong>does not</strong> initiate a DREQ handshake. Triggering the channel is required.</li>
+</ul>
+<p><strong>实用结论：</strong> 只要你能确保外设实际承受的访问次数不超过 DREQ 信用所授权的额度，多个通道完全可以共享同一个 DREQ——前提是其中只能有<em>一个</em>通道去真正读写该 FIFO，而其他通道则可以利用这路节拍信号来驱动内存到内存的数据搬运，或者执行互不相关的传输任务。</p>
+<p>💬 [原文引用 / Original Quote]:
+<strong>Useful Conclusion:</strong> While you must ensure a peripheral sees no more accesses than authorized via DREQ credits, multiple channels can share a DREQ as long as only <em>one</em> of them accesses the FIFO. Other channels can use the pacing signal for memory-to-memory or unrelated transfers.</p>
+</blockquote>
+<hr />
+<h2 id="fifo_1">发现四：不支持动态清空与调整 FIFO 容量</h2>
+<blockquote>
+<h2 id="fourth-finding-clearing-and-resizing-is-unsupported">Fourth Finding: Clearing and Resizing Is Unsupported</h2>
+</blockquote>
+<p>在 DMA 任务正在运行的过程中动态修改 PIO FIFO 的容量配置，这一变化<strong>不会</strong>同步传递给当前活跃的信用计数器。外设只会在<em>握手发起的那一瞬间</em>锁存当前的 FIFO 大小。</p>
+<blockquote>
+<p>Changing a PIO FIFO's size configuration dynamically while a DMA job is running is <strong>not</strong> communicated to the active credit counter. The peripheral latches the FIFO size <em>at the time the handshake is initiated</em>.</p>
+<p><strong>观察发现：</strong> 在 DMA 任务执行期间调整 PIO FIFO 的大小，对 6 位信用计数器没有任何影响。</p>
+<p>💬 [原文引用 / Original Quote]:
+<strong>Observation:</strong> Changing the PIO FIFO size during an ongoing DMA job has no effect on the 6-bit credit counter.</p>
+</blockquote>
+<hr />
+<h2 id="_9">发现五：链式触发毫无毛刺</h2>
+<blockquote>
+<h2 id="fifth-finding-chaining-is-glitch-free">Fifth Finding: Chaining Is Glitch-Free</h2>
+</blockquote>
+<p>如果让互相链式触发的多个通道共用同一个 DREQ，会不会引发竞态条件 (Race Condition)？芯片勘误表 (Erratum) RP2350-E8 给出了明确说明：<em>“<code>CHAIN_TO</code> 链式触发发生在该通道最后一次写操作完成的那一个时钟周期。”</em></p>
+<blockquote>
+<p>Will sharing a DREQ across chained channels cause race conditions? Erratum RP2350-E8 clarifies: <em>“The CHAIN_TO takes place on the cycle where the channel's last write completes.”</em></p>
+</blockquote>
+<p>通过对较慢的高级外设总线 (Advanced Peripheral Bus, APB) 写操作进行实测，我验证了 DMA 通道确实会老老实实等到最后一次传输彻底完成，才会去触发下一个通道。</p>
+<blockquote>
+<p>Testing slower APB writes confirmed that a DMA channel waits until its last transfer has completely finished before triggering the next channel.</p>
+<p><strong>实用结论：</strong> 多个链式串联的通道 (比如经典的乒乓双缓冲架构) 完全可以安全地共享同一个 DREQ。同理，自己链式触发自己的单通道循环模式也同样安全可靠。</p>
+<p>💬 [原文引用 / Original Quote]:
+<strong>Useful Conclusion:</strong> It is completely safe for multiple chained channels (such as in a ping-pong setup) to share the same DREQ. Self-triggering channels are similarly safe.</p>
+</blockquote>
+<hr />
+<h2 id="fifo_2">巧妙应用：动手降低 FIFO 延迟</h2>
+<blockquote>
+<h2 id="getting-creative-reducing-fifo-latency">Getting Creative: Reducing FIFO Latency</h2>
+</blockquote>
+<p>掌握了这些底层的硬件机制，我们就能在实际工程中优化数据流了。举例来说，如果你想通过 PIO FIFO 实时读取模数转换器 (Analog-to-Digital Converter, ADC) 或 PWM 的当前数值，通常不得不先丢弃前面积压的 4 个过期读数，才能拿到最新的那一个。</p>
+<blockquote>
+<p>With this deep hardware knowledge, we can optimize real-world workflows. For example, if you want to read a live ADC or PWM value through a PIO FIFO, you normally have to discard 4 stale readings before getting a fresh one.</p>
+</blockquote>
+<p>只要给 DMA 控制器一点小小的“障眼法”，就能大幅缩短这个过程：</p>
+<blockquote>
+<p>By tricking the DMA controller, you can shorten this process:</p>
+</blockquote>
+<ol>
+<li>利用无限传输模式 (<code>TRANS_COUNT = -1</code>) 让 DMA 先把 FIFO 填满 4 个数值。</li>
+<li>临时将该通道的 DREQ 源切换到一个闲置未用的信号源上。</li>
+<li>指示 PIO 从 FIFO 中拉取并丢弃 3 个数据字——在此期间，由于接收不到增量信号，DMA 信用计数器始终稳稳锁死在零。</li>
+<li>随后将通道切换回原本真实的 DREQ 信号源。</li>
+</ol>
+<blockquote>
+<ol>
+<li>Fill the FIFO with 4 values using an infinite DMA transfer (<code>TRANS_COUNT = -1</code>).</li>
+<li>Temporarily switch the channel's DREQ to an unused source.</li>
+<li>Instruct the PIO to pull 3 words, discarding them while the DMA counter stays locked at zero.</li>
+<li>Switch back to the real DREQ source.</li>
+</ol>
+<p><strong>实用结论：</strong> 你可以通过对 DMA 控制器“隐藏”部分 DREQ 信用信号，来有效降低 FIFO 延迟。</p>
+<p>💬 [原文引用 / Original Quote]:
+<strong>Useful Conclusion:</strong> You can reduce FIFO latency by hiding DREQ credits from the DMA controller.</p>
+</blockquote>
+<p>哪怕某些行为 (比如向 <code>CHx_DBG_CTDREQ</code> 写入数据无法自行发起握手) 属于未写入文档的硬件怪癖甚至微小缺陷，芯片一旦流片就已成定局。真正吃透这些底层脾气，反而能让开发者对硬件实现稳如磐石的精准掌控。</p>
+<blockquote>
+<p>Even if certain behaviors (like <code>CHx_DBG_CTDREQ</code> not initiating handshakes on its own) are undocumented quirks or minor bugs, silicon design is set in stone. Understanding these quirks gives developers reliable, rock-solid control over the hardware.</p>
+</blockquote>
+<hr />
+<p>发布于 2026 年 12 月 7 日 星期一 22:38</p>
+<blockquote>
+<p>Posted Monday 7-Dec-2026 22:38</p>
+</blockquote>
+<h3 id="_10">评论讨论</h3>
+<blockquote>
+<h3 id="discuss-this-page">Discuss this page</h3>
+<p><strong>Anonymous</strong> <em>(2026 年 12 月 8 日 星期二 21:49)</em><br />
+好文章！不过有一点我不太完全赞同……我觉得面对“重新同步请求”信号线时必须极其小心。第一个通道确实能把自己的计数器同步好，但等到第二个通道被触发时，它会发起另一次重新同步请求，这就会导致第一个通道白白多看到额外的 Token……</p>
+<p>💬 [原文引用 / Original Quote]:
+<strong>Anonymous</strong> <em>(Tue 8-Dec-2026 21:49)</em><br />
+Great article! Just one thing I don't fully agree with... I think you have to be extremely careful about the "resynchronization request" line. The first channel will synchronize its counter just fine, but when the second channel is triggered, it will request another resynchronization, causing the first channel to see extra tokens...</p>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">RP2350</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">DMA</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">Pico 2</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">嵌入式开发</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>

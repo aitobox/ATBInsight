@@ -1,0 +1,688 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-09-%E6%B7%B1%E5%85%A5-Intel-8087-%E8%8A%AF%E7%89%87%E5%86%85%E9%83%A8-%E6%8F%AD%E7%A7%98%E5%AF%B9%E6%95%B0%E8%BF%90%E7%AE%97%E7%AE%97%E6%B3%95/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>深入 Intel 8087 芯片内部：揭秘对数运算算法 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#intel-8087" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              深入 Intel 8087 芯片内部：揭秘对数运算算法
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="intel-8087">深入 Intel 8087 芯片内部：揭秘对数运算算法</h1>
+<blockquote>
+<h1 id="inside-the-intel-8087-chip-logarithm-algorithms">Inside the Intel 8087 Chip: Logarithm Algorithms</h1>
+</blockquote>
+<h3 id="_1">文章背景与核心概要</h3>
+<p>1980 年，Intel 推出了具有里程碑意义的 8087 浮点协处理器 (Floating-Point Coprocessor)，一举将数值计算速度提升了百倍。在那个晶体管资源极其有限的年代，芯片设计师如何在严苛的硬件约束下实现高精度的对数运算？通过对 8087 芯片裸片 (Die) 与微代码 (Microcode) 的逆向工程 (Reverse Engineering)，研究者还原了其内部精妙的混合算法：它既追溯至 17 世纪 Henry Briggs 提出的“基数法” (Radix Method)，又巧妙融合了现代 CORDIC 风格的伪除法 (Pseudo-division) 与 Padé 有理多项式逼近 (Padé Polynomial Approximation)。这一极具工程智慧的设计，也为后来 IEEE 754 浮点标准的确立奠定了坚实基础。</p>
+<hr />
+<h3 id="_2">核心摘要</h3>
+<blockquote>
+<h3 id="summary">Summary</h3>
+</blockquote>
+<p>1980 年，Intel 推出了革命性的 8087 浮点协处理器，一举将数值计算速度提升了 100 倍。本文将带你深入探索 8087 对数指令 (<code>FYL2X</code> 与 <code>FYL2XP1</code>) 背后复杂的微代码与硬件架构。通过对这颗芯片的裸片和微代码进行逆向工程，我们揭开了一套精妙的混合算法：它巧妙融合了可追溯至 1617 年 Henry Briggs 提出的经典“基数法”、现代 CORDIC 风格的伪除法，以及 Padé 多项式逼近，从而实现了极高精度的对数运算。</p>
+<blockquote>
+<p>In 1980, Intel released the 8087 floating-point coprocessor, a revolutionary chip that accelerated numerical calculations by a factor of 100. This article explores the complex microcode and hardware architecture behind the 8087's logarithm instructions (<code>FYL2X</code> and <code>FYL2XP1</code>). By reverse-engineering the chip's die and microcode, we uncover a sophisticated hybrid algorithm that combines the historical "radix method" (dating back to Henry Briggs in 1617) with modern CORDIC-style pseudo-division and Padé polynomial approximations to achieve high-precision results.</p>
+</blockquote>
+<hr />
+<h2 id="8087">8087 架构与对数运算的复杂性</h2>
+<blockquote>
+<h2 id="the-8087-architecture-and-logarithm-complexity">The 8087 Architecture and Logarithm Complexity</h2>
+</blockquote>
+<p>8087 专为处理超越函数 (Transcendental Function) 而生——这类函数无法仅靠加减乘除等基本算术运算求得。在那个硬件资源极其有限的年代，芯片设计师必须想方设法在有限的晶体管规模与运算速度之间寻找平衡。最终打磨出的对数指令堪称整颗芯片上最复杂的指令，它们动用了专用的数据通路 (Datapath)、一个 69 位加法器，以及容量高达 1648 条指令的微代码 ROM。</p>
+<blockquote>
+<p>The 8087 was designed to handle transcendental functions, which cannot be computed via elementary operations. The designers faced the challenge of balancing speed with the limited hardware of the era. The resulting logarithm instructions are the most complex on the chip, utilizing a dedicated datapath, a 69-bit adder, and a 1648-instruction microcode ROM.</p>
+</blockquote>
+<p><a href="https://static.righto.com/images/8087-log/8087-datapath-zoom-diagram2.jpg" rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank"><img alt="A close-up of the 8087's datapath, showing functional blocks that are used by the logarithm instructions. Click this image (or any other) for a larger version." height="730" src=".././images/cbadde930a3a.jpg" title="A close-up of the 8087's datapath, showing functional blocks that are used by the logarithm instructions. Click this image (or any other) for a larger version." width="600" loading="lazy"/></a></p>
+<hr />
+<h2 id="_3">算法背后的历史渊源</h2>
+<blockquote>
+<h2 id="the-history-behind-the-algorithm">The History Behind the Algorithm</h2>
+</blockquote>
+<p>8087 所采用的计算方法并非凭空而来，而是植根于数百年来的数学演进之中：</p>
+<blockquote>
+<p>The 8087's approach is rooted in centuries of mathematical evolution:</p>
+</blockquote>
+<ul>
+<li><strong>Henry Briggs (1617)：</strong> 提出了“基数法”，通过将数值分解为多个 <span class="arithmatex">\(1+q_i/10^i\)</span> 形式的因子，把复杂的对数运算简化为纯粹的加法。</li>
+<li><strong>Jack Volder (1956)：</strong> 为 B-58 Hustler 轰炸机发明了 CORDIC 算法，仅靠移位 (Bit-shift) 与加法操作就能高效计算三角函数。</li>
+<li><strong>John Meggitt (1962)：</strong> 将上述思想进一步提炼为伪除法与“伪乘法” (Pseudo-multiplication)，而 8087 正是将这套方法改造并应用到了二进制算术中。</li>
+<li><strong>与 Richard Feynman 的渊源：</strong> 尽管坊间传闻是 Richard Feynman 在 Los Alamos 发明了这套算法，但现有证据表明这更像是一个以讹传讹的都市传说。Feynman 当年使用的是十进制会计计算器 (Decimal Accounting Machine)，他很可能是在很久之后才接触到这一算法的——毕竟到了 20 世纪 80 年代，它早已在计算机科学文献中得到了详尽的记载。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Henry Briggs (1617):</strong> Developed the "radix method," decomposing numbers into factors of <span class="arithmatex">\(1+q_i/10^i\)</span> to compute logs via simple addition.</li>
+<li><strong>Jack Volder (1956):</strong> Invented CORDIC for the B-58 Hustler, using bit-shifts and adds to compute trigonometric functions.</li>
+<li><strong>John Meggitt (1962):</strong> Refined these ideas into "pseudo-division" and "pseudo-multiplication," which the 8087 adapted for binary arithmetic.</li>
+<li><strong>The Feynman Connection:</strong> While some claim Richard Feynman invented this algorithm at Los Alamos, evidence suggests this is a myth. Feynman worked with decimal accounting machines and likely encountered the algorithm much later, as it was already well-documented in computer science literature by the 1980s.</li>
+</ul>
+</blockquote>
+<p><a href="https://static.righto.com/images/8087-log/briggs.jpg" rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank"><img alt="A short section from Briggs' 1617 log table Logarithmorum chilias prima." height="115" src=".././images/b66515e7ee38.jpg" title="A short section from Briggs' 1617 log table Logarithmorum chilias prima." width="600" loading="lazy"/></a></p>
+<hr />
+<h2 id="8087_1">8087 对数算法揭秘</h2>
+<blockquote>
+<h2 id="the-8087-logarithm-algorithm">The 8087 Logarithm Algorithm</h2>
+</blockquote>
+<p>8087 实现了以 2 为底的 Meggitt 算法。它利用一块常量 ROM 来存储预先算好的 <span class="arithmatex">\(\log_2(1+2^{-k})\)</span> 数值。整个运算过程包含以下三个步骤：</p>
+<blockquote>
+<p>The 8087 implements a base-2 version of Meggitt’s algorithm. It uses a constant ROM to store values of <span class="arithmatex">\(\log_2(1+2^{-k})\)</span>. The process involves:</p>
+</blockquote>
+<ol>
+<li><strong>伪除法：</strong> 通过移位和加法操作，将输入数值逐步分解为若干个 <span class="arithmatex">\(1+2^{-k}\)</span> 形式的因子。</li>
+<li><strong>Padé 逼近：</strong> 利用多项式之比，高精度地计算出剩余余项。</li>
+<li><strong>伪乘法：</strong> 将前面对应各因子的对数常量累加起来，最终汇总得出计算结果。</li>
+</ol>
+<blockquote>
+<ol>
+<li><strong>Pseudo-division:</strong> Breaking the input into factors of <span class="arithmatex">\(1+2^{-k}\)</span> using shifts and adds.</li>
+<li><strong>Padé Approximation:</strong> Using a ratio of polynomials to calculate the remainder with high precision.</li>
+<li><strong>Pseudo-multiplication:</strong> Summing the log constants to produce the final result.</li>
+</ol>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">i</th>
+<th style="text-align: left;">1+2⁻ⁱ</th>
+<th style="text-align: left;">x prod</th>
+<th style="text-align: left;">q</th>
+<th style="text-align: left;">log₂ 1+2⁻ⁱ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;">1.250000</td>
+<td style="text-align: left;">0.912500</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">0.321928</td>
+</tr>
+<tr>
+<td style="text-align: left;">4</td>
+<td style="text-align: left;">1.062500</td>
+<td style="text-align: left;">0.969531</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">0.087463</td>
+</tr>
+<tr>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;">1.031250</td>
+<td style="text-align: left;">0.999829</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">0.044394</td>
+</tr>
+<tr>
+<td style="text-align: left;">13</td>
+<td style="text-align: left;">1.000122</td>
+<td style="text-align: left;">0.999951</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">0.000176</td>
+</tr>
+<tr>
+<td style="text-align: left;">15</td>
+<td style="text-align: left;">1.000031</td>
+<td style="text-align: left;">0.999982</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">0.000044</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="_4">微代码实现细节</h2>
+<blockquote>
+<h2 id="microcode-implementation">Microcode Implementation</h2>
+</blockquote>
+<p>8087 的微代码经过了极其精细的优化：遇到 2 的幂次方等特殊输入时，它会直接启用专用硬件通路跳过冗余迭代；同时还巧妙借用了“NaN” (Not a Number) 处理电路来直接生成诸如 1.5 之类的常用常数。此外，芯片还专门设计了 <code>FYL2XP1</code> 指令，用于保住输入值接近 1 时的计算精度——如果改用常规的浮点减法，数值在这里就会遭遇严重的“灾难性抵消” (Catastrophic Cancellation) 误差。</p>
+<blockquote>
+<p>The microcode is highly optimized, using specialized hardware paths to skip iterations for specific inputs (like powers of two) and utilizing the "NaN" circuit to generate constants like 1.5. The <code>FYL2XP1</code> instruction is specifically included to maintain precision for inputs near 1, where standard floating-point subtraction would suffer from catastrophic cancellation.</p>
+</blockquote>
+<p><a href="https://static.righto.com/images/8087-log/hp9100a.jpg" rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank"><img alt="The HP 9100A Scientific Calculator, advertised as a personal computer." height="301" src=".././images/c1b5c62d6585.jpg" title="The HP 9100A Scientific Calculator, advertised as a personal computer." width="370" loading="lazy"/></a></p>
+<hr />
+<h2 id="_5">总结</h2>
+<blockquote>
+<h2 id="conclusion">Conclusion</h2>
+</blockquote>
+<p>8087 芯片的对数运算实现堪称 20 世纪 80 年代硬件工程的巅峰之作。通过将古老的数学智慧与现代硬件级优化水乳交融，Intel 打造出了这颗奠定 IEEE 754 浮点标准的传奇芯片。尽管其中的微代码结构紧凑、读起来晦涩烧脑，但字里行间都凝聚着 William Kahan 的“强力主导”——正是这份执着，确保了 8087 不仅算得飞快，更在数学逻辑上无懈可击。</p>
+<blockquote>
+<p>The 8087's logarithm implementation is a masterpiece of 1980s engineering. By blending ancient mathematical techniques with modern hardware-level optimizations, Intel created a chip that defined the IEEE 754 floating-point standard. The microcode, while dense and difficult to follow, reflects the "strong guidance" of William Kahan, ensuring that the 8087 was not just fast, but mathematically rigorous.</p>
+</blockquote>
+<p><em>如需了解更多技术细节与完整的微代码解析，请参阅 <a href="https://github.com/a-mcego/granite/tree/main/tools/8087mc">Opcode Collective 的 8087 代码仓库</a>。</em></p>
+<blockquote>
+<p><em>For further technical details and the full microcode analysis, please refer to the <a href="https://github.com/a-mcego/granite/tree/main/tools/8087mc">Opcode Collective's 8087 repository</a>.</em></p>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">Intel 8087</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">微代码</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">数值算法</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>
