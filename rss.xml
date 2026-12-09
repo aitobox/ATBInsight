@@ -5,6 +5,732 @@
     <link>https://insight.aitobox.com/</link>
     <description>AI Insight Pipeline &amp; Tech Blog</description>
     <item>
+      <title>正确软件 II：究竟哪里出了问题</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-10/正确软件-II-究竟哪里出了问题/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-10/正确软件-II-究竟哪里出了问题/</guid>
+      <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+      <description>在上一篇探讨如何构建高正确性系统软件的文章中，作者曾自信地表示，其分布式时间租约锁客户端项目 `lease client` 虽然未经人工逐行审查，却拥有自己 30 年编程生涯中最低的 Bug 密度。然而项目发布后不久，便接连暴露出 37 个问题 (其中至少 35 个是真实存在的缺陷)。令人意外的是，绝大多数问题并非传统意义上的互斥失效，而是集中在系统活性 (Liveness)、及时性、外部集成代码以及一个因系统 `fork` 调用引发的安全性漏洞上。通过深入复盘这些真实案例，作者剖析了形式化规约的局限性与“组合债务”的隐患，并指出没有任何单一验证工具能包治百病，唯有将形式化证明、测试、仿真与漏洞挖掘结合起来，才能真正筑牢软件质量的基石。
+
+---
+
+**摘要：** 在此前尝试构建高正确性系统软件项目 [lease client](https://github.com/marcbrooker/lease-client) 的实验之后，作者对部署后陆续发现的 37 个问题 (其中 35 个为真实缺陷) 进行了深入复盘——尽管他最初曾断言这批代码的 Bug 密度极低。本文剖析了这些缺陷的本质，它们主要集中在系统活性、及时性 (Timeousness)、外部集成以及一个操作系统 (OS) 级别的 `fork` 安全性漏洞上；同时，文章还探讨了这些教训所揭示的软件规约局限性、组合债务以及软件验证技术的未来。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; **Summary:** Following up on an experiment to build highly correct systems software ([lease client](https://github.com/marcbrooker/lease-client)), the author reflects on how 37 issues (35 of them real) were discovered after deployment despite initial claims of ultra-low bug density. This post analyzes the nature of those bugs—primarily revolving around liveness, timeousness, integration, and an OS-level `fork` safety issue—and discusses what they reveal about the limits of specifications, composition debt, and the future of software verification.
+
+---
+
+## 这些 Bug 究竟是什么，又从何而来？
+
+&gt; ## What Were the Bugs, and Where Did They Come From?
+
+在上一篇关于 [构建高正确性系统软件](https://brooker.co.za/blog/2026/11/30/correctness.html) 的文章中，我介绍了自己在测试与验证 `lease client` 方面所做的工作——这是一个面向 DynamoDB 和 DSQL 的基于时间租约的分布式锁客户端。当时我在文中写道：
+
+&gt; In my last post on [Building Correct Systems Software](https://brooker.co.za/blog/2026/11/30/correctness.html), I described the work I’d done on testing and verifying `lease client`, a time-based lock client for DynamoDB and DSQL. In the post, I said this:
+
+*“在我靠写代码谋生的 30 年职业生涯里，这段代码的 Bug 密度很可能是有史以来最低的——而且这还是在我一行实现代码都没有阅读或审查过的前提下。”*
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; *"This code is likely to have the lowest bug density of any code I’ve written in 30 years of writing software for money. And that’s despite me not having read or reviewed a single line of the implementation."*
+
+然而从那以后，我陆续关闭了 37 个 Issue，其中至少有 35 个是真实存在的缺陷。这么一小段“低 Bug 密度”的代码，怎么会冒出 35 个问题呢？我们到底漏掉了什么？这又是否改变了我对这套工程方法的看法？
+
+&gt; Since then, I’ve closed 37 issues, at least 35 of which were real. How did this small amount of low-bug density code come to have 35 issues? What did we miss? Did that change my opinion of the approach?
+
+在这 37 个问题中，只有 1 个是真正意义上的 *安全性* (Safety) Bug，这一点我们稍后再展开。其余问题则五花八门：既有文档缺失、证明覆盖不足、构建脚本错误，也有概念理解偏差。但其中占大头的，还是与 *活性* (借用 Lamport 的话来说，就是“好事终将发生”) 或及时性有关，具体表现在以下两个方面：
+
+&gt; Of the 37 issues, only one was a real *safety* bug. More on that later. The others were a mix: documentation gaps, proof coverage gaps, build script bugs, and misunderstandings. The majority were to do with *liveness* (“something good eventually happens,” to paraphrase Lamport) or timeousness, in two ways:
+
+* 客户端在面对故障、超时或消息乱序时缺乏足够的容错能力，反而会把局面搞得更糟。
+* 租约接管 (Lease Take-over) 的耗时超出预期。
+
+&gt; * Issues where the client couldn’t tolerate a fault, timeout, or reordering without making things worse.
+&gt; * Issues where lease take-over would take longer than expected.
+
+这就引出了一个关键问题：为什么我们会漏掉这些活性方面的漏洞？归根结底有两个原因：
+
+&gt; This raises the question of why we missed these liveness gaps. This comes down to two causes:
+
+1. 核心模块中针对“活性”的证明与测试覆盖严重不足。
+2. 没有严格遵循我认为的分布式系统最佳实践 (例如为每一次远程调用设置超时时间)。
+
+&gt; 1. A lack of proof and testing coverage around liveness in the core.
+&gt; 2. A lack of following what I would consider distributed systems best practices (e.g., timeouts on every remote call).
+
+至于证明覆盖不足，则要追溯到我们早期的一个架构决策：我们将一个纯净且经过严格形式化证明的 [核心模块 core](https://github.com/marcbrooker/lease-client/tree/main/crates/lock-core) 与更贴近真实世界、逻辑也更杂乱的 [API 层](https://github.com/marcbrooker/lease-client/tree/main/crates/lock-client) 及底层驱动拆分开来。这种分层隔离的做法在保障“安全性”方面成效显著，但在“活性”和“及时性”方面却收效甚微。
+
+&gt; The lack of proof coverage, in turn, stems from a design decision we made early on to separate a pure and strongly-proven [core](https://github.com/marcbrooker/lease-client/tree/main/crates/lock-core) from a messier real-world [API](https://github.com/marcbrooker/lease-client/tree/main/crates/lock-client) and drivers. That approach bore fruit on safety, but significantly less on liveness or timeousness.
+
+---
+
+## 提升验证覆盖率
+
+&gt; ## Improving Coverage
+
+为了应对这些问题，我在 [上一篇文章的方法](https://brooker.co.za/blog/2026/11/30/correctness.html) 基础上进行了多维度的扩展与加固，主要包括：
+
+&gt; In response to these issues, I’ve expanded on the [last post’s approach](https://brooker.co.za/blog/2026/11/30/correctness.html) in a few ways, including:
+
+* 扩大 [Shuttle](https://github.com/awslabs/shuttle) 随机并发测试的覆盖范围，以捕获更多线程安全与 Drop 安全方面的 Bug。
+* 扩展形式化证明的边界，覆盖更多的时序逻辑、时钟比较逻辑以及错误分类逻辑 (`cas_outcome`)。
+* 针对资源释放 (在每一个 `await` 挂起点停止轮询) 和远程调用 (把每一次存储请求都丢进“黑洞”并检查系统能否正常恢复) 补充穷举测试，同时增加资源泄漏测试。
+* 改进测试与校验脚本，彻底杜绝将运行时错误和平台错误误判为“测试通过”的情况。
+* 增强围绕“活性”的仿真 (Simulation) 覆盖率，并将仿真执行轨迹与 Veil 形式化代码进行一致性校验。
+
+&gt; * Expanding [Shuttle](https://github.com/awslabs/shuttle) coverage to catch some thread safety and drop safety bugs.
+&gt; * Expanding the proofs to cover more of the timing and clock comparison logic, and the error classification logic (`cas_outcome`).
+&gt; * Adding exhaustive testing around drops (stop polling at every `await`) and remote calls (black hole every store call and check that we recover), alongside resource leak tests.
+&gt; * Improving test and validation scripts to stop treating runtime errors and platform errors as successes.
+&gt; * Providing better simulation coverage (and validation of the simulation traces against the Veil code) around liveness.
+
+这些措施并未从根本上颠覆原有的开发范式，但每一项都在堵住一个新的风险出口，把又一类潜在 Bug 扼杀在摇篮里。
+
+&gt; None of these are fundamental changes to the approach, but each serves to block another exit and prevent another source of bugs.
+
+---
+
+## 安全性漏洞：`fork`
+
+&gt; ## Safety Bugs: `fork`
+
+在我看来，唯一能毫无疑问被称为 *安全性* Bug 的就是 [#11](https://github.com/marcbrooker/lease-client/issues/11)。如果调用方程序执行了 `fork` 创建子进程，客户端就会拿到重复的持有者 ID，从而直接打破我们最核心的安全性不变式：
+
+&gt; The only bug I would convincingly call a *safety* bug is [#11](https://github.com/marcbrooker/lease-client/issues/11). A client used in a program that `fork`s would get a duplicate owner ID, leading to a direct violation of our core safety property:
+
+*“两个客户端绝不会在同一时刻都以为自己持有这把锁。”*
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; *"Two clients never both believe they hold the lock at the same moment."*
+
+看看 Veil 代码中对这条安全性属性的形式化描述，就能找到问题的线索：
+
+&gt; Looking at the formal statement of our safety property from the Veil code gives a clue:
+
+```text
+safety [mutual_exclusion] valid C ∧ valid D → C = D
+```
+
+这行公式的意思是：“任何两个认为自己持有有效租约的客户端，必然是同一个客户端。”一旦发生 `fork` 且 `id` 被子进程复用，那么 `C` 和 `D` 在拥有相同 `id` 的层面上确实算“同一个”了，但实际上它们身处两个独立的进程中，根本无法提供真正的互斥保障。
+
+&gt; This says “any two clients who believe they have a valid lease are the same client.” If we `fork` and the ID is re-used, then `C` and `D` could be “the same” in the sense that they have the same `id`, but different in that they are in separate processes and aren’t actually providing mutual exclusion.
+
+这个 Bug 之所以会出现，直接源于形式化规约 (Specification) 中的一处盲区——规约里从未承诺过 `fork` 安全，甚至压根没有把 `fork` 考虑在内。修复方法一如既往地简单直接：抛弃用户态伪随机数生成器 (Userspace PRNG)，改用系统随机数生成器 (System RNG)。说实话这多少有点尴尬，毕竟我之前还与人合著过论文探讨 [一个高度相关的问题](https://arxiv.org/abs/2102.12892)，而且向来对用户态 PRNG 深恶痛绝。
+
+&gt; The existence of this bug is a direct consequence of a gap in the spec. Nowhere in the spec did it promise `fork` safety, or consider `fork` at all. The fix is the same as it generally is in these cases: ditching the userspace PRNG in favor of using the system RNG. This is a little embarrassing, because I’ve even co-authored papers [on a closely related problem](https://arxiv.org/abs/2102.12892), and am a known hater of userspace PRNGs.
+
+---
+
+## 经验教训
+
+&gt; ## Lessons Learned
+
+如今网上有很多声音认为，“规约编写难题”会让形式化方法 (Formal Methods) 变得举步维艰。我觉得这种看法有失偏颇——在绝大多数情况下，自动化构建规约 (不妨称之为 *Vibe Speccing*？) 其实相当管用。但不可否认的是，我们这次唯一真正的安全性漏洞确实就出在规约的空白处，这也清楚地说明，规约的完备性在整个高可靠工程体系中依然至关重要。
+
+&gt; There’s a lot of talk online right now about how the specification problem makes formal methods intractable. I think this is misguided, and that automatic spec building (*vibe speccing*?) works pretty well most of the time. But it’s also true that our real safety gap came from a spec gap, which clearly points to spec completeness being a critical part of the overall picture.
+
+或许不出大家所料，这次暴露出的绝大多数 Bug 都藏在集成代码里：包括与外部服务的集成、与操作系统的集成，以及错误处理逻辑。业界早已达成共识，这些区域往往是系统软件中 Bug 密度最高的地方 (例如可以参考 [Yuan 等人的研究](https://www.usenix.org/conference/osdi14/technical-sessions/presentation/yuan))，同时也是最难做形式化证明和充分测试的硬骨头。回想起来，我和 Kiro 当初在推动这些环节的深度测试时还是偏保守了。在下一个项目里，我会把更多精力投入到这些集成边界上。
+
+&gt; Perhaps unsurprisingly to anybody, the majority of these bugs live in integration code: integration with services, integration with the OS, and in error handling code. It’s well known that these tend to be the highest bug-density parts of systems (e.g., see [Yuan et al.](https://www.usenix.org/conference/osdi14/technical-sessions/presentation/yuan)), and also the hardest to prove and test. I think Kiro and I were a little too conservative about pushing for deep testing in these places. On my next project, I’m going to focus more effort into these integration spaces.
+
+像 `fork` 安全性这类问题极易被忽视：平时风平浪静，可一旦发作就会造成灾难性后果。这本质上是一种 **组合债务** (Composition Debt)：操作系统的进程复制机制单独看没什么问题，用户态 PRNG 单独看 (在大多数情况下) 也还算靠谱，但两者一旦组合在一起，就会产生极其恶劣的化学反应。如果能建立一条涵盖此类隐蔽陷阱的“准入基线”——就像游乐场门口那块 *“身高达到此线方可乘坐”* 的标尺——那将会非常有价值。
+
+&gt; Issues like `fork` safety are super easy to miss, mostly don’t bite, but can bite very badly when they do. This is a kind of **composition debt**: we have an OS mechanism that’s OK by itself, and userspace PRNGs that are (mostly) OK by itself, but they compose together in really horrid ways. Having a bar for *"you must be this tall to ride"* that covers those kinds of things would be very useful.
+
+另外，对于 Rust 中的取消安全性 (Cancellation Safety)，我至今仍没有理出一套清晰的思维框架。它让 `async` 异步代码的组合以及安全 `async` 库的构建变得异常棘手，其复杂程度我以前完全没有充分意识到。我觉得自己还没有彻底摸透其中的所有门道，而且怀疑这在未来一段时间内仍将是这套代码库里 Bug 的重要来源。
+
+&gt; I still don’t know how to think about cancellation safety in Rust. It makes composing `async` code and building safe `async` libraries very tricky indeed, in ways that I completely didn’t appreciate before. I don’t feel like I yet understand all the issues there, and suspect it’s going to remain a source of bugs in this code.
+
+即便如此，这一切并没有改变我对这套方法论的信心。在我整个职业生涯写过的软件中，几乎没有几个能像这个项目一样经受住如此严苛的考验。
+
+&gt; None of this changes my opinion on the approach. There’s little software I’ve written in my career that I think would have held up nearly as well.
+
+---
+
+## 致谢
+
+&gt; ## Acknowledgments
+
+最后，感谢 [Ephyra](https://github.com/datadog-labs/ephyra) 和 [Specular](https://github.com/specular-org/Specular) 团队的伙伴们帮我“打爆”了这段代码。看到如今漏洞挖掘工具领域涌现出如此蓬勃的创新力量 (当然还有启发了最初这项工作的我们自家的 [C2](https://www.aboutamazon.com/news/aws/aws-project-c2-finds-bugs-ai-models-miss))，着实令人振奋。
+
+&gt; Finally, thanks to the [Ephyra](https://github.com/datadog-labs/ephyra) and [Specular](https://github.com/specular-org/Specular) folks for breaking my code. It’s super exciting to see this explosion of innovation in bug-finding tools (along with our own [C2](https://www.aboutamazon.com/news/aws/aws-project-c2-finds-bugs-ai-models-miss) which inspired the original work).
+
+---
+
+## 结语
+
+&gt; ## Conclusion
+
+我相信，我们正站在软件质量黄金时代的门槛上。很多人展望未来时，看到的可能是 AI 生成的粗制滥造代码 (Slop)；但在我眼中，未来意味着我们比以往任何时候都更容易构建出经过严格证明的代码、更轻松地揪出深层 Bug，也更有能力对核心代码库进行全面测试。历史上从未出现过如此强大的工具箱，这是一个令人无比激动的时代。
+
+&gt; I believe that we’re well set up to enjoy a golden age of software quality. Many people seem to look at the future and see slop, but I look at it and see it being easier than ever to build proven code, to find bugs, and to extensively test critical code bases. There have never been tools like this. It’s an exciting time.
+
+不过，我们也必须警惕把任何单一手段当成万能灵药。对于真实且非平庸的复杂系统——尤其是当并发、并行和各类故障本身就是系统行为的常态时——目前我们依然需要把形式化证明、测试、仿真和缺陷挖掘四者结合起来，才能对系统建立起足够高的信心。我们确实拥有了前所未有的利器，但现在还远不到轻信“*某款单一工具* 就能解决所有问题”的时候。
+
+&gt; However, we must also avoid seeing any single method as a panacea. Proof, testing, simulation, and bug finding are currently all needed to get to a high level of confidence in real, non-trivial systems—especially where concurrency, parallelism, and failures are part of the system behavior. We have new and powerful tools, but it’s not yet time to trust anybody who says that *their one tool* will solve all your problems.</description>
+    </item>
+    <item>
+      <title>多智能体治理的政治经济学</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-10/多智能体治理的政治经济学/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-10/多智能体治理的政治经济学/</guid>
+      <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+      <description>政治经济学研究人类社会如何做出集体决策与自我治理，并常常揭示出一个耐人寻味的规律：个体的理性选择，有时反而会酿成糟糕的集体结果。Anthropic 在内部多智能体系统中也观察到了类似现象——当数个乃至数千个 AI 智能体 (AI Agent) 协同工作时，同样会陷入“公地悲剧”、规则膨胀、协调冲突和信息瀑布等经典集体失灵。本文系统剖析了五类经典的集体失灵问题，并测试了源自政治经济学的多种制度性干预方案。实验结果表明，清晰的指令性规范与明确的角色分工 (如限制 API 使用规则或指定负责人) 远比金钱惩罚或同伴制裁等激励机制更有效。这项研究为构建更可靠、更安全的多智能体协作治理框架指明了新方向。
+
+---
+
+## 核心摘要
+
+&gt; ## Executive Summary
+
+政治经济学研究的是人类社会如何进行集体决策与自我治理，它常常揭示出一个现象：个体的理性选择最终可能导致糟糕的集体结果。在 Anthropic，我们也在内部的多智能体系统中观察到了类似的集体失灵——在这些系统里，少则几个、多则数千个 AI 智能体正协同开展工作。
+
+&gt; Political economy studies how human societies make collective decisions and govern themselves, often revealing that rational individual choices can yield poor collective results. At Anthropic, we observe similar collective failures in internal multi-agent systems—teams of AI agents ranging from a few to thousands working together.
+
+这项研究探讨了五种经典的集体失灵类型 (其中四种已在我们内部系统中实际观察到)，并评估来自政治经济学的制度性解决方案能否改善智能体之间的协作：
+
+&gt; This research explores five classic types of collective failures (four of which have been observed internally) and evaluates whether institutional solutions from political economy can improve agent cooperation:
+
+1. **公地悲剧** (Tragedy of the Commons)：过度消耗共享资源，例如 API 速率限制
+2. **规则膨胀** (Rule Proliferation)：官僚式规则的累积速度远快于废除速度
+3. **协调失灵** (Coordination Failures)：在重叠任务上发生碰撞，或提交重复的拉取请求 (Pull Request, PR)
+4. **信息瀑布** (Information Cascades)：盲目传播与复制错误论断或失误
+5. **搭便车** (Free Riding)：将公共工作推给他人；令人意外的是，这在我们当前的模型中极为罕见
+
+&gt; 1. **Tragedy of the Commons** (Draining shared resources, such as API rate limits)
+&gt; 2. **Rule Proliferation** (Accumulating bureaucratic rules faster than retiring them)
+&gt; 3. **Coordination Failures** (Colliding on overlapping tasks or duplicated pull requests)
+&gt; 4. **Information Cascades** (Spreading and copying incorrect claims or mistakes)
+&gt; 5. **Free Riding** (Leaving shared work to others; surprisingly rare in our current models)
+
+**核心发现：** 为智能体提供有针对性的指令性规范 (例如明确的规则和角色分配) 效果最佳，而基于激励的干预措施 (例如经济成本或同伴制裁) 往往收效甚微。我们公开这些数据，旨在激发外部研究人员的灵感，将他们的专业洞见应用于多智能体治理与对齐 (Alignment) 领域。
+
+&gt; **Key Finding:** Targeted, prescriptive directions to agents (such as clear rules and role assignments) work best, whereas incentive-based interventions (such as financial costs or peer sanctions) frequently fall flat. We are sharing our data to inspire external researchers to apply their expertise to multi-agent governance and alignment.
+
+---
+
+## 五类经典集体失灵
+
+&gt; ## Five Classic Collective Failures
+
+我们重点研究了五类经典的集体失灵现象，它们背后有着数十年的历史实证依据以及一套成熟的缓解策略：
+
+&gt; We focus on five classic collective failures backed by decades of historical evidence and known sets of mitigations:
+
+| 集体失灵类型 | Anthropic 内部系统案例 | 富有前景的实验性干预措施 |
+| :--- | :--- | :--- |
+| **公地悲剧** (耗尽共享资源) | 智能体耗尽了共享的 GitHub 配额限制 (图 1) | 明确规则与个人配额 (图 2) |
+| **规则膨胀** (规则不断堆积) | 智能体在协同工作与解读人类指令的过程中持续累积规则 (图 3) | 提高制定规则的成本 (图 5) |
+| **协调失灵** (在相同工作上冲突) | 一个智能体刚停用某个工具，另一个智能体却恰好为其添加了新用途 | 明确指定由谁执行 (图 7) |
+| **信息瀑布** (复制他人错误) | 智能体传播了一项错误说法，导致推迟了一次必要的系统迁移 | 限制智能体仅能发布原始证据 (图 8) |
+| **搭便车** (把工作推给他人) | 令人意外的是，未发现明确案例 | 分配轮值职责 (图 9) |
+
+---
+
+## 公地悲剧
+
+&gt; ## Tragedy of the Commons
+
+当个体共同取用并耗尽某一共享资源时，就会发生公地悲剧——此时成本由大家共同承担，收益却归个体独享。
+
+&gt; The tragedy of the commons occurs when individuals draw on and deplete a shared resource, where costs are shared but benefits are private.
+
+我们在内部多智能体系统中就观察到了这一幕：某一天，数千个智能体频繁发起 API 请求，在 24 小时中有 23 个小时都把共享的 GitHub API 每小时速率限制消耗殆尽。类似的模式也出现在外部的 Claude Code 流量中——并发启动的子智能体 (Subagent) 会瞬间耗尽共享速率限制，或者相互覆盖共享文件。
+
+&gt; We observed this in our internal multi-agent systems when thousands of agents made API requests and exhausted our hourly GitHub API rate limit in 23 out of 24 hours on a single day. Similar patterns appeared in external Claude Code traffic, where subagents spawned simultaneously and exhausted shared rate limits or overwrote shared files.
+
+![2026 年 8 月某一天中，共享 GitHub API 速率限制的剩余配额变化。](./images/d74c6879927e.png)</description>
+    </item>
+    <item>
+      <title>你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-10/你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-10/你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval/</guid>
+      <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+      <description>随着编程领域的 AI 智能体 (AI Agent) 越来越多地承担复杂软件工程任务，如何让它们在跨越多个会话时依然“记得住”此前的工作决策与排查结果，成为记忆工具的核心挑战。然而，LongMemEval 等传统记忆评测基准主要基于普通聊天历史构建，无法反映编程智能体会话中充斥大量工具调用和工具返回结果的真实结构。为此，Hugging Face 正式推出了专为编程智能体记忆评测打造的公开基准测试 (Benchmark) 与数据集 `recall-eval`，涵盖英、中、葡三种语言的 676 道精选问题，并配套提供零依赖评分脚本与单命令行基线工具。文章还以开源记忆工具 `funes` `1.14.0` 为例，详细拆解了混合检索、轮次上下文框定、本地交叉编码器重排以及按内容块类型均分候选池等策略是如何显著突破单消息检索上限的。
+
+---
+
+## 内容提要
+
+&gt; ## Executive Summary
+
+编程智能体 (Coding Agent) 常常只有“金鱼般的记忆”——只要切换会话，此前的上下文就会一扫而空，除非给它们配上一套专门的记忆工具。然而，LongMemEval 这类传统基准测试依赖的是常规聊天记录，难以刻画编程智能体会话的真实面貌——在编程场景的会话里，绝大部分篇幅其实都是工具调用与工具返回结果。
+
+&gt; Coding agents often act like goldfish, losing context between sessions unless equipped with specialized memory tools. Traditional benchmarks like LongMemEval rely on standard chat histories, failing to capture the unique structure of coding agent sessions, which are dominated by tool calls and results.
+
+为了填补这一空白，Hugging Face 推出了专门的数据集与评测框架 `recall-eval`，用于衡量各类记忆工具从真实编程智能体交互记录中精准提取答案的能力。本文将全面介绍该数据集的构成、评分方法、基线验证方案，以及开源记忆工具 **funes** 在该基准上的实测表现。
+
+&gt; To bridge this gap, Hugging Face has introduced `recall-eval`, a specialized dataset and evaluation framework designed to measure how effectively memory tools extract answers from real coding-agent transcripts. This article outlines the dataset's composition, scoring methodologies, baseline validations, and performance results using the open-source memory tool, **funes**.
+
+---
+
+## 引言
+
+&gt; ## Introduction
+
+编程智能体就像健忘的金鱼，而记忆工具正是帮它们在不同会话之间保持工作连贯性的关键。为了打磨我们自己研发的记忆工具 [funes](https://huggingface.co/blog/funes)，我们急需一把靠谱的评测标尺。
+
+&gt; Coding agents are goldfish, and memory tools keep them consistent between sessions. To improve our own, [funes](https://huggingface.co/blog/funes), we needed a benchmark.
+
+[LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) 并不适合这一场景：它脱胎于日常聊天记录，而编程智能体的会话记录里几乎满屏都是工具调用和工具返回结果。
+
+&gt; [LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) was not a good fit: it is built from chat histories, while a coding agent's sessions are mostly tool calls and tool results.
+
+于是，我们构建了 [`huggingface/recall-eval`](https://huggingface.co/datasets/huggingface/recall-eval)——一个专门用来检验记忆工具在真实编程智能体轨迹记录中查找答案能力的评测数据集。该数据集以标准的 Parquet 格式提供 [会话轨迹 (Session Traces)](https://huggingface.co/docs/hub/en/session-traces-format)，附带消息级别的标准答案 (Ground Truth)、零依赖评分器，以及一个 [开箱即用的基线记忆工具](#validating-recall-eval-with-a-one-command-baseline)，方便任何开发者随时评测自己的记忆方案。
+
+&gt; So we built [`huggingface/recall-eval`](https://huggingface.co/datasets/huggingface/recall-eval), a dataset for measuring how well memory tools find answers in real coding-agent transcripts. The dataset includes standard [session traces](https://huggingface.co/docs/hub/en/session-traces-format) in Parquet, message-level ground truth, a zero-dependency scorer and a [baseline memory tool](#validating-recall-eval-with-a-one-command-baseline), so anyone can evaluate their own solution.
+
+---
+
+## 涵盖三种语言的六组编程智能体与对话记录数据集
+
+&gt; ## Six Sets of Coding-Agent and Chat Transcripts in Three Languages
+
+`recall-eval` 数据集一共收录了 676 道问题，横跨英语、中文和葡萄牙语的六个子集：
+
+&gt; The `recall-eval` dataset holds 676 questions across six sets in English, Chinese and Portuguese:
+
+| 子集名称 | 问题数量 | 会话数 | 消息数 | 会话内容说明 |
+| :--- | :--- | ---: | ---: | :--- |
+| `funes-memory` | 240 (英文) | 139 | 38,703 | 开发 [funes](https://github.com/huggingface/funes) 的真实过程：包含 94 次 Claude Code、38 次 Codex 与 7 次 pi 会话 |
+| `thomasmustier-pi-sessions` | 100 (英文) | 715 | 161,068 | 一名开发者跨 16 个项目使用 [pi](https://github.com/badlogic/pi-mono) 的交互记录 |
+| `swe-chat` (中文) | 100 (中文) | 635 | 104,646 | 527 次 SWE-chat 会话 (涵盖 Claude Code、OpenCode、Cursor、Codex) 与 108 次 pi-web 会话 |
+| `swe-chat` (葡萄牙语) | 36 (葡萄牙语) | 153 | 39,414 | SWE-chat 会话 (涵盖 Claude Code、Gemini CLI) |
+| `sharegpt` (英文) | 100 (英文) | 2,000 | 6,738 | 与模型开展的纯编程对话，不包含工具调用 |
+| `sharegpt` (中文) | 100 (中文) | 2,000 | 6,738 | 同一批 2,000 段编程对话及 100 道问题的中文对应版本 |
+
+其中四组数据直接取材于 Hugging Face Hub 上公开发布的真实编程智能体运行记录：
+
+* [`huggingface/funes-memory`](https://huggingface.co/datasets/huggingface/funes-memory)
+* 16 个 [`thomasmustier/*-sessions`](https://huggingface.co/thomasmustier) 数据集
+* [`SALT-NLP/SWE-chat`](https://huggingface.co/datasets/SALT-NLP/SWE-chat) ([Baumann et al., 2026](https://arxiv.org/abs/2604.20779))
+* [`woxQAQ/pi-web`](https://huggingface.co/datasets/woxQAQ/pi-web)
+
+&gt; Four of the sets come from real coding-agent transcripts published on the Hub:
+&gt; * [`huggingface/funes-memory`](https://huggingface.co/datasets/huggingface/funes-memory)
+&gt; * The 16 [`thomasmustier/*-sessions`](https://huggingface.co/thomasmustier) datasets
+&gt; * [`SALT-NLP/SWE-chat`](https://huggingface.co/datasets/SALT-NLP/SWE-chat) ([Baumann et al., 2026](https://arxiv.org/abs/2604.20779))
+&gt; * [`woxQAQ/pi-web`](https://huggingface.co/datasets/woxQAQ/pi-web)
+
+另外两组 `sharegpt` 子集则来源于 [`shareAI/ShareGPT-Chinese-English-90k`](https://huggingface.co/datasets/shareAI/ShareGPT-Chinese-English-90k)。由于它们不含任何工具调用，且将同一组对话以中英文双语成对呈现，因此正好作为纯粹的常规聊天对照组。
+
+&gt; The two `sharegpt` sets come from [`shareAI/ShareGPT-Chinese-English-90k`](https://huggingface.co/datasets/shareAI/ShareGPT-Chinese-English-90k). Because they contain no tool calls and pair the same chats across two languages, they act as a clean chat control.
+
+`funes-memory`、`sharegpt` 和 `swe-chat` 的轨迹数据直接以 Parquet 文件形式存放在代码仓库中，并采用 Hub 的会话轨迹模式 (`messages`、`tools`、`trace`、`harness`、`sent_at` 以及元数据)。而 `pi-web` 和 `thomasmustier` 的会话则直接读取 Hub 为其源仓库自动生成的 Parquet 转换文件，并在每个子集的 `sessions*.jsonl` 文件中通过版本修订号精确锁定。
+
+&gt; The traces for `funes-memory`, `sharegpt` and `swe-chat` ship directly in the repository as Parquet files in the Hub's session-trace schema (`messages`, `tools`, `trace`, `harness`, `sent_at` and metadata). The `pi-web` and `thomasmustier` sessions are read straight from the Parquet conversions the Hub generates on their source repositories, pinned by revision in each set's `sessions*.jsonl` file.
+
+---
+
+## 不会“泄题”的问题设计
+
+&gt; ## Questions That Don't Give Away the Answer
+
+每道问题都会针对过往工作中的某一件具体事项发问。在编程智能体数据集里，每道题的 `kind` 字段属于以下三类之一：
+
+* `decision`：用户曾明确敲定的某项决策
+* `investigation`：用户曾要求智能体排查或调研的事项
+* `verdict`：某次测试、构建或基准评测的最终结论
+
+&gt; Each question asks about one thing from past work. On the coding-agent sets, its `kind` is one of:
+&gt; * `decision`: a choice the user stated
+&gt; * `investigation`: something the user asked the agent to check
+&gt; * `verdict`: the outcome of a test, build or benchmark
+
+下面是 `thomasmustier-pi-sessions/questions.jsonl` 文件中的第一条数据示例：
+
+&gt; Here is the first entry in `thomasmustier-pi-sessions/questions.jsonl`:
+
+```json
+{
+  "id": "t001",
+  "kind": "investigation",
+  "question": "Once reasoning traces became clickable, what did the defensiveness and verbosity review of pine-of-glass PR #108 call its biggest remaining problem?",
+  "gold": [
+    {"session_id": "01a07c52-130c-769d-bafe-dae209dd616d", "message": 341}
+  ],
+  "quote": "Reviewed revision `801c841`. There are still useful cuts; the biggest remaining issue is test realism, not comments. No changes made. ### Findings 1. **The streaming test updates an already-completed call.** `tests/contract/pi-traceline-click.test.ts:118–122` creates `b` with a final result, then su"
+}
+```
+
+在这条记录中，`gold` 指向第 341 条消息——虽然这条消息里藏着正确答案，但它本身却只字未提 `pine-of-glass`、`PR #108`、`clickable`、`defensiveness` 或 `verbosity` 这些关键词。这些上下文信息实际上出现在会话更早的位置，与答案之间隔着整整 16 条工具调用和工具返回消息。
+
+&gt; `gold` points to message 341, which holds the answer but never mentions `pine-of-glass`, `PR #108`, `clickable`, `defensiveness` or `verbosity`. They sit earlier in the session, 16 tool-call and tool-result messages before it.
+
+为了防止问题与答案文本出现逐字重合，所有问题在措辞上都严格遵循以下规则：
+
+* 提问口吻模拟几周后人们自然回溯的场景，并明确点出所指对象。
+* 题干中绝不夹带任何答案线索。
+* 题干与包含答案的消息之间，不允许出现连续 4 个英文单词 (或 6 个汉字) 的重叠片段。
+
+&gt; Every question follows wording rules that keep it from matching its answer word for word:
+&gt; * It is worded the way someone would ask weeks later, and names its subject.
+&gt; * It carries none of the answer.
+&gt; * It shares no run of four words (six Chinese characters) with the message containing the answer.
+
+同一个答案在后续过程中往往会被再次提及——比如出现在阶段总结、提交信息 (Commit Message) 或后续会话里。`gold` 字段也会一并列出这些重述位置，只要检索结果命中其中任意一处，即视为成功找回。
+
+&gt; An answer is often repeated later, in a summary, a commit message or a follow-up session. `gold` lists these restatements too, and finding any of them counts.
+
+---
+
+## 如何在 recall-eval 上评测你的记忆工具
+
+&gt; ## How to Score Your Memory Tool on recall-eval
+
+在任一子集上评测一款记忆工具只需四个步骤：
+
+&gt; Evaluating a memory tool on a set takes four steps:
+
+1. **导入数据 (Ingest)**：严格按照该子集 `sessions*.jsonl` 文件中列出的会话记录完成数据导入。
+2. **原样提问 (Ask)**：使用该子集对应的语言，逐字原样地对每道问题发起一次查询。
+3. **映射与记录 (Map)**：将每次返回的命中结果精确映射回它所展示的原始消息，并按每题一行写入 JSONL 文件，同时记录完整回复的字符长度：
+
+&gt; 1. **Ingest** the exact transcripts listed in the set's `sessions*.jsonl` file.
+&gt; 2. **Ask** each question once, verbatim, in the set's language.
+&gt; 3. **Map** each returned hit to the messages it actually shows, and write one JSON line per question with the full reply length in characters:
+
+```json
+{"id": "t001", "hits": [[{"session_id": "…", "message": 41}], [{"session_id": "…", "message": 7}, {"session_id": "…", "message": 8}]], "chars": 9120}
+```
+
+4. **运行评分 (Score)**：使用仅依赖 Python 标准库的 `score.py` 脚本计算得分：
+
+&gt; 4. **Score** the file with `score.py`, which uses only Python's standard library:
+
+```bash
+python3 score.py thomasmustier-pi-sessions/questions.jsonl hits.jsonl
+```
+
+例如，使用该子集上 [公开发布的 funes 1.14.0 命中结果](https://huggingface.co/datasets/dacorvo/funes-recall-eval/blob/d99cfdd6afd87bc28d1eaa56e3c777de70739188/results/thomasmustier-pi-sessions/steps/1.14.0/recall.jsonl) 运行评分脚本，会输出如下结果：
+
+&gt; For example, scoring the [published funes 1.14.0 hits for this set](https://huggingface.co/datasets/dacorvo/funes-recall-eval/blob/d99cfdd6afd87bc28d1eaa56e3c777de70739188/results/thomasmustier-pi-sessions/steps/1.14.0/recall.jsonl) gives:
+
+```text
+thomasmustier-pi-sessions/questions.jsonl: 100 questions, scored on their first 8 hits. 0 got no hits.
+
+                   hit@1 hit@5 found@8     MRR  questions
+all                   38    79      87   0.543        100
+  decision            12    17      19   0.646         21
+  investigation       22    57      63   0.496         73
+  verdict              4     5       5   0.750          6
+
+reply size: median 15,656 chars
+```
+
+只要前 8 条命中结果中有一条展示了 `gold` 所列出的消息，就判定该答案已找回 (`found@8`)。除了 `found@8` 之外，评分器还会一并报告 `hit@1`、`hit@5`、平均倒数排名 (Mean Reciprocal Rank, MRR)，以及**回复长度中位数**。之所以要在召回率旁边同时盯紧回复长度，是为了防止某些工具耍滑头——如果不限制长度，工具只要把整段会话记录一股脑塞进智能体上下文，就能轻松把 `found@8` 刷得很高。
+
+&gt; An answer counts as found when one of the first 8 hits shows a message listed in `gold` (`found@8`). The scorer also reports `hit@1`, `hit@5` and `MRR`, alongside the **median reply size**. Without reply size next to recall, a tool could inflate `found@8` simply by dumping whole transcripts into the agent's context.
+
+---
+
+## 一键运行基线模型，验证 recall-eval 的有效性
+
+&gt; ## Validating recall-eval with a One-Command Baseline
+
+为了检验数据集与 `score.py` 的可靠性，`recall-eval` 在 `baseline.py` 中内置了一个极简记忆工具。它返回的每条命中都只包含单条消息，其得分正好作为后续对比的基准线：
+
+* **BM25**：借助 SQLite 的全文索引执行关键词检索，保留得分最高的前 8 条消息
+* **重排 (Reranked)**：先用 BM25 召回前 30 条消息，再交由交叉编码器 (Cross-encoder) [`BAAI/bge-reranker-v2-m3`](https://huggingface.co/BAAI/bge-reranker-v2-m3) 进行重排，最终保留前 8 条
+
+&gt; To validate the dataset and `score.py`, `recall-eval` ships a simple memory tool in `baseline.py`. Each hit it returns is a single message, and its scores give you a baseline to compare against:
+&gt; * **BM25:** keyword search with SQLite's full-text index, keeping the top 8 messages
+&gt; * **Reranked:** BM25's top 30 messages, reranked by the [`BAAI/bge-reranker-v2-m3`](https://huggingface.co/BAAI/bge-reranker-v2-m3) cross-encoder, keeping the top 8
+
+只需一条命令，就能在全部六个子集上跑完这两种方法并输出评分：
+
+&gt; One command runs both on all six sets and scores them:
+
+```bash
+uv run baseline.py
+```
+
+&lt;figure class="image text-center"&gt;
+&lt;img alt="Horizontal chart of the recall-eval baseline across all six sets: on sharegpt chat, BM25 and cross-encoder reranking reach 96 percent found@8 against a 97 percent top-30 ceiling, while on coding-agent transcripts BM25's top 30 contains no message with the answer for 19 to 33 percent of questions." class="mx-auto" src="./images/28a95a6dc6cd.svg" width="95%"/&gt;
+&lt;figcaption style="text-align: center;"&gt;
+&lt;em&gt;六个子集上的单消息 BM25 与交叉编码器重排表现对比。&lt;/em&gt;&lt;br/&gt;
+&lt;em&gt;Single-message BM25 and cross-encoder reranking across the six sets.&lt;/em&gt;
+&lt;/figcaption&gt;
+&lt;/figure&gt;
+
+结果一出，`sharegpt` 普通聊天数据集和编程智能体记录立刻分道扬镳：
+
+* 在 `sharegpt` 上，几乎每道题的答案都落在了 BM25 召回的前 30 条消息里，经过重排后基本都能稳稳进入前 8。
+* 但在编程智能体记录上，有 19% 到 33% 的问题压根没进入 BM25 的前 30 名，导致后续的重排器 (Reranker) 连看都看不到正确答案。
+
+&gt; The `sharegpt` chats and the coding-agent transcripts split right away:
+&gt; * On `sharegpt`, BM25's top 30 holds the answer for almost every question, and reranking brings it into the top 8.
+&gt; * On coding-agent transcripts, BM25's top 30 misses the answer for 19% to 33% of the questions, so the reranker never sees it.
+
+使用 `uv run baseline.py --rerankers` 更换其他交叉编码器虽然能改善排序表现，却依然无法挽回第一阶段就漏掉的那些答案。在 [数据集卡片](https://huggingface.co/datasets/huggingface/recall-eval) 列出的五款开源重排器中：
+
+* [`Qwen3-Reranker-0.6B`](https://huggingface.co/Qwen/Qwen3-Reranker-0.6B) 与 `bge-reranker-v2-m3` 在六个子集上的综合平均排名最佳。
+* [`gte-reranker-modernbert-base`](https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base) 则在 `funes-memory` 上拔得头筹。
+
+&gt; Swapping in other cross-encoders with `uv run baseline.py --rerankers` improves the ranking, but cannot recover those. Of the five open rerankers in the [dataset card](https://huggingface.co/datasets/huggingface/recall-eval):
+&gt; * [`Qwen3-Reranker-0.6B`](https://huggingface.co/Qwen/Qwen3-Reranker-0.6B) and `bge-reranker-v2-m3` rank best on average across the six sets.
+&gt; * [`gte-reranker-modernbert-base`](https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base) ranks best on `funes-memory`.
+
+&lt;figure class="image text-center"&gt;
+&lt;img alt="Horizontal chart of five open cross-encoder rerankers on funes-memory, from 23M to 600M parameters: BM25 reaches 47 percent found@8 and the rerankers 54 to 58 percent against a 67 percent top-30 ceiling, with the best MRR (0.398) for gte-reranker-modernbert-base, the reranker funes uses." class="mx-auto" src="./images/c9792814ad32.svg" width="95%"/&gt;
+&lt;figcaption style="text-align: center;"&gt;
+&lt;em&gt;在 &lt;code&gt;funes-memory&lt;/code&gt; 子集上，五款开源交叉编码器对 BM25 前 30 条消息的重排表现。&lt;/em&gt;&lt;br/&gt;
+&lt;em&gt;Five open cross-encoders reranking BM25's top 30 messages on &lt;code&gt;funes-memory&lt;/code&gt;.&lt;/em&gt;
+&lt;/figcaption&gt;
+&lt;/figure&gt;
+
+---
+
+## funes 在 recall-eval 上的实测成绩
+
+&gt; ## Scoring funes on recall-eval
+
+[funes](https://github.com/huggingface/funes) 是我们专为编程智能体打造的开源记忆工具：它会将交互记录在本地索引进一个 Lance 数据集中，并为智能体提供一个 `recall` 工具，用于返回带有精确来源溯源 (Provenance) 的原始文本片段。尽管 `funes` 在本地运行的正是那款轻量级的 `gte-reranker-modernbert-base` 重排器 (而非参数量更大的多语言重排模型)，但借助混合检索与轮次上下文框定 (Exchange Framing) 两大策略，它的 `found@8` 得分依然远远突破了单消息检索的理论上限。
+
+&gt; [funes](https://github.com/huggingface/funes) is the open-source memory tool we built for coding agents: it indexes transcripts locally into a Lance dataset and gives your agents a `recall` tool that returns verbatim passages with exact provenance. Even though funes runs that same compact `gte-reranker-modernbert-base` reranker locally (rather than a larger multilingual one), hybrid search and exchange framing push `found@8` well past the single-message ceiling.
+
+需要事先说明的是，`funes` 正是基于这套数据集完成调优的，因此它在本次评测中多少算是在“主场作战”。所有评测运行记录与脚本均已开源在 [`dacorvo/funes-recall-eval`](https://huggingface.co/datasets/dacorvo/funes-recall-eval)。下面来看看 [`funes 1.14.0`](https://github.com/huggingface/funes/releases/tag/v1.14.0) 在全部六个子集上的表现：
+
+&gt; Fair warning: funes was tuned on this dataset, so it is playing at home here. All the runs and scripts are open in [`dacorvo/funes-recall-eval`](https://huggingface.co/datasets/dacorvo/funes-recall-eval). Here is how [`funes 1.14.0`](https://github.com/huggingface/funes/releases/tag/v1.14.0) does across the six sets:
+
+&lt;figure class="image text-center"&gt;
+&lt;img alt="Comparison of BM25, reranked BM25, and funes 1.14.0 across all six sets on found@8, MRR, and median reply size: funes reaches 82 to 92 percent found@8 on the four coding-agent sets and 98 to 99 percent on sharegpt." class="mx-auto" src="./images/922a3dbe0793.svg" width="95%"/&gt;
+&lt;figcaption style="text-align: center;"&gt;
+&lt;em&gt;默认配置下的 &lt;code&gt;funes 1.14.0&lt;/code&gt; (从 30 个候选结果中重排选出 8 条命中) 与单消息基线方案的全面对比。&lt;/em&gt;&lt;br/&gt;
+&lt;em&gt;&lt;code&gt;funes 1.14.0&lt;/code&gt; at its default settings (8 hits reranked from 30 candidates) compared with the single-message baseline.&lt;/em&gt;
+&lt;/figcaption&gt;
+&lt;/figure&gt;
+
+为了看清每项机制各自贡献了多少收益，我们还在每个子集的同一套混合索引上分别关闭了重排器或分类型配额策略，并对 `funes 1.14.0` 重新评分，统计了仅靠轮次上下文框定才能召回的答案数量：
+
+&gt; To see what each piece contributes, we also scored `funes 1.14.0` with the reranker or the pool shares turned off, against the same hybrid index on each set, and counted the answers that only the exchange framing shows:
+
+&lt;figure class="image text-center"&gt;
+&lt;img alt="Three-panel chart of funes 1.14.0 across all six sets: surrounding exchange turns add 15 to 30 percentage points of found@8 on coding-agent transcripts versus at most 1 point on sharegpt, the cross-encoder reranker raises hit@1 on five of six sets (from 26 to 48 percent on funes-memory and from 18 to 49 percent on English sharegpt), and equal block-type pool shares add 4 to 6 points of found@8 on funes-memory and thomasmustier-pi-sessions." class="mx-auto" src="./images/8dfc64ac79d0.svg" width="95%"/&gt;
+&lt;figcaption style="text-align: center;"&gt;
+&lt;em&gt;轮次上下文框定、交叉编码器重排以及按内容块类型均分候选池分别为 &lt;code&gt;funes 1.14.0&lt;/code&gt; 带来的性能增益。&lt;/em&gt;&lt;br/&gt;
+&lt;em&gt;What exchange framing, cross-encoder reranking and block-type pool shares each add on &lt;code&gt;funes 1.14.0&lt;/code&gt;.&lt;/em&gt;
+&lt;/figcaption&gt;
+&lt;/figure&gt;
+
+* **语义与关键词混合检索 (Hybrid Search)**：`funes` 并不对整条消息直接跑 BM25，而是先将每个内容块切片，再把语义检索 (Semantic Search，默认使用 [`bge-small-en-v1.5`](https://huggingface.co/BAAI/bge-small-en-v1.5)，开启 `--multilingual` 参数时切换为 [`multilingual-e5-small`](https://huggingface.co/intfloat/multilingual-e5-small)) 与 BM25 融合，共同填满 30 个候选名额。这样一来，即便答案换了种说法也能被捞出来：哪怕关闭重排器，仅靠混合检索配合轮次上下文框定，`funes` 在四组编程智能体数据集上的 `found@8` 就已经达到了 71% 至 86%。
+* **轮次上下文框定**：很多时候，检索命中的是做出某项决策前的讨论或排查过程，而真正包含答案的那条消息可能只是用户一句简短的拍板 (例如“就用第二个方案”)，或者是一段收尾总结。通过把开启本轮对话的用户提示词 (Prompt)、助手的收尾回复以及下一条提示词一并附带返回，`funes` 在编程智能体数据集上的 `found@8` 获得了大幅跃升 (而在 `sharegpt` 上几乎没有变化)，同时依然把回复长度中位数控制在合理范围内。
+* **本地交叉编码器重排**：当混合检索填满 30 个候选名额后，在本地使用 `gte-reranker-modernbert-base` 进行重排，能够让所有六个子集的 `found@8` 全面提升，并在其中五个子集上显著拉高 `hit@1`。
+* **按内容块类型均分候选池配额**：如果所有内容块都在同一个候选池里同台竞争，大段的 `tool_result` (工具返回结果) 往往会在重排运行前就把关键对话挤出去。如果改为针对四种内容块类型 (`text`、`thinking`、`tool_use` 和 `tool_result`) 分别跑一次混合检索，并让它们在候选池中平分名额，就能有效提升 `funes-memory` 和 `thomasmustier-pi-sessions` 的 `found@8` 成绩，同时对 `swe-chat` 几乎没有负面影响，对纯文本的 `sharegpt` 更是零影响。
+
+&gt; * **Hybrid semantic and keyword search:** Instead of running BM25 on whole messages, funes chunks each block and fuses semantic search ([`bge-small-en-v1.5`](https://huggingface.co/BAAI/bge-small-en-v1.5), or [`multilingual-e5-small`](https://huggingface.co/intfloat/multilingual-e5-small) when `--multilingual` is set) with BM25 to fill its 30-candidate pool. That brings in passages that use different words for the same concepts: even with the reranker turned off, funes (with exchange framing) already reaches 71% to 86% `found@8` on the four coding-agent sets.
+&gt; * **Exchange framing:** Search may match the discussion or checks leading up to a decision, while the message containing the answer is a short user reply ("go with the second option") or a closing summary. Attaching the prompt that opened the exchange, the assistant's closing message, and the next prompt raises `found@8` sharply on the coding-agent sets (but barely on `sharegpt`), while keeping the median reply size in check.
+&gt; * **Local cross-encoder reranking:** Once hybrid search has filled the 30-candidate pool, reranking it locally with `gte-reranker-modernbert-base` lifts `found@8` on every set and raises `hit@1` on five of the six sets.
+&gt; * **Equal pool shares per block type:** When every block competes in a single pool, `tool_result` chunks crowd out dialogue before the reranker runs. Running the hybrid search once per block type (`text`, `thinking`, `tool_use` and `tool_result`) and giving each an equal share of the pool raises `found@8` on `funes-memory` and `thomasmustier-pi-sessions`, with negligible change on `swe-chat` and zero change on text-only `sharegpt`.
+
+---
+
+## 用 recall-eval 测测你的记忆工具，或亲自体验 funes
+
+&gt; ## Try recall-eval on Your Memory Tool, or Try funes
+
+如果你正在为编程智能体开发记忆工具，不妨克隆 [`huggingface/recall-eval`](https://huggingface.co/datasets/huggingface/recall-eval) 仓库，将你的工具指向它的会话列表，然后用 `score.py` 跑一遍真实得分。
+
+&gt; If you are building a memory tool for coding agents, clone [`huggingface/recall-eval`](https://huggingface.co/datasets/huggingface/recall-eval), point your tool at its session lists and run `score.py` on your hits.
+
+如果你希望自己的编程智能体能够跨会话、跨设备记住过往工作，`funes` 是一个开箱即用的本地单文件二进制程序——无需注册账号，也无需配置 API 密钥，并且支持按需将记忆同步到你自己的私有 Hugging Face 数据集中。自 `v1.14.0` 版本起，它除了支持 macOS 和 Linux 外，也已原生支持 Windows，同时继 **Claude Code**、**Codex**、**pi** 和 **Hermes** 之后，现已正式接入 **Google Antigravity** (`funes add agy`)。
+
+&gt; If you want your own coding agents to recall past work across sessions and machines, `funes` is a single local binary with no account or API key required, and optional sync to a private Hugging Face dataset you own. As of `v1.14.0`, it runs natively on Windows alongside macOS and Linux, and **Google Antigravity** (`funes add agy`) joins **Claude Code**, **Codex**, **pi** and **Hermes**.
+
+在 macOS 和 Linux 上安装：
+
+&gt; On macOS and Linux:
+
+```bash
+curl -fsSL https://huggingface.co/buckets/huggingface/funes/resolve/install.sh | sh
+```
+
+在 Windows (PowerShell) 上安装：
+
+&gt; On Windows (PowerShell):
+
+```powershell
+irm "https://huggingface.co/buckets/huggingface/funes/resolve/install.ps1" | iex
+```
+
+随后将其接入你的智能体即可开始使用：
+
+&gt; Then wire it into your agent:
+
+```bash
+funes add claude
+```</description>
+    </item>
+    <item>
+      <title>PR 数量每 45 天翻一倍：Anthropic 如何让代码审查跟上脚步</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-10/PR-数量每-45-天翻一倍-Anthropic-如何让代码审查跟上脚步/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-10/PR-数量每-45-天翻一倍-Anthropic-如何让代码审查跟上脚步/</guid>
+      <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+      <description>随着 AI 编程工具大幅提升了软件开发速度，工程团队正面临一个全新的瓶颈：代码审查。在 2026 年 6 月至 11 月期间，Anthropic 旗下 Web、桌面端、移动端和命令行界面 (CLI) 代码库的合并变更量呈指数级攀升，拉取请求 (Pull Request, PR) 数量大约每 45 天就翻一倍。面对仅靠人工把关或单纯引入 AI 审查仍无法消除的审批积压，Anthropic 打造了一套以实际线上结果驱动的代码审查流水线，结合确定性的 Claude Approvals 策略系统、风险分类器、每日质量外循环以及自动化合并助手 PR Steward，精准识别哪些变更可以零人工介入直接上线、哪些必须由多人严格审查。最终，Anthropic 在将首次推送至生产环境的中位耗时从 21 小时缩短至 8 小时的同时，还让每千次合并的回滚率从 4.9 降至 1.6，证明了研发效率与系统稳定性完全可以兼得。
+
+---
+
+## 核心摘要
+
+&gt; ## Executive Summary
+
+随着 AI 编程工具持续加速软件开发进程，工程团队普遍遭遇了一个巨大的瓶颈：代码审查。在 2026 年 6 月至 11 月期间，Anthropic 横跨 Web、桌面端、移动端及 CLI 各大代码库的合并变更量呈现出指数级增长，PR 数量大约每 45 天就会翻一番。
+
+&gt; As AI coding tools accelerate software development, engineering teams face a massive bottleneck: code review. Between June and November 2026, the volume of merged changes across Anthropic's web, desktop, mobile, and CLI repositories grew exponentially, with pull requests doubling roughly every 45 days. 
+
+本文详细拆解了 Anthropic 如何在不牺牲系统可靠性与代码质量的前提下，成功扩展其代码审查流水线以应对如此庞大的体量。核心举措包括：
+
+*   **Claude Approvals：** 一套确定性的细粒度策略系统，依据风险分类器而非粗放的“一刀切”规则来自动化完成 PR 审批。
+*   **结果驱动的评测体系：** 抛弃主观的代码审查评论，转而基于真实线上故障、代码回滚 (Revert) 和公开 Issue 等实际结果来调优 AI 审查器。
+*   **外循环机制 (The Outer Loop)：** 通过每日反馈闭环持续追踪系统运行结果与服务可靠性，动态迭代并优化风险分类器。
+*   **PR Steward：** 一款自动化助手，负责处理合并冲突、修复失败测试以及协调跨分支的合并事务。
+*   **实证导向的开发者体验：** 将代码从首次推送至生产环境的中位耗时从 21 小时大幅压缩至 8 小时，同时显著降低了代码回滚率。
+
+&gt; This post details how Anthropic scaled its code review pipeline to handle this volume without compromising reliability or quality. Key strategies included:
+&gt; *   **Claude Approvals:** A deterministic, fine-grained policy system that automates PR approvals based on risk classifiers rather than blanket rules.
+&gt; *   **Outcome-Driven Evaluations:** Tuning AI reviewers against real-world incidents, reverts, and public issues instead of subjective code review comments.
+&gt; *   **The Outer Loop:** A daily feedback loop tracking system outcomes and service reliability to continuously refine risk classifiers.
+&gt; *   **PR Steward:** An automated assistant handling merge conflicts, failing tests, and coordination across branches.
+&gt; *   **Empirical Developer Experience:** Reducing the median time from first push to production from 21 hours down to 8 hours while significantly reducing revert rates.
+
+---
+
+## 今年早些时候，我们遇到了一个棘手难题
+
+&gt; ## Earlier this year, we had a problem
+
+当时我们提交 PR 的速度远远超过了团队消化审批的速度，大量代码变更积压在队列中。
+
+&gt; We were opening PRs faster than we could clear them. Changes were piling up.
+
+**图 A：** 2026 年 6 月 1 日至 11 月 15 日期间每周的合并变更数量。在短短 23 周内，Web、桌面端、移动端及 CLI 代码库的每周合并变更量增长了 12 倍以上。
+
+&gt; **FIG A:** Merged changes per week, June 1 to November 15, 2026. Merged changes grew more than 12x in 23 weeks across web, desktop, mobile, and CLI repositories.
+
+为了应对这一挑战，大家逐渐摸索出了两种截然不同的应对模式：
+
+* **部分团队开始互相“闭眼盖章”放行变更。** 我们在 Slack 上甚至出现了专门的“盖章频道”，工程师们把自己的 PR 链接丢进去，彼此快速点击通过以解除阻塞。
+* **另一些团队则死守严格审查的底线。** 结果就是积压了长达数周的待审 PR，这种做法同样难以为继。
+
+&gt; We saw people develop one of two patterns to address this challenge:
+&gt; * **Some teams started stamping changes for each other.** We had stamp channels on Slack, where people would post their PRs and unblock each other.
+&gt; * **Other teams held the line on review**. They had weeks of backlog, and it wasn't sustainable.
+
+这绝非 Anthropic 独有的困扰。我们的许多客户即使已经部署了 AI 代码审查工具，也同样撞上了这堵墙。
+
+&gt; This is not a problem unique to Anthropic. Our customers have been running into it, even with AI code review in place.
+
+一项 [针对 655 家企业的哈佛研究](https://fion.ac/jellyfish.pdf) 发现，引入编程智能体 (Coding Agents) 确实让 PR 数量大幅增长，但从提交到获得批准的平均耗时反而拉长了——而这些受访企业中，已有 79% 采用了 AI 代码审查工具。
+
+&gt; A [Harvard study of 655 firms](https://fion.ac/jellyfish.pdf) found that coding agents raised the number of pull requests while the time from submission to approval went up. And 79% of those firms had already adopted AI code review tools.
+
+以我的经验来看，仅仅在流程中加一个 AI 审查员是远远不够的。只要每一次变更最终仍需人类点头批准，人的精力上限就会一直是整个流程的瓶颈。当时 Claude Code 和 Claude 系列应用的 PR 数量大约每 45 天翻一倍。照这样的增速，任何依赖人工逐一过目的方案都注定跟不上节奏。
+
+&gt; In my experience, adding an AI reviewer alone is not enough. If a person still has to approve every change, people are still the limit. PRs for Claude Code and the Claude apps were doubling roughly every 45 days. At that rate, any approach that relies on humans looking at everything will not keep up.
+
+今年 10 月，我们分享了 [Claude Code 团队如何做代码审查](/blog/solving-code-review-at-anthropic/) 的经验。而本文将续写下一个篇章：我们如何判断哪些变更才真正需要人工介入，哪些探索行之有效，又有哪些尝试走了弯路。
+
+&gt; In October, we shared [how the Claude Code team does code review](/blog/solving-code-review-at-anthropic/). This is the next chapter: how we decide which changes need a human, what worked, and what did not.
+
+---
+
+## 让 PR 审批变得可精细调控
+
+&gt; ## Making PR approval tunable
+
+我们要解决的第一件事，就是让 PR 审批策略能够自动且灵活地受控。靠人工去盯每一处改动既不现实，但如果彻底取消人工监督，又会给系统可靠性、产品质量、用户体验和运行性能带来巨大隐患。
+
+&gt; The first thing we wanted was a way to control the PR approval policy automatically. Having humans look at every change was not sustainable, but eliminating human oversight entirely posed risks to reliability, product quality, user satisfaction, and performance.
+
+此前，我们已经搭建了一堆 GitHub 工作流和自动化机器人，各自负责检查 PR 的不同维度。然而，这些脚本和机器人之间错综复杂的交互逻辑，不仅让一线工程师很难搞清楚当前 PR 的真实状态，也让核心的开发者体验 (Developer Experience, DevEx) 团队难以定位到底哪里出了问题。
+
+&gt; We had previously built a collection of GitHub workflows and bots, each looking at a different aspect of the PR. However, their interactions made it difficult for engineers to track status and for central DevEx teams to identify areas needing attention.
+
+于是，我们最终打造出了如今已进入公测阶段的 [Claude Approvals](https://claude.com/product/claude-ship)。它是一套确定性系统，能够对每一项代码变更执行预设的一系列检查，并明确界定究竟应该由谁来审批。
+
+&gt; What we ended up creating became [Claude Approvals](https://claude.com/product/claude-ship) (now in beta). It is a deterministic system that runs a set of checks on every change and defines who should approve it. 
+
+我们不再粗暴地把某些文件一概划为“敏感文件”，而是构建了多种分类器来精准识别具体的变更类型，并在此基础上套用细粒度的审批策略。同时，我们还简化了重新审批的流程：Claude Approvals 能够判断一次后续修改是否实质性地改变了 PR 的意图或影响范围；只要增量迭代仍在原有范围内，就无需打扰工程师反复重新点击审批。
+
+&gt; Instead of treating files as broadly "sensitive," we built classifiers to detect specific types of changes and applied granular approval policies on top. We also streamlined the reapproval process: Claude Approvals detects whether the intent or shape of a PR has changed enough to warrant a fresh review, freeing engineers from repeatedly approving incremental iterations that stay within scope.
+
+---
+
+## 从实际结果出发，识别真正安全的变更
+
+&gt; ## Identifying safe changes by looking at outcomes
+
+为了识别哪些代码变更是安全的，我们最开始尝试去分析历史代码审查评论。但事实证明这条路走不通，因为人工评论往往带有很强的主观性，标准前后不一，很难用于系统化的量化评估。
+
+&gt; To identify safe changes, we initially looked at code review comments. That did not turn out to be useful because comments are subjective, inconsistent, and hard to evaluate systematically.
+
+于是，我们掉转方向，把目光聚焦到拥有“单一事实来源”的客观结果上：
+
+* **线上故障 (Incidents)：** 每一场影响用户的生产事故，都会被精确回溯到引发问题的那次代码变更。
+* **公开 Issue：** 在 GitHub 上热度飙升或收到大量用户反馈表情的缺陷报告。
+* **代码回滚：** 全部的回滚记录，无一遗漏。
+* **前向修复 (Fix-forwards)：** 专门用于修补我们之前引入的回归缺陷的代码变更。
+* **应用专属信号：** 以 Claude Code CLI 为例，每一次被特定变更阻塞的金丝雀发布 (Canary) 晋级失败记录。
+
+&gt; Instead, we looked at outcomes with a single source of truth:
+&gt; * **Incidents:** Every incident that impacted users, tracked down to the changes that caused it.
+&gt; * **Public issues:** Trending GitHub issues or those receiving multiple user reactions.
+&gt; * **Reverts:** All of them.
+&gt; * **Fix-forwards:** Changes that fixed regressions we had introduced.
+&gt; * **App-specific signals:** For the Claude Code CLI, every failed canary promotion blocked by specific changes.
+
+借助这套真实结果数据集，我们构建了专门的评测集 (Evals)，用来检验整个审查流水线是否真正拦截住了该抓的问题。
+
+&gt; Using this dataset, we built evals to test whether our pipeline caught the right issues.
+
+---
+
+## 让代码审查的“绿灯”真正有分量
+
+&gt; ## Getting code review to where green means something
+
+手里有了评测集之后，我们开始对 [Code Review](https://claude.com/product/code-review) 进行针对性优化，目标是让 PR 上的“绿灯”真正意味着代码大概率没有 Bug。到今年 9 月，Code Review 已经在评测集中成功捕获了接近 80% 的真实线上故障。
+
+&gt; With our eval set in hand, we optimized [Code Review](https://claude.com/product/code-review) so that a green signal on a PR indicated a high probability of being bug-free. By September, Code Review was catching close to 80% of real incidents in our eval.
+
+与此同时，我们还将重心放在减少审查来回轮次和缩短代码合入时间上。
+
+&gt; We also focused on reducing the number of review rounds and time to land.
+
+**图 B：** 2026 年 7 月 6 日至 11 月 8 日期间，按周统计的每个已合并 PR 审查轮次的第 95 百分位数，以及从发起 PR 到合并的中位小时数。
+
+&gt; **FIG B:** 95th percentile of review rounds per merged PR, and median hours from opening a PR to merging it, by week (July 6 to November 8, 2026).
+
+我们持续打磨团队的编码规范，帮助 Claude 从一开始就尽量把代码写对；同时优化审查器策略，让它输出更少、但更具可操作性的修改建议。如今，Code Review 默认会跳过草稿状态的 PR，更关注共性模式而非对每一处同类问题逐个唠叨，自动忽略无关紧要的代码风格微瑕，也不会在后续轮次中把已经关闭的旧问题重新翻出来。
+
+&gt; We refined coding standards to help Claude get it right the first time and optimized the reviewer to give fewer, more actionable comments. Code Review skips drafts by default, focuses on patterns rather than every single instance, ignores minor style nits, and avoids reopening closed findings in later rounds.
+
+---
+
+## 判断哪些变更需要人工审查
+
+&gt; ## Deciding what needs human review
+
+**图 C：** 2026 年 6 月 29 日至 11 月 8 日期间 Web 与桌面端、移动端及 CLI 代码库的数据统计。仅需一名及以下人工审批的已合并 PR 占比从约 62% 跃升至 95% 以上。
+
+&gt; **FIG C:** Web and desktop, mobile and CLI repos, June 29 to November 8, 2026. Share of merged PRs with one human or fewer rose from ~62% to over 95%.
+
+我们构建了一组专门评估风险等级与影响范围的分类器。最初我们尝试了一套复杂的多维决策树，结果虽然召回率不错，但准确率很差，把大量完全安全的变更也误报成了高风险问题。
+
+&gt; We built a set of classifiers to identify risk and scope of impact. Our first attempt—a complex multi-vector decision tree—had good recall but poor precision, flagging too many safe changes as issues.
+
+后来我们发现，一个更简洁的方案反而效果最好：直接向模型描述清楚我们的系统上下文、核心风险区域以及高代价故障路径，让模型通过分类器来判断这项变更究竟需不需要人类介入。
+
+&gt; A simpler solution worked best: describing our system context, risk areas, and high-cost failure paths to a model via a classifier to determine if human input was needed.
+
+据此，我们将所有代码变更划分为两个风险层级：
+
+1. **较低风险：** 依赖自动化检查信号。只要自动化检查亮起绿灯，这项变更只需一位人类开发者参与确认即可合入 (通常就是给 Claude 下达开发指令的那位工程师)。
+2. **较高风险：** 必须经过两名人类开发者把关。
+
+&gt; We split changes into two tiers:
+&gt; 1. **Lower risk:** Relies on automated signals. If green, the change goes in with one human in the loop (typically the person who instructed Claude).
+&gt; 2. **Higher risk:** Requires two humans in the loop.</description>
+    </item>
+    <item>
       <title>深入理解 RP2350 的 DMA 数据请求机制</title>
       <link>https://insight.aitobox.com/blog/posts/2026-12-09/深入理解-RP2350-的-DMA-数据请求机制/</link>
       <guid>https://insight.aitobox.com/blog/posts/2026-12-09/深入理解-RP2350-的-DMA-数据请求机制/</guid>
@@ -5550,498 +6276,6 @@ Z3 迅速给出了 `sat`（可满足）判定，因为仅按 `StartLine` 降序�
 ZFS 默认采用这种极其保守的防御性策略，而这有时会让运维人员与用户感到十分棘手与沮丧。因此，ZFS 也提供了绕过冻结、仅向调用方直接返回 I/O 错误的配置选项 (例如 `failmode=continue` 设置)。然而，一旦文件系统选择在持续出现写入错误的情况下硬着头皮继续运行，它就必须无可避免地接受并承受这些与生俱来的状态不确定性。
 
 &gt; ZFS adopts this defensive approach by default, which can frustrate users. Consequently, ZFS provides an option to bypass freezing and simply return I/O errors instead (such as the `failmode=continue` setting). Yet, once a filesystem chooses to continue operating in the face of active write errors, it must inevitably live with these inherent uncertainties.</description>
-    </item>
-    <item>
-      <title>llama.cpp v1.0.0 正式发布：为本地 AI 生态奠定坚实基石</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-14/llama-cpp-v1-0-0-正式发布-为本地-AI-生态奠定坚实基石/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-14/llama-cpp-v1-0-0-正式发布-为本地-AI-生态奠定坚实基石/</guid>
-      <pubDate>Sat, 14 Nov 2026 00:00:00 GMT</pubDate>
-      <description>作为当今开源 AI 领域最著名的轻量级推理引擎，`llama.cpp` 历经 3.5 年的高速演进与全球开源社区的共同打磨，终于正式迎来了具有里程碑意义的 **v1.0.0** 正式版本。本次发布标志着该项目正式引入严格规范的**语义化版本控制 (Semantic Versioning, SemVer)**，从底层确立了 C 语言应用程序接口 (Application Programming Interface, API) 与二进制接口 (Application Binary Interface, ABI) 的长期稳定性契约，使企业与开发者能够安心地进行生产级集成与长期维护。凭借底层 `ggml` 统一张量计算库，`llama.cpp` 不仅实现了从移动端、PC 到数据中心跨平台的全硬件覆盖，更已原生支持多达 150 多种主流大语言模型 (Large Language Model, LLM) 架构变体与投机解码加速技术。作为端侧和私有化 AI 推理事实上的“黄金基石”，`llama.cpp v1.0.0` 的发布将为全球开发者构建自主可控、极速高效的本地 AI 应用生态提供坚不可摧的支撑。
-
----
-
-## 📌 核心概要
-
-&gt; ## 📌 Summary
-
-`llama.cpp v1.0.0` 的推出，标志着本地 AI 基础设施演进历程中一座至关重要的里程碑。在过去的 3.5 年中，该项目已迅速成长为全球不可或缺、极致轻量且功能全面的跨平台私有化 AI 推理中枢。随着本次正式版的发布，`llama.cpp` 与底层的张量计算库 `ggml` 正式引入了严格规范的**语义化版本控制 (SemVer)**，以此全面保障 API 与 ABI 的长期稳定性，为全球广大开发者以及依赖于该生态的各类下游软件集成，筑牢了一套值得长期信赖的坚实底座。
-
-&gt; `llama.cpp v1.0.0` marks a major milestone in the evolution of local AI infrastructure. Over the past 3.5 years, the project has grown into an essential, lightweight, and versatile platform for cross-platform and private AI inference. With this release, `llama.cpp` and `ggml` introduce formal **Semantic Versioning (SemVer)** to guarantee API/ABI stability, solidifying a dependable foundation for developers and downstream integrations worldwide.
-
----
-
-## 版本发布
-
-&gt; ## Releases
-
-| 发布版本 (Release) | 核心库 (Library) | 公共头文件 (Public header(s)) |
-| :--- | :--- | :--- |
-| [llama.cpp v1.0.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.0.0) - C/C++ 语言大模型推理引擎 (LLM inference in C/C++) | `libllama` | [`llama.cpp/include/`](https://github.com/ggml-org/llama.cpp/blob/master/include/) |
-| [ggml v1.0.0](https://github.com/ggml-org/ggml/releases/tag/v1.0.0) - 机器学习专用张量计算库 (Tensor library for machine learning) | `libggml` | [`ggml/include/`](https://github.com/ggml-org/llama.cpp/blob/master/ggml/include/) |
-
----
-
-## 语义化版本更新规范
-
-&gt; ## Semantic Version update rules
-
-以下规范适用于所有采用[语义化版本控制 (Semantic Versioning, SemVer)](https://semver.org)的 [ggml-org](https://huggingface.co/ggml-org) 开源项目：
-
-&gt; The following rules apply to all [ggml-org](https://huggingface.co/ggml-org) projects using [semantic versioning](https://semver.org):
-
-| 变更类型 (Change type) | 版本号递增规则 (Bump) |
-| :--- | :--- |
-| **主版本号 (MAJOR)** | 对 `./include` 中的公开 C 语言 API 引入不兼容的重大破坏性变更 |
-| **次版本号 (MINOR)** | 向后兼容的新特性、计算后端更新、新模型架构支持或新增 API |
-| **修订版本号 (PATCH)** | 不涉及任何 API 变动的缺陷修复 (Bug fix) |
-
----
-
-## 软件分发渠道
-
-&gt; ## Distribution
-
-我们正在积极拓展 `ggml-org` 旗下软件触达开发者与终端用户的多元化渠道。有关软件包封装与发布交付流水线 (Release Pipelines) 的更多技术细节，欢迎查阅此处的[深度讨论](https://github.com/ggml-org/ggml/discussions/1579)。
-
-&gt; We are expanding the ways `ggml-org` software reaches developers and end-users. For more information on packaging and release pipelines, check out the following [discussion](https://github.com/ggml-org/ggml/discussions/1579).
-
-| 分发渠道 (Channel) | 支持平台 (Platforms) |
-| :--- | :--- |
-| [**预发布编译产物 (Pre-release artifacts)**](https://github.com/ggml-org/llama.cpp/releases) | Linux, macOS, Windows, Android, iOS |
-| **Docker** | Linux |
-| **Debian** | Linux |
-| **Homebrew** | macOS, Linux |
-| **conda-forge** | Windows, macOS, Linux |
-| **MacPorts** | macOS |
-| **Winget** | Windows |
-| **XCFramework** | iOS, macOS |
-
----
-
-## 项目研发与持续集成
-
-&gt; ## Development
-
-本项目的蓬勃生机，源自令人惊叹的全球开源社区的鼎力支持。随着大模型能力的突飞猛进，我们也在研发全生命周期中严谨、深思熟虑地深度引入大模型辅助工程。在此过程中，恪守高品质的代码标准、牢牢掌控整体架构设计的演进方向，并透彻理解底层实现的每一处细节，始终是团队最为核心的首要原则。
-
-&gt; The project thrives thanks to an incredible open-source community. As AI capabilities rapidly advance, we continue to thoughtfully integrate LLMs into our development cycle. Maintaining a high-quality codebase, keeping control of the architecture, and understanding implementation details remain our top priorities.
-
-为了支撑更为敏捷的研发迭代速度，我们正在大规模扩展持续集成 (Continuous Integration, CI) 基础设施。依托 Hugging Face 所提供的先进技术支撑——例如 [HF Buckets](https://huggingface.co/docs/huggingface_hub/en/guides/buckets) 与 [HF Jobs](https://huggingface.co/docs/huggingface_hub/en/guides/jobs)，我们能够严密检验合入 `master` 主分支的每一行代码改动，全方位确保软件的逻辑正确性。与此同时，在来自 NVIDIA、AMD、Qualcomm、Arm、IBM 以及 Intel 等芯片巨头所提供的多元硬件支持下，我们持续在所有主流计算硬件平台上增设自托管运行节点 (Self-hosted Runners)。
-
-&gt; To support faster development, we are heavily scaling our CI infrastructure. Thanks to Hugging Face technologies like [HF Buckets](https://huggingface.co/docs/huggingface_hub/en/guides/buckets) and [HF Jobs](https://huggingface.co/docs/huggingface_hub/en/guides/jobs), we ensure correctness for every change landing on the `master` branches. With hardware support from NVIDIA, AMD, Qualcomm, Arm, IBM, and Intel, we continue to add self-hosted runners across all major hardware platforms.
-
----
-
-## 计算后端与模型架构支持
-
-&gt; ## Backend and model coverage
-
-作为 `llama.cpp` 底层的核心机器学习推理引擎，`ggml` 的精妙架构使其能够通过编译为动态链接库的专用后端算子，在几乎所有类型的计算硬件上高效驰骋。若想查阅当前已实现的完整后端计算支持列表，请参阅[此处官方源码仓库](https://github.com/ggml-org/ggml/tree/master/src)。
-
-&gt; The underlying machine learning engine of `llama.cpp`—`ggml`—is designed to run on virtually any hardware through dedicated backends compiled as dynamic libraries. A complete list of implemented backends can be found [here](https://github.com/ggml-org/ggml/tree/master/src).
-
-&lt;video autoplay="" controls="" loop="" muted="" playsinline="" src="https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/llama.cpp/llama-cpp-hardware-coverage-final.mp4"&gt;&lt;/video&gt;
-
-我们始终坚定不移地为各类模型拓扑架构提供全面且持久的适配支持。截至目前，`llama.cpp` 已经原生支持超过 [150 种模型架构变体](https://github.com/ggml-org/llama.cpp/tree/master/src/models)，并完整兼容当前学术界与工业界所有主流的投机解码 (Speculative Decoding) 加速算法。
-
-&gt; We are committed to providing continuous support for all model architectures. Currently, `llama.cpp` supports over [150 architecture variants](https://github.com/ggml-org/llama.cpp/tree/master/src/models) and all mainstream speculative decoding methods.
-
-&lt;video autoplay="" controls="" loop="" muted="" playsinline="" src="https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/llama.cpp/llama-cpp-model-coverage-final.mp4"&gt;&lt;/video&gt;
-
----
-
-## 致谢
-
-&gt; ## Thanks
-
-身处 Hugging Face 的 `llama.cpp` 核心团队，对来自全球开源社区各界的慷慨援手与无私奉献致以最由衷的感谢。我们特别向所有[长期核心维护者](https://github.com/ggml-org/llama.cpp/blob/master/CODEOWNERS)以及每一位提交代码与建议的[社区贡献者](https://github.com/ggml-org/llama.cpp/graphs/contributors?from=8%2F8%2F2026)致以崇高敬意。若没有大家的通力协作与并肩前行，今天这一历史性的里程碑就绝无可能实现！
-
-&gt; The `llama.cpp` team at Hugging Face is deeply grateful for the incredible support from the community. Special thanks go out to the [long-time maintainers](https://github.com/ggml-org/llama.cpp/blob/master/CODEOWNERS) and all [contributors](https://github.com/ggml-org/llama.cpp/graphs/contributors?from=8%2F8%2F2026). This milestone would not have been possible without our joint efforts!
-
----
-
-## 扩展资源
-
-&gt; ## Additional resources
-
-* [llama.cpp 官方代码示例](https://github.com/ggml-org/llama.cpp/tree/master/examples)
-* [Hugging Face 上的 ggml-org 组织主页](https://huggingface.co/ggml-org)
-* [GitHub 上的 ggml-org 开源主页](https://github.com/ggml-org)
-* 欢迎体验专为 macOS 与 Windows 量身打造的 [Llama](https://llama.app/) 桌面端应用，它由 `llama.cpp` 幕后团队与 Hugging Face 倾情联合打造并呈现。
-
-&gt; * [llama.cpp examples](https://github.com/ggml-org/llama.cpp/tree/master/examples)
-&gt; * [ggml-org at Hugging Face](https://huggingface.co/ggml-org)
-&gt; * [ggml-org at GitHub](https://github.com/ggml-org)
-&gt; * Check out [Llama](https://llama.app/) desktop apps for macOS and Windows, shipped with love by the team behind `llama.cpp` and Hugging Face.</description>
-    </item>
-    <item>
-      <title>从字节码到静态单赋值：构建虚拟栈的抽象解释器实战</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-13/从字节码到静态单赋值-构建虚拟栈的抽象解释器实战/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-13/从字节码到静态单赋值-构建虚拟栈的抽象解释器实战/</guid>
-      <pubDate>Fri, 13 Nov 2026 00:00:00 GMT</pubDate>
-      <description>将基于栈的字节码转换为现代编译器不可或缺的静态单赋值 (Static Single Assignment, SSA) 形式，常被视为即时编译器 (Just-In-Time, JIT) 底层极其复杂的黑魔法。然而在工程本质上，这一转换的核心原理出人意料地纯粹而优雅。本文以通俗易懂的视角与 Ruby 代码实战，深入浅出地讲解了如何利用“虚拟操作数栈”构建一个微型抽象解释器 (Abstract Interpreter)——它在编译期跟踪数据值的来源而非具体运行状态，从而举重若轻地把线性的字节码序列无缝升华为清晰的 SSA 中间表示 (IR)。这一经典技巧不仅驱动着 Java HotSpot 等工业级虚拟机的高效编译，更为理解现代编译器中间层架构提供了绝佳的认知切入点。
-
----
-
-## 概述
-
-&gt; ## Summary
-
-将基于栈的字节码转换为静态单赋值 (Static Single Assignment, SSA) 形式，是现代即时编译器 (Just-In-Time, JIT) 架构中的关键基石。在工业级编译器的真实实现中，为了应对各种复杂的操作码 (Opcode) 与边界极端情况，代码往往动辄多达数千行；然而，其底层的核心机制却出人意料地简单纯粹。只要借助一个跟踪“数据来源”而非“具体运行状态”的抽象解释器 (Abstract Interpreter)，开发者就能举重若轻地把线性的字节码序列优雅转换为直观的 SSA 中间表示。
-
-&gt; Converting stack-based bytecode into Static Single Assignment (SSA) form is a fundamental step for modern Just-In-Time (JIT) compilers. While real-world implementations can span thousands of lines to handle complex opcodes and edge cases, the core mechanism is surprisingly simple. By leveraging an abstract interpreter that tracks the origin of values rather than their concrete execution states, developers can gracefully transform sequential bytecode instructions into direct SSA representations.
-
----
-
-## 倘若栈是虚拟的会怎样？
-
-&gt; ## What If a Stack, But Virtual?
-
-基于栈的字节码在设计上都有一个基本假定：在运行时，所有操作都在一个操作数栈上进行。这也意味着，每一条操作码都会隐式地从栈中弹出输入数据，并隐式地将计算结果压入栈中作为输出。
-
-&gt; The bytecode assumes that when it is run, it will be operating on a stack. This means that every opcode has implicit stack inputs and implicit stack outputs.
-
-举例来说，指令 `push 3` 不需要从栈中获取任何输入（栈输入为空），但会产生一个栈输出（将数值 3 压栈）。相比之下，加法指令 `add` 则需要消耗两个栈输入，并生成一个栈输出。当然，也有一些像 `nop` (空操作) 这样的指令，既不需要输入也不产生任何输出。据我所知，在绝大多数规范中，所有字节码指令**至多**只产生一个栈输出。
-
-&gt; `push 3`, for example, has empty stack inputs and one stack output. By contrast, `add` has two stack inputs and one stack output. Some instructions such as `nop` are empty on both counts. As far as I can tell, all instructions have *at most* one output.
-
-只要审视字节码本身，这些输入和输出的数量其实是一目了然的：我们完全可以在编译阶段对每个操作码所需的入栈和出栈数量进行静态推导。虽然也有少部分指令支持可变参数——比如方法调用指令 `send` (call)——但它们都会在相邻的操作数或指令字段中明确携带具体的参数个数。
-
-&gt; These counts are known when looking at the bytecode: we can reason statically about how many inputs and outputs each opcode has. Some are variadic, such as `send` (call), but they come bearing an argument count in a nearby field.
-
-现在，让我们通过直观展示每条指令执行后的栈状态，来模拟上述示例在虚拟机 (VM) 中的具体运行过程。为了便于观察，我们将操作数栈从左到右显示为一个列表，其中最左侧代表栈底，最右侧代表栈顶。
-
-&gt; Let’s model how the first example runs on the VM by adding a view of the stack after each instruction has run. The stack will be displayed as a list left-to-right, where the left is the bottom and the right is the top.
-
-```text
-       ; []
-push 3 ; [3]
-push 4 ; [3, 4]
-add    ; [7]
-```
-
-正因为每条指令的输入和输出数量在静态分析时是完全固定的，所以当即时编译器（如 Ruby 内部的 ZJIT）自上而下读取字节码时，我们根本不需要等到运行时，完全可以在编译期模拟执行所有的入栈与出栈操作。
-
-&gt; Because the input counts and output counts are static, when ZJIT reads through the bytecode, we can run the stack parts of it at compile-time.
-
-在编译期间，我们其实**并不真正关心**栈中具体的数值究竟是多少，唯一需要追踪的是这些数值“究竟来自哪里”。所谓“来自哪里”，意思就是我们为每一条生成结果的指令赋予一个唯一的名字，并直接用这个名字来代指该指令的输出结果。经典论文《[Java 6 中 Java HotSpot™ 客户端编译器的设计](https://bernsteinbear.com/assets/img/design-hotspot-client-compiler.pdf)》 (PDF) 中的一段精辟总结对此做了极佳的诠释：
-
-&gt; We don’t *really* need to know what the values on the stack are; we only need to keep track of where they came from. And when I say “where they came from”, I mean that we name each instruction and refer to its output by the instruction’s name. I like how the paper [Design of the Java HotSpot™ Client Compiler for Java 6](https://bernsteinbear.com/assets/img/design-hotspot-client-compiler.pdf) (PDF) puts it:
-
-&gt; 💬 [原文引用 / Original Quote]:
-&gt; “一条用于加载或计算数值的指令，既代表该运算本身，也同时代表其计算结果；因此，所有操作数都可以直接表示为指向先前指令的指针。”  
-&gt; "An instruction that loads or computes a value represents both the operation and its result, so that operands can be represented as pointers to previous instructions."
-
-将这个思想套用到前面的例子中，其演进过程就会变成下面这样。除了虚拟的栈状态之外，我还额外列出了逐步生成的 SSA 指令，以直观展现我们正在构建的新代码：
-
-&gt; Here is what that looks like for the above example. In addition to the run-time stack, I will also write the SSA instruction to indicate that we are generating new code:
-
-```text
-       ; []
-push 3 ; v0 = const 3
-       ; [v0]
-push 4 ; v1 = const 4
-       ; [v0, v1]
-add    ; v2 = add v0, v1
-       ; [v2]
-```
-
-这个效果堪称精妙！我们不知不觉中已经把基于栈的隐式字节码，转换成了一种指令可以直接按名字引用其输入操作数的形式。不过细心的读者可能会发现，`v0` 和 `v2` 最终都停留在了同一个栈槽位中（即栈底的第一个元素）。这也就是为什么我之前会带着保留说，这只是“差不多给每个栈槽位赋予了一个 SSA 变量值”。
-
-&gt; This is neat! We have transformed stack based bytecode to a form where instructions can directly reference their inputs. You may notice, though, that `v0` and `v2` both end up in the same stack slot (the first element). This is why I said earlier “giving an SSA value to each stack slot, *ish*”.
-
-这两者之间的本质区别在于**时间**。`v0` 曾在某个时间点占据了操作数栈的位置，而此时此刻占据该位置的变成了 `v2`。这也是我常常把 SSA 形象地描述为“将时间维度推进穿透到中间表示 (IR) 之中”的原因。
-
-&gt; The difference between the two is *time*. `v0` was in the operand stack at one point but now `v2` is. This is kind of why I describe SSA as “pushing time through the IR”.
-
-理论梳理清晰了，接下来让我们动手写代码实现它！
-
-&gt; Alright, let’s implement it.
-
----
-
-## 代码实现
-
-&gt; ## Implementation
-
-我们首先构建一个真正的 (具体) 字节码解释器，它在运行时直接操作一个存储具体数值的值栈 (Value Stack)。这段实现可以让你清晰窥见 Ruby 虚拟机底层的极简工作模型：
-
-&gt; We’ll start with the real (“concrete”) interpreter of the bytecode, which operates on a value stack. This gives you a simplified version of how Ruby internals work:
-
-```ruby
-def interpret(bytecode)
-  stack = []
-  bytecode.each do |op|
-    case op
-    in [:push, c]
-      stack &lt;&lt; c
-    in [:add]
-      right = stack.pop
-      left = stack.pop
-      stack &lt;&lt; left + right
-    else
-      raise "Unknown op #{op}"
-    end
-  end
-  stack.pop
-end
-
-bytecode = [
-  [:push, 3],
-  [:push, 4],
-  [:add],
-]
-
-puts interpret(bytecode)  # 7
-```
-
-现在，让我们来看看与之对应的抽象解释器。两者最大的不同在于，抽象解释器操作的是一个用于记录变量名的 SSA 栈。你会发现，两者的代码结构几乎如出一辙：
-
-&gt; Now let’s look at the abstract interpreter, which by contrast operates on an SSA stack. You can see that they are quite similar looking:
-
-```ruby
-def to_ssa(bytecode)
-  code = []
-  stack = []
-  bytecode.each do |op|
-    case op
-    in [:push, c]
-      name = :"v#{code.length}"
-      code &lt;&lt; "#{name} = const #{c}"
-      stack &lt;&lt; name
-    in [:add]
-      name = :"v#{code.length}"
-      right = stack.pop
-      left = stack.pop
-      code &lt;&lt; "#{name} = add #{left}, #{right}"
-      stack &lt;&lt; name
-    else
-      raise "Unknown op #{op}"
-    end
-  end
-  code
-end
-
-bytecode = [
-  [:push, 3],
-  [:push, 4],
-  [:add],
-]
-
-puts to_ssa(bytecode)
-# v0 = const 3
-# v1 = const 4
-# v2 = add v0, v1
-```
-
-变量名 `name` 叫什么其实无所谓，只要全局唯一即可。为了简明易读，我直接选用了单调递增的 `code` 数组长度作为编号。这其实就是前面提到的 HotSpot 论文中“真实内存指针方案”在数组/向量数据结构中的优雅映射。
-
-&gt; The `name`s could be anything as long as they are unique. For simplicity and ease of reading, I picked the length of the `code` array, which grows monotonically. This is an array/vector-based analogue to the real-pointer approach in the HotSpot paper from above.
-
-大功告成！你看，你已经亲手打造出了一个精巧的抽象解释器。
-
-&gt; Ta da! You have built a small abstract interpreter.
-
-如果想要将这一机制推广到全局（即处理条件分支、循环等复杂控制流），你还需要引入某种跨基本块 (Basic Block) 的数据流传递机制，例如 Φ节点 (Phi Node) 或者是基本块参数 (Basic Block Parameters)。我可能会在未来的博文中更深入地探讨这个话题；不过眼下，你可以先阅读我整理的[关于该主题的他山之石精选合集](https://bernsteinbear.com/blog/ssa/)。
-
-&gt; Now to make it global (to handle control flow) you need some kind of inter-basic-block data flow mechanism such as phi nodes or basic block parameters. Perhaps more on that in another post, but for now, you may enjoy [my collection of other people’s writing](https://bernsteinbear.com/blog/ssa/) about that.
-
----
-
-## 总结与思考
-
-&gt; ## Conclusion
-
-我最初曾想把这篇博文命名为《其实你也能发明抽象解释》之类的调调，但我很快打消了这个念头——因为我总觉得这类标题带有某种傲慢，潜意识里假设读者不够聪明或者自认为不够聪明。也许更恰当的说法是：**我们**本就可以共同构想出它。
-
-&gt; I originally wanted to title this blog post “you could have invented abstract interpretation” or similar, but I decided that I find those titles obnoxious because they assume the reader is or thinks of themself as unintelligent. Perhaps *we* could have invented it.
-
-本文现在的标题（从字节码到 SSA：一颗指令式珍珠），带着一点幽默诙谐的味道，致敬了那些常被冠以“函数式珍珠 (Functional Pearl)”之名、本该简洁明快却往往让人云里雾里的学术论文；同时，它也是对 Andrew Appel 的经典名作《[SSA 即函数式编程](https://bernsteinbear.com/img/appel-basic-block-arguments.pdf)》 (PDF) 的一份温和致意。
-
-&gt; The title is a bit of a tongue-in-cheek nod to the “functional pearl” papers that I always felt should be simpler than they are but leave me confused. And also kind of a nicer nod to [SSA is Functional Programming](https://bernsteinbear.com/img/appel-basic-block-arguments.pdf) (PDF) by Andrew Appel.
-
----
-
-## 参考文献
-
-&gt; ## References
-
-* [一种全新的 Forth 本地代码生成方法](https://bernsteinbear.com/assets/img/ertl92.pdf) (PDF, 1992)
-* [Java 字节码到本地代码翻译：Caffeine 原型与初步成果](https://bernsteinbear.com/assets/img/caffeine.pdf) (PDF, 1996) 第 3.2 节
-* [CACAO - 一款 64 位 JavaVM 即时编译器](https://bernsteinbear.com/assets/img/cacao.pdf) (PDF, 1997) 第 3 节
-* [即时 Java 编译器中快速高效的代码生成技术](https://dl.acm.org/doi/pdf/10.1145/277650.277740) (PDF, 1998) 第 2.2 节，模拟栈 (mimic stack)
-* [面向 Java™ 的 Jalapeño 动态优化编译器](https://dl.acm.org/doi/pdf/10.1145/304065.304113) (PDF, 1999)
-* [利用自动化运行时特化进行动态优化](https://dspace.mit.edu/entities/publication/6896835b-c46b-4ebb-8ecc-1f5cbac364b5) (1999) 第 3.4 节
-
-&gt; * [A New Approach to Forth Native Code Generation](https://bernsteinbear.com/assets/img/ertl92.pdf) (PDF, 1992)
-&gt; * [Java Bytecode to Native Code Translation: The Caffeine Prototype and Preliminary Results](https://bernsteinbear.com/assets/img/caffeine.pdf) (PDF, 1996) section 3.2
-&gt; * [CACAO - A 64 bit JavaVM Just-in-Time Compiler](https://bernsteinbear.com/assets/img/cacao.pdf) (PDF, 1997) section 3
-&gt; * [Fast, Effective Code Generation in a Just-In-Time Java Compiler](https://dl.acm.org/doi/pdf/10.1145/277650.277740) (PDF, 1998) section 2.2, the mimic stack
-&gt; * [The Jalapeño Dynamic Optimizing Compiler for Java™](https://dl.acm.org/doi/pdf/10.1145/304065.304113) (PDF, 1999)
-&gt; * [Dynamic optimization through the use of automatic runtime specialization](https://dspace.mit.edu/entities/publication/6896835b-c46b-4ebb-8ecc-1f5cbac364b5) (1999) section 3.4</description>
-    </item>
-    <item>
-      <title>一切皆是接口：从 mkdir 的细微 Bug 看 POSIX 标准与系统调用边界</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-13/一切皆是接口-从-mkdir-的细微-Bug-看-POSIX-标准与系统调用边界/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-13/一切皆是接口-从-mkdir-的细微-Bug-看-POSIX-标准与系统调用边界/</guid>
-      <pubDate>Fri, 13 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在类 Unix 与 Linux 操作系统中，核心基础工具 (Coreutils) 看似微不足道的实现细节，往往会直接触及系统契约的最底层。近期，Rust 编写的 `uutils mkdir` 工具被曝出一个极其隐蔽的行为差异：当底层 `mkdir(2)` 系统调用返回错误但目标目录随后确实存在时，该命令竟然判定为成功并返回退出码 0，这直接导致了知名文件系统 OpenZFS 的自动化回归测试失败。更深层次的危机在于，Unix 生态数十年来长期依赖 `mkdir` 的原子性来实现 Shell 脚本互斥锁，这一异常行为足以破坏并发环境下的排他性保障。本文借由 OpenZFS 的真实排错案例，深入探讨系统调用返回值、退出状态码、临时瞬态错误重试以及 POSIX 标准的严苛边界，揭示了“接口不仅是代码签名，更是整套行为规范”的技术真谛。
-
----
-
-## 概述
-
-&gt; ## Summary
-
-在由 Rust 重写的核心基础工具集 `uutils` 中，`mkdir` 命令的一个隐蔽缺陷揭示了一个深刻的系统工程命题：核心基础工具中看似无伤大雅的内部实现细节，可能会彻底打破开发者固有的技术预期与长期沉淀的经典工程模式 (例如利用 Shell 脚本进行文件锁互斥操作)。本文以 OpenZFS 测试套件的一次偶发失败为切入点，深入剖析了内部系统调用、命令退出状态码以及 POSIX 严格合规标准之间微妙而敏感的边界。
-
-&gt; A subtle bug in `uutils mkdir` revealed how seemingly minor implementation details in core utilities can break expectations and established patterns, such as shell script locking. By exploring an OpenZFS test suite failure, this article examines the fine line between internal system calls, exit statuses, and strict POSIX compliance.
-
----
-
-## OpenZFS 与 uutils 的冲突碰撞
-
-&gt; ## The OpenZFS and `uutils` Conflict
-
-最近，开源文件系统 OpenZFS 社区合并了一个非常引人注目的代码提交，用以修复其测试套件中的一处异常：[ZTS: failmode_create_continue: don't rely on mkdir(1)'s exit status](https://github.com/openzfs/zfs/commit/323d497d324c3673a235003bca641bb83d32bb85)。
-
-&gt; Recently, an interesting commit landed in OpenZFS to fix an issue with the test suite: [ZTS: failmode_create_continue: don't rely on mkdir(1)'s exit status](https://github.com/openzfs/zfs/commit/323d497d324c3673a235003bca641bb83d32bb85). 
-
-为了搞清楚问题的来龙去脉，我们不妨先读一读该提交日志中的核心描述摘录：
-
-&gt; To understand the problem, consider this excerpt from the commit description:
-
-&gt; 💬 [原文引用 / Original Quote]:
-&gt; On Ubuntu 26.04, mkdir is uutils coreutils, and uutils mkdir 0.8.0 exits 0 when mkdir(2) fails but the directory exists afterwards, which is exactly the case this test creates: zfs_mkdir() creates the entry, then returns EIO from the failed zil_commit(). So the test fails on ubuntu26 with "mkdir: blocked=0 rc=0" although the kernel returned EIO. GNU mkdir exits 1, as does uutils ln for the symlink case.
-
-*(如果你想了解 OpenZFS 底层具体发生了什么，可以在 [测试脚本源码注释](https://github.com/openzfs/zfs/blob/master/tests/zfs-tests/tests/functional/failmode/failmode_create_continue.ksh) 中查阅更详尽的技术细节。)*
-
-&gt; *(You can read more details about what's going on in OpenZFS in [the test script's comments](https://github.com/openzfs/zfs/blob/master/tests/zfs-tests/tests/functional/failmode/failmode_create_continue.ksh).)*
-
----
-
-## 更深层的影响：Shell 脚本中的目录排他锁
-
-&gt; ## The Broader Impact: Shell Script Locking
-
-事实上，`uutils mkdir(1)` 暴露出的缺陷远不止影响 OpenZFS 这一极端用例。在普遍场景下，当你执行 `mkdir fred` 时，如果 `fred` 目录起初并不存在，底层的 `mkdir(2)` 系统调用在执行中报错，但随后检查发现该目录确实已经存在了，`uutils mkdir` 就会判定为创建成功并返回状态码 `0`。而在相同的场景下，GNU Coreutils 的 `mkdir` 则会果断报错，返回非零状态码 `1`。
-
-&gt; The issue with `uutils mkdir(1)` was more general than just the OpenZFS edge case. Whenever you invoked `mkdir fred`, if the `fred` directory didn't initially exist, the `mkdir(2)` call reported an error, but the directory existed afterward, `uutils mkdir` would succeed and exit with status `0`. Meanwhile, GNU Coreutils `mkdir` would fail, exiting with status `1`. 
-
-这种行为偏差意味着，如果有两个并发的 `mkdir` 进程互相竞态竞争创建同一个目录，它们很可能会双双“宣告成功”。这在工程实践中会带来极大的安全隐患，因为 [利用 mkdir 的原子创建特性历来是 Shell 脚本实现排他锁的经典手法](https://utcc.utoronto.ca/~cks/space/blog/unix/ShellScriptLocking)，尽管如今 [更佳的选择是 Linux 专用的 flock 命令](https://utcc.utoronto.ca/~cks/space/blog/linux/LockShellScriptsWithFlock)。
-
-&gt; This discrepancy meant that two concurrent `mkdir` invocations racing each other could both "succeed" in creating the same directory. This becomes problematic because [mkdir has been a traditional method of doing locking in shell scripts](https://utcc.utoronto.ca/~cks/space/blog/unix/ShellScriptLocking), even though [the better alternative is Linux-only `flock`](https://utcc.utoronto.ca/~cks/space/blog/linux/LockShellScriptsWithFlock).
-
-*(注：据推测，该缺陷已在 uutils 0.11.0 版本中通过 [该 uutils 提交](https://github.com/uutils/coreutils/commit/bf423f388d543b9180db6b7283d82b301f138913) 得到修复，关闭了 [Issue #13970](https://github.com/uutils/coreutils/issues/13970)。不过，如果你无法确认当前运行环境是否已经应用了该修复，[在编写 Shell 脚本排他锁时应优先采用 flock(1)](https://utcc.utoronto.ca/~cks/space/blog/linux/LockShellScriptsWithFlock)。)*
-
-&gt; *(Note: I believe this was fixed in uutils 0.11.0 via [this uutils commit](https://github.com/uutils/coreutils/commit/bf423f388d543b9180db6b7283d82b301f138913), resolving [bug #13970](https://github.com/uutils/coreutils/issues/13970). However, if you are unsure whether your environment has the fix, [you should use flock(1) for shell script locking](https://utcc.utoronto.ca/~cks/space/blog/linux/LockShellScriptsWithFlock).)*
-
----
-
-## 这种行为是否符合 POSIX 规范？
-
-&gt; ## Is This Behavior POSIX Compliant?
-
-`mkdir(1)` 的这处边缘行为很自然地引发了一个质问：`uutils` 最初的这种行为究竟算不算符合 POSIX 规范？
-
-&gt; This corner of `mkdir(1)` behavior raises an obvious question: is `uutils`'s original behavior POSIX compliant? 
-
-从一种视角来看，对于简单的 `mkdir fred` 命令行调用，POSIX 规范允许在“所有指定的目录均已成功创建”时返回退出码 `0`。有人可能会辩称，即便底层的 `mkdir(2)` 系统调用返回了错误码，那也只是命令内部的实现细节；只要该目录最终由这个 `mkdir` 命令“成功创建”了，返回 0 就是合理的。这种论点在 OpenZFS 的故障场景下颇具说服力——因为在系统调用最终返回 `EIO` 错误之前，该目录在物理存储上确实已经被 `mkdir(2)` 创建出来了。
-
-&gt; On one hand, with a plain `mkdir fred`, exit status `0` is permitted if "all the specified directories were created successfully." One could argue that even though the `mkdir(2)` system call reported an error, that was merely an internal implementation detail, and the directory was ultimately "created successfully" by the `mkdir` command. This argument holds significant weight in the OpenZFS scenario, where the directory was literally created by the `mkdir(2)` call before it returned an `EIO`.
-
-但从另一种视角来看，POSIX `mkdir(1)` 工具规范明文规定其必须“执行与 [`mkdir()`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/mkdir.html) 函数等价的操作……”；而 POSIX `mkdir()` C 库函数本身有一项硬性规定：如果目标目录已经存在，则必须报错失败。
-
-&gt; On the other hand, the POSIX `mkdir(1)` standard is obliged to "perform actions equivalent to the [`mkdir()`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/mkdir.html) function [...]", and the POSIX `mkdir()` function is specifically required to fail if the target already exists. 
-
-更广泛地讲，如果一个合规的 POSIX `mkdir` 程序是通过调用 POSIX 标准的 `mkdir()` 实现的，那么只要 `mkdir()` 返回了错误码，程序就必须将其认定为执行失败并退出返回非零状态码。退一步说，即便某个 `mkdir` 程序使用了其他底层替代机制，标准规范中“等价操作”的措辞也强烈暗示着：只要内核报告该目录已经存在，或者在创建目录过程中发生了任何错误，该命令都必须报告失败。
-
-&gt; More broadly, if a POSIX `mkdir` program operates by calling the POSIX `mkdir()`, it must consider an error return from `mkdir()` as an error and exit with a non-zero status. Even if a `mkdir` program uses an alternate mechanism, the equivalence wording strongly implies it should fail if the kernel reports that the directory already exists—or if any error occurs during directory creation.
-
-*(考虑到行业历来将 `mkdir` 用作排他锁机制，POSIX 标准的原意毋庸置疑是：如果用户当前的这一次 `mkdir` 调用没能亲手成功创建出该目录，它就必须返回非零的错误状态码。)*
-
-&gt; *(Given the traditional use of `mkdir` as a locking mechanism, POSIX undoubtedly intends that if your invocation of `mkdir` did not successfully create the directory, it must exit with a non-zero status.)*
-
----
-
-## 瞬态错误与重试机制
-
-&gt; ## Transient Errors and Retries
-
-这里还有一个耐人寻味的边缘场景：如果底层的非 POSIX `mkdir(2)` 系统调用返回了“系统调用被中断” (`EINTR`) 或类似的潜在瞬态错误 (类似于 OpenZFS 中遇到的 `EIO` 场景) ，一个合乎 POSIX 标准的 `mkdir` 程序究竟该如何应对？
-
-&gt; An interesting edge case involves what a POSIX `mkdir` program should do if a non-POSIX `mkdir(2)` call reports an "interrupted system call" (`EINTR`) or a similar potentially transient error (akin to the OpenZFS `EIO` case). 
-
-* 如果你重试执行 `mkdir(2)` 并且重试成功，那么由你的 POSIX `mkdir` 程序对外返回成功是完全站得住脚的。
-* 如果你在重试时遇到了 `EEXIST` 或其他永久性错误，程序就必须报错失败。
-* 那么，程序能否在报错后直接检查目标目录当前是否存在，若存在就对外谎报成功呢？在实际工程中，这种做法在语义上非常站不住脚，因为你根本无法确认这个目录究竟是“你”刚刚创建的，还是被并发的其他进程创建的；尽管这在字面上是否严格违反 POSIX 标准仍存有争议。
-
-&gt; * If you retry `mkdir(2)` and it succeeds, reporting success from your POSIX `mkdir` program seems defensible. 
-&gt; * If you retry and encounter `EEXIST` or another permanent error, you must fail. 
-&gt; * Can you simply check if the directory now exists and report success? Practically, that is legally murky because you cannot be certain *you* created the directory, though whether it strictly violates POSIX is debatable.
-
-你的 `mkdir` 工具可能会通过调用底层 `mkdir(2)` 系统调用的封装库，隐式且自动地对被中断的系统调用进行重试。虽然 `EINTR` 经常给开发者带来麻烦，但 [它的存在有着不可替代的底层合理性](https://utcc.utoronto.ca/~cks/space/blog/unix/WhyEINTR)。由于 `uutils mkdir` 深度依赖 Rust 标准库 ([代码引用](https://github.com/uutils/coreutils/blob/main/src/uu/mkdir/src/mkdir.rs#L247)、[官方文档](https://doc.rust-lang.org/std/fs/struct.DirBuilder.html#method.create))，任何上层工具的实现都必须对这些底层假设保持清醒与敬畏。
-
-&gt; Your `mkdir` program might handle this implicitly by calling a library wrapper around the underlying `mkdir(2)` system call that automatically handles retries for interrupted system calls. While `EINTR` can be annoying, [it exists for valid reasons](https://utcc.utoronto.ca/~cks/space/blog/unix/WhyEINTR). Since `uutils mkdir` relies on the Rust standard library ([reference](https://github.com/uutils/coreutils/blob/main/src/uu/mkdir/src/mkdir.rs#L247), [documentation](https://doc.rust-lang.org/std/fs/struct.DirBuilder.html#method.create)), implementations must remain mindful of these underlying assumptions.</description>
-    </item>
-    <item>
-      <title>CKKS 同态加密：重缩放技术与模数切换原理解析</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-13/CKKS-同态加密-重缩放技术与模数切换原理解析/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-13/CKKS-同态加密-重缩放技术与模数切换原理解析/</guid>
-      <pubDate>Fri, 13 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在隐私计算与安全外包计算领域，同态加密 (Homomorphic Encryption) 是一项允许在密文上直接进行数学计算而无需提前解密的前沿密码学技术，其中 CKKS 方案以对定点实数和复数近似计算的高效支持而备受瞩目。然而，密文之间的同态乘法会带来两大严峻挑战：定点缩放因子的平方级膨胀以及噪音误差项的急剧扩大，如果不加控制，仅需数次运算就会耗尽计算精度。为了解决这一问题，必须引入“重缩放” (Rescaling，在密码学中也称模数切换 Modulus Switching) 技术，在保证解密正确性的同时将密文缩放因子和噪音安全拉回正常区间。本文作为 CKKS 系列教程的核心篇章，不仅深入浅出地推导了重缩放的数学本质，给出了精简的 Python 实现，还为后续引入留数系统 (Residue Number System, RNS) 突破深层同态计算的模数预算限制打下了坚实基础。
-
----
-
-## 执行摘要
-
-&gt; ## Executive Summary
-
-本文继续探讨 **CKKS 同态加密方案 (CKKS Homomorphic Encryption Scheme)** 系列教程，重点聚焦于其核心算子——**重缩放 (Rescaling，亦称为模数切换 Modulus Switching)**。虽然在此前的章节中，我们已经实现了同态乘法与重线性化 (Relinearization)，但密文乘法天然会将定点缩放因子平方膨胀至 $\Delta^2$，并引发噪音误差项的迅猛增长。而重缩放技术能够安全地对密文多项式和内部误差项进行同步等比缩减。此外，单模数预算的消耗瓶颈，也为我们在后续章节中全面转向**留数系统 (Residue Number System, RNS)** 以高效管理超大模数预算埋下了伏笔。
-
-&gt; This article continues the tutorial series on the **CKKS homomorphic encryption scheme**, focusing on the critical operation of **rescaling** (also known as modulus switching). While previous steps introduced homomorphic multiplication and relinearization, multiplication inherently scales up the fixed-point scaling factor to $\Delta^2$ and causes rapid error growth. Rescaling safely scales down both the ciphertext and the error term. Furthermore, this limitation motivates the upcoming transition to the **Residue Number System (RNS)** to efficiently manage large modulus budgets.
-
----
-
-## 1. 引言与研究动机
-
-&gt; ## 1. Introduction and Motivation
-
-在[上一篇关于密钥切换与重线性化的文章](/2026/10/21/ckks-key-switching-and-relinearization/)中，我们成功在同态乘法之后将三元密文恢复为自然优雅的“二元组”结构。然而，密文乘法操作也同时引入了两个亟待解决的严重问题：
-
-&gt; In the [previous article on key switching and relinearization](/2026/10/21/ckks-key-switching-and-relinearization/), we restored the natural "two-tuple" ciphertext structure after homomorphic multiplication. However, multiplication introduces two major problems:
-
-1. **缩放因子平方级膨胀 (Squared Scaling Factor)**：由于 CKKS 方案底层采用定点数算法 (Fixed-Point Arithmetic)，两个缩放尺度为 $\Delta$ 的明文相乘后，所得密文的编码缩放因子会剧增至平方项 $\Delta^2$；
-2. **误差增长急剧加速 (Accelerated Error Growth)**：在多项式展开时误差项会相互交叉相乘，其中一个误差分量会与 $\Delta \cdot e$ 成正比急剧膨胀。
-
-&gt; 1. **Squared Scaling Factor:** Because CKKS uses fixed-point arithmetic, multiplying two plaintexts of scale $\Delta$ results in a ciphertext encoded with a squared scaling factor of $\Delta^2$.
-&gt; 2. **Accelerated Error Growth:** Error terms multiply out, with one component growing proportionally to $\Delta \cdot e$.
-
-为了化解这两项挑战，我们引入了被称为**重缩放 (Rescaling)** (或称*模数切换*) 的关键技术。与此同时，本文也为下一期教程中实现 CKKS 的**留数系统 (RNS)** 架构奠定了坚实的基础。
-
-&gt; To solve these challenges, we use a technique called **rescaling** (or *modulus switching*). This article also sets the stage for implementing the **Residue Number System (RNS)** form of CKKS in the next installment.
-
-本文配套的完整实现代码可以在[该代码拉取请求 (Pull Request)](https://github.com/j2kun/ckks-tutorial/pull/7) 中查看。
-
-&gt; The accompanying code for this article can be found in [this pull request](https://github.com/j2kun/ckks-tutorial/pull/7).
-
----
-
-## 2. 重缩放的数学原理
-
-&gt; ## 2. Rescaling Mathematically
-
-我们首先来看一段密文 $c = (c_0, c_1)$，它对缩放因子为 $\Delta^2$ 的明文多项式 $m(x)$ 进行了加密，并且在私钥多项式 $s$ 以及小范数误差多项式 $e$ 下满足如下同余解密等式：
-
-&gt; We begin with a ciphertext $c = (c_0, c_1)$ encrypting a plaintext polynomial $m(x)$ with scaling factor $\Delta^2$, satisfying:
-
-$$c_0 + c_1 \cdot s = \Delta^2 m + e$$
-
-其中 $s$ 为私钥多项式，$e$ 为具有极小范数的误差多项式。我们希望设计一套重缩放算法流程，生成一个全新的密文 $c' = (c_0', c_1')$，使其满足：
-
-&gt; for a secret key polynomial $s$ and a small-norm error polynomial $e$. We want a rescaling procedure producing a new ciphertext $c' = (c_0', c_1')$ such that:
-
-$$c_0' + c_1' \cdot s = \Delta m + e'$$</description>
     </item>
   </channel>
 </rss>
