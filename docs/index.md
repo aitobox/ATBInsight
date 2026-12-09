@@ -7,6 +7,7 @@ ATBInsight 是一个自动化的 AI 科技资讯与技术研报平台。
 
 ## 每日头条
 
+- **2026-12-10**: [你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval](blog/posts/2026-12-10-你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval.md)
 - **2026-12-09**: [在 Ironwood (TPU v7x) 上用 JAX 与 XLA 优化 Splash Attention](blog/posts/2026-12-09-在-Ironwood-TPU-v7x-上用-JAX-与-XLA-优化-Splash-Attention.md)
 - **2026-12-08**: [廉价 Altera USB Blaster 山寨版终极追查：它们的 CPLD 比特流究竟从何而来？](blog/posts/2026-12-08-廉价-Altera-USB-Blaster-山寨版终极追查-它们的-CPLD-比特流究竟从何而来.md)
 - **2026-12-07**: [用 nft 命令行工具增删防火墙规则实战笔记](blog/posts/2026-12-07-用-nft-命令行工具增删防火墙规则实战笔记.md)

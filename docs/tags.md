@@ -219,6 +219,10 @@ title: 标签浏览
 - [Eclypsium 最新研究：受损计算硬件可在运行时篡改 AI 模型输出](blog/posts/2026-10-30-Eclypsium-最新研究-受损硬件可在运行时篡改-AI-模型权重.md)
 - [利用蜜罐令牌遏制 AI 智能体越界](blog/posts/2026-12-04-利用蜜罐令牌遏制-AI-智能体越界.md)
 
+## AI 对齐
+
+- [多智能体治理的政治经济学](blog/posts/2026-12-10-多智能体治理的政治经济学.md)
+
 ## AI 形式化验证
 
 - [我是如何借助 AI 与 Lean 证明康威50年猜想的：Dan Abramov 的一月通关实录](blog/posts/2026-09-19-我是如何借助-AI-与-Lean-证明康威50年猜想的-Dan-Abramov-的一月通关实录.md)
@@ -272,6 +276,7 @@ title: 标签浏览
 - [利用蜜罐令牌遏制 AI 智能体越界](blog/posts/2026-12-04-利用蜜罐令牌遏制-AI-智能体越界.md)
 - [在 Hub 上评测 AI 智能体：无需自有机器的基准测试实践](blog/posts/2026-12-04-在-Hub-上评测-AI-智能体-无需自有机器的基准测试实践.md)
 - [人人可用的 Harness 适配器现已全面到来](blog/posts/2026-12-08-人人可用的-Harness-适配器现已全面到来.md)
+- [你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval](blog/posts/2026-12-10-你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval.md)
 
 ## AI 智能体安全
 
@@ -282,6 +287,10 @@ title: 标签浏览
 ## AI 智能体沙盒
 
 - [Perplexity 开源 SPACE：基于 Firecracker MicroVM 的 AI 智能体安全沙盒](blog/posts/2026-10-18-Perplexity-开源-SPACE-基于-Firecracker-MicroVM-的-AI-智能体安全沙盒.md)
+
+## AI 治理
+
+- [多智能体治理的政治经济学](blog/posts/2026-12-10-多智能体治理的政治经济学.md)
 
 ## AI 编程
 
@@ -855,6 +864,7 @@ title: 标签浏览
 - [构建全天候 AI 智能体：驱动持久自主运行的五大核心原语](blog/posts/2026-11-15-构建全天候-AI-智能体-驱动持久自主运行的五大核心原语.md)
 - [将我们的 Messages API 迁移到 Rust：Anthropic 高并发架构演进与验证实战](blog/posts/2026-11-26-将我们的-Messages-API-迁移到-Rust.md)
 - [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
+- [多智能体治理的政治经济学](blog/posts/2026-12-10-多智能体治理的政治经济学.md)
 
 ## Anthropic Labs
 
@@ -1367,6 +1377,7 @@ title: 标签浏览
 - [为每项任务量身定制 Harness：Claude Code 中的动态工作流实战](blog/posts/2026-10-08-为每项任务量身定制-Harness-Claude-Code-中的动态工作流实战.md)
 - [揭秘 Claude Code 自动模式：在跳过权限审批的同时保障系统安全](blog/posts/2026-10-08-揭秘-Claude-Code-自动模式-在跳过权限审批的同时保障系统安全.md)
 - [Claude Code 团队如何进行代码审查：应对 AI 生成代码爆发式增长](blog/posts/2026-10-17-Claude-Code-团队如何进行代码审查.md)
+- [PR 数量每 45 天翻一倍：Anthropic 如何让代码审查跟上脚步](blog/posts/2026-12-10-PR-数量每-45-天翻一倍-Anthropic-如何让代码审查跟上脚步.md)
 
 ## Clef-omni
 
@@ -2513,6 +2524,7 @@ title: 标签浏览
 - [Transformers 模型集成契约：构建轻量化 CPU 级自动化回归测试体系](blog/posts/2026-11-04-Transformers-模型集成契约-轻量化-CPU-自动化回归测试框架.md)
 - [集群、鸟群与协作组：如何构建、训练与评估多智能体系统](blog/posts/2026-11-27-集群-鸟群与协作组-如何构建-训练与评估多智能体系统.md)
 - [在 Hub 上评测 AI 智能体：无需自有机器的基准测试实践](blog/posts/2026-12-04-在-Hub-上评测-AI-智能体-无需自有机器的基准测试实践.md)
+- [你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval](blog/posts/2026-12-10-你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval.md)
 
 ## Humanize
 
@@ -4760,6 +4772,7 @@ title: 标签浏览
 - [废除 Lock Poisoning：Rust 并发编程的反思与演进](blog/posts/2026-11-26-废除-Lock-Poisoning-锁中毒机制-Rust-并发编程的反思.md)
 - [Opus 5.5 与 Fable 5.2 实战：借助 AI 智能体将过度优化的 Rust 代码推向硬件极限](blog/posts/2026-11-28-Opus-5.5-与-Fable-5.2-极致优化-Rust-代码实战.md)
 - [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
+- [正确软件 II：究竟哪里出了问题](blog/posts/2026-12-10-正确软件-II-究竟哪里出了问题.md)
 
 ## R语言
 
@@ -6007,6 +6020,7 @@ title: 标签浏览
 ## funes
 
 - [为你的编码智能体赋予属于你自己的记忆](blog/posts/2026-09-04-为你的编码智能体赋予属于你自己的记忆.md)
+- [你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval](blog/posts/2026-12-10-你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval.md)
 
 ## ggml
 
@@ -6132,6 +6146,10 @@ title: 标签浏览
 ## pyAgrum
 
 - [分层结构因果模型的的可扩展与通用识别：重新审视 STAR 项目](blog/posts/2026-08-27-分层结构因果模型的的可扩展与通用识别：重新审视 STAR 项目.md)
+
+## recall-eval
+
+- [你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval](blog/posts/2026-12-10-你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval.md)
 
 ## robots.txt
 
@@ -7246,6 +7264,7 @@ title: 标签浏览
 
 - [SWE-Gate：通过功能测试对软件工程智能体而言远远不够](blog/posts/2026-09-05-SWE-Gate：通过功能测试对软件工程智能体而言远远不够.md)
 - [Claude Code 团队如何进行代码审查：应对 AI 生成代码爆发式增长](blog/posts/2026-10-17-Claude-Code-团队如何进行代码审查.md)
+- [PR 数量每 45 天翻一倍：Anthropic 如何让代码审查跟上脚步](blog/posts/2026-12-10-PR-数量每-45-天翻一倍-Anthropic-如何让代码审查跟上脚步.md)
 
 ## 代码审计
 
@@ -8727,6 +8746,7 @@ title: 标签浏览
 - [FinalityBench：评估智能体在延迟与冲突金融终局性下决策的效果级基准](blog/posts/2026-09-08-FinalityBench：评估智能体在延迟与冲突金融终局性下决策的效果级基准.md)
 - [Meta 推出 ZGateway：统一 ZippyDB 流量、每秒处理超 10 亿次请求的无状态代理层](blog/posts/2026-09-16-Meta-推出-ZGateway-统一-ZippyDB-流量-每秒处理超-10-亿次请求的无状态代理层.md)
 - [AWS Emulator 正式发布：当 AI 智能体编写代码时，软件工程师的角色如何演变？](blog/posts/2026-11-12-AWS-Emulator-发布-当-AI-智能体编写代码时软件工程师的角色演变.md)
+- [正确软件 II：究竟哪里出了问题](blog/posts/2026-12-10-正确软件-II-究竟哪里出了问题.md)
 
 ## 分布式计算
 
@@ -10627,6 +10647,7 @@ title: 标签浏览
 - [评测工具隐形错误如何颠覆智能体排行榜排名](blog/posts/2026-11-05-评测工具隐形错误如何颠覆智能体排行榜排名.md)
 - [E2B 评测 NVIDIA Vera：高密度 AI 智能体沙盒集群的性能基准](blog/posts/2026-11-11-E2B-评测-NVIDIA-Vera-高密度-AI-智能体沙盒集群的性能基准.md)
 - [在 Hub 上评测 AI 智能体：无需自有机器的基准测试实践](blog/posts/2026-12-04-在-Hub-上评测-AI-智能体-无需自有机器的基准测试实践.md)
+- [你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval](blog/posts/2026-12-10-你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval.md)
 
 ## 基准测试合成
 
@@ -10948,6 +10969,7 @@ title: 标签浏览
 - [我是如何借助 AI 与 Lean 证明康威50年猜想的：Dan Abramov 的一月通关实录](blog/posts/2026-09-19-我是如何借助-AI-与-Lean-证明康威50年猜想的-Dan-Abramov-的一月通关实录.md)
 - [扩展代码智能体团队的经验教训：仅用 30% 成本触达前沿能力](blog/posts/2026-10-15-扩展代码智能体团队的经验教训-仅用-30-成本触达前沿能力.md)
 - [集群、鸟群与协作组：如何构建、训练与评估多智能体系统](blog/posts/2026-11-27-集群-鸟群与协作组-如何构建-训练与评估多智能体系统.md)
+- [多智能体治理的政治经济学](blog/posts/2026-12-10-多智能体治理的政治经济学.md)
 
 ## 多智能体谈判
 
@@ -13502,6 +13524,10 @@ title: 标签浏览
 
 - [HiDiffTIR：面向多轮工具集成推理的分层难度感知策略优化](blog/posts/2026-08-26-HiDiffTIR：面向多轮工具集成推理的分层难度感知策略优化.md)
 
+## 工程实践
+
+- [PR 数量每 45 天翻一倍：Anthropic 如何让代码审查跟上脚步](blog/posts/2026-12-10-PR-数量每-45-天翻一倍-Anthropic-如何让代码审查跟上脚步.md)
+
 ## 工艺工程
 
 - [大语言模型在工艺流程图工程中的应用：从最优PFD到验证级P&ID](blog/posts/2026-08-14-大语言模型在工艺流程图工程中的应用：从最优PFD到验证级P&ID.md)
@@ -13581,6 +13607,10 @@ title: 标签浏览
 ## 并发
 
 - [并发服务器：第 8 部分 - Go 语言](blog/posts/2026-08-23-并发服务器：第 8 部分 - Go 语言.md)
+
+## 并发安全
+
+- [正确软件 II：究竟哪里出了问题](blog/posts/2026-12-10-正确软件-II-究竟哪里出了问题.md)
 
 ## 并发服务器
 
@@ -14396,6 +14426,7 @@ title: 标签浏览
 - [Google DeepMind 利用 AI 智能体形式化验证 Signal 核心机器码](blog/posts/2026-11-11-Google-DeepMind-利用-AI-智能体形式化验证-Signal-核心机器码.md)
 - [结合 Gemini 与约束求解器捕捉模糊测试错漏的 Go 代码缺陷](blog/posts/2026-11-14-结合-Gemini-与约束求解器捕捉模糊测试错漏的-Go-代码缺陷.md)
 - [在编程语言中实现全自动形式化证明](blog/posts/2026-11-17-在编程语言中实现全自动形式化证明.md)
+- [正确软件 II：究竟哪里出了问题](blog/posts/2026-12-10-正确软件-II-究竟哪里出了问题.md)
 
 ## 形式语言学
 
@@ -15768,6 +15799,10 @@ title: 标签浏览
 
 - [通过CT阅片过程中的3D注视模式预测放射科医生的专业水平](blog/posts/2026-08-27-通过CT阅片过程中的3D注视模式预测放射科医生的专业水平.md)
 
+## 政治经济学
+
+- [多智能体治理的政治经济学](blog/posts/2026-12-10-多智能体治理的政治经济学.md)
+
 ## 故障分析
 
 - [NVIDIA AutoFA：靶向分析与定位大模型失效机理](blog/posts/2026-12-01-NVIDIA-AutoFA-靶向分析与定位大模型失效机理.md)
@@ -17087,6 +17122,7 @@ title: 标签浏览
 - [扎根智能体记忆：面向企业级智能体的环境探测式记忆管理](blog/posts/2026-09-13-扎根智能体记忆-面向企业级智能体的环境探测式记忆管理.md)
 - [智能体记忆架构的组成要素：Anthropic 探索 AI 的睡梦与离线整合](blog/posts/2026-11-07-智能体记忆架构的组成要素-Anthropic-探索-AI-的睡梦与离线整合.md)
 - [智能体记忆与做梦：通过离线整理让 AI 实现跨会话长期进化](blog/posts/2026-11-10-智能体记忆与做梦-通过离线整理让-AI-实现跨会话长期进化.md)
+- [你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval](blog/posts/2026-12-10-你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval.md)
 
 ## 智能体设计
 
@@ -23853,6 +23889,10 @@ title: 标签浏览
 - [超越正确性：基于 Lean 4 实现自动化新颖性验证](blog/posts/2026-08-19-超越正确性：基于 Lean 4 实现自动化新颖性验证.md)
 - [AutoGraphForge：迈向图论的自动化发现](blog/posts/2026-09-05-AutoGraphForge：迈向图论的自动化发现.md)
 
+## 自动化审批
+
+- [PR 数量每 45 天翻一倍：Anthropic 如何让代码审查跟上脚步](blog/posts/2026-12-10-PR-数量每-45-天翻一倍-Anthropic-如何让代码审查跟上脚步.md)
+
 ## 自动化工作流
 
 - [GUIDE：企业级文档到工件生成的受控统一智能框架](blog/posts/2026-08-14-GUIDE：企业级文档到工件生成的受控统一智能框架.md)
@@ -26846,6 +26886,10 @@ title: 标签浏览
 
 - [软件遗产标识符 SWHID：构建通用开源代码档案的内在指纹与持久化生态](blog/posts/2026-10-02-软件遗产标识符-SWHID-构建通用开源代码档案的内在指纹与持久化生态.md)
 
+## 软件可靠性
+
+- [正确软件 II：究竟哪里出了问题](blog/posts/2026-12-10-正确软件-II-究竟哪里出了问题.md)
+
 ## 软件安全
 
 - [自动化安全补丁向后移植基准测试：我们距离成熟还有多远？](blog/posts/2026-08-20-自动化安全补丁向后移植基准测试：我们距离成熟还有多远？.md)
@@ -28610,6 +28654,10 @@ title: 标签浏览
 ## 风格迁移
 
 - [面向卫星视觉Sim2Real数据构建的组件感知保结构风格迁移](blog/posts/2026-08-25-面向卫星视觉Sim2Real数据构建的组件感知保结构风格迁移.md)
+
+## 风险分类器
+
+- [PR 数量每 45 天翻一倍：Anthropic 如何让代码审查跟上脚步](blog/posts/2026-12-10-PR-数量每-45-天翻一倍-Anthropic-如何让代码审查跟上脚步.md)
 
 ## 风险分类法
 

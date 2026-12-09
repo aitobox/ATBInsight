@@ -2092,3 +2092,5 @@ title: arXiv论文
 - [NVIDIA AutoFA：靶向分析与定位大模型失效机理](../posts/2026-12-01-NVIDIA-AutoFA-靶向分析与定位大模型失效机理.md)
 - [在 Hub 上评测 AI 智能体：无需自有机器的基准测试实践](../posts/2026-12-04-在-Hub-上评测-AI-智能体-无需自有机器的基准测试实践.md)
 - [Ash：专为边缘端打造的领先物理 AI 模型](../posts/2026-12-05-Ash-专为边缘端打造的领先物理-AI-模型.md)
+- [正确软件 II：究竟哪里出了问题](../posts/2026-12-10-正确软件-II-究竟哪里出了问题.md)
+- [你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval](../posts/2026-12-10-你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval.md)

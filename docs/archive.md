@@ -4,6 +4,10 @@
 
 ## 2026-12
 
+- **2026-12-10**: [PR 数量每 45 天翻一倍：Anthropic 如何让代码审查跟上脚步](blog/posts/2026-12-10-PR-数量每-45-天翻一倍-Anthropic-如何让代码审查跟上脚步.md)
+- **2026-12-10**: [正确软件 II：究竟哪里出了问题](blog/posts/2026-12-10-正确软件-II-究竟哪里出了问题.md)
+- **2026-12-10**: [多智能体治理的政治经济学](blog/posts/2026-12-10-多智能体治理的政治经济学.md)
+- **2026-12-10**: [你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval](blog/posts/2026-12-10-你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval.md)
 - **2026-12-09**: [深入 Intel 8087 芯片内部：揭秘对数运算算法](blog/posts/2026-12-09-深入-Intel-8087-芯片内部-揭秘对数运算算法.md)
 - **2026-12-09**: [在 Ironwood (TPU v7x) 上用 JAX 与 XLA 优化 Splash Attention](blog/posts/2026-12-09-在-Ironwood-TPU-v7x-上用-JAX-与-XLA-优化-Splash-Attention.md)
 - **2026-12-09**: [深入理解 RP2350 的 DMA 数据请求机制](blog/posts/2026-12-09-深入理解-RP2350-的-DMA-数据请求机制.md)
