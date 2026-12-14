@@ -3205,6 +3205,7 @@ title: 标签浏览
 - [一切皆是接口：从 mkdir 的细微 Bug 看 POSIX 标准与系统调用边界](blog/posts/2026-11-13-一切皆是接口-从-mkdir-的细微-Bug-看-POSIX-标准与系统调用边界.md)
 - [文件系统发生写入错误后的未知状态与架构权衡](blog/posts/2026-11-14-文件系统发生写入错误后的未知状态与架构权衡.md)
 - [用 nft 命令行工具增删防火墙规则实战笔记](blog/posts/2026-12-07-用-nft-命令行工具增删防火墙规则实战笔记.md)
+- [“霸凌”真管用：用 systemd slices 管住 Chrome 和 VS Code 的内存狂飙](blog/posts/2026-12-15-霸凌真管用-用-systemd-slices-管住-Chrome-和-VS-Code-的内存狂飙.md)
 
 ## Linux 系统安全
 
@@ -3874,6 +3875,10 @@ title: 标签浏览
 
 - [从状态到行动：用于可靠多轮工具调用的 OODA-Tool](blog/posts/2026-08-27-从状态到行动：用于可靠多轮工具调用的 OODA-Tool.md)
 
+## OOM
+
+- [“霸凌”真管用：用 systemd slices 管住 Chrome 和 VS Code 的内存狂飙](blog/posts/2026-12-15-霸凌真管用-用-systemd-slices-管住-Chrome-和-VS-Code-的内存狂飙.md)
+
 ## OR-Agent
 
 - [OR-Agent：连接演化搜索与结构化研究，实现自动化启发式设计](blog/posts/2026-09-08-OR-Agent：连接演化搜索与结构化研究，实现自动化启发式设计.md)
@@ -3930,6 +3935,10 @@ title: 标签浏览
 
 - [OpenAttention：仅需 1% 尾部代理以超低读取率保留全注意力精度](blog/posts/2026-10-27-OpenAttention-仅需-1-尾部代理以超低读取率保留全注意力精度.md)
 
+## OpenBSD
+
+- [我早已拥有 OpenSSH：不用交互式终端的十种硬核玩法](blog/posts/2026-12-15-我早已拥有-OpenSSH-不用交互式终端的十种硬核玩法.md)
+
 ## OpenEnv
 
 - [使用 TRL 与 OpenEnv 训练会用代码画水彩画的代码模型](blog/posts/2026-09-04-使用 TRL 与 OpenEnv 训练会用代码画水彩画的代码模型.md)
@@ -3950,6 +3959,10 @@ title: 标签浏览
 ## OpenNMC
 
 - [OpenNMC：昂贵 APC 管理卡的开源替代方案](blog/posts/2026-09-09-OpenNMC：昂贵 APC 管理卡的开源替代方案.md)
+
+## OpenSSH
+
+- [我早已拥有 OpenSSH：不用交互式终端的十种硬核玩法](blog/posts/2026-12-15-我早已拥有-OpenSSH-不用交互式终端的十种硬核玩法.md)
 
 ## OpenTelemetry
 
@@ -4065,6 +4078,7 @@ title: 标签浏览
 - [Syncthing 与 SQLite 的一个“大坑”](blog/posts/2026-08-24-Syncthing 与 SQLite 的一个“大坑”.md)
 - [一切皆是接口：从 mkdir 的细微 Bug 看 POSIX 标准与系统调用边界](blog/posts/2026-11-13-一切皆是接口-从-mkdir-的细微-Bug-看-POSIX-标准与系统调用边界.md)
 - [文件系统发生写入错误后的未知状态与架构权衡](blog/posts/2026-11-14-文件系统发生写入错误后的未知状态与架构权衡.md)
+- [当 Syncthing 遇上 SQLite：文件同步后为何仍读到旧数据](blog/posts/2026-12-15-当-Syncthing-遇上-SQLite-文件同步后为何仍读到旧数据.md)
 
 ## PPA优化
 
@@ -4773,6 +4787,7 @@ title: 标签浏览
 - [Opus 5.5 与 Fable 5.2 实战：借助 AI 智能体将过度优化的 Rust 代码推向硬件极限](blog/posts/2026-11-28-Opus-5.5-与-Fable-5.2-极致优化-Rust-代码实战.md)
 - [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
 - [正确软件 II：究竟哪里出了问题](blog/posts/2026-12-10-正确软件-II-究竟哪里出了问题.md)
+- [当 Syncthing 遇上 SQLite：文件同步后为何仍读到旧数据](blog/posts/2026-12-15-当-Syncthing-遇上-SQLite-文件同步后为何仍读到旧数据.md)
 
 ## R语言
 
@@ -4941,6 +4956,7 @@ title: 标签浏览
 
 - [使用 Supabase、Flutter 和 Brick 构建离线优先的移动端应用](blog/posts/2026-08-13-使用 Supabase、Flutter 和 Brick 构建离线优先的移动端应用.md)
 - [Syncthing 与 SQLite 的一个“大坑”](blog/posts/2026-08-24-Syncthing 与 SQLite 的一个“大坑”.md)
+- [当 Syncthing 遇上 SQLite：文件同步后为何仍读到旧数据](blog/posts/2026-12-15-当-Syncthing-遇上-SQLite-文件同步后为何仍读到旧数据.md)
 
 ## SQL优化
 
@@ -4963,6 +4979,7 @@ title: 标签浏览
 
 - [Systemd 启动缓慢之谜：一次排查经历](blog/posts/2026-08-20-Systemd 启动缓慢之谜：一次排查经历.md)
 - [使用 PAM 阻止 SSH 登录（至少在 Linux 上）](blog/posts/2026-09-02-使用 PAM 阻止 SSH 登录（至少在 Linux 上）.md)
+- [我早已拥有 OpenSSH：不用交互式终端的十种硬核玩法](blog/posts/2026-12-15-我早已拥有-OpenSSH-不用交互式终端的十种硬核玩法.md)
 
 ## SSI
 
@@ -5248,6 +5265,7 @@ title: 标签浏览
 ## Syncthing
 
 - [Syncthing 与 SQLite 的一个“大坑”](blog/posts/2026-08-24-Syncthing 与 SQLite 的一个“大坑”.md)
+- [当 Syncthing 遇上 SQLite：文件同步后为何仍读到旧数据](blog/posts/2026-12-15-当-Syncthing-遇上-SQLite-文件同步后为何仍读到旧数据.md)
 
 ## SynthID
 
@@ -5987,6 +6005,10 @@ title: 标签浏览
 - [GURU：面向高可靠数字工程与运维的神经符号分层多智能体系统](blog/posts/2026-11-04-GURU-用于关键任务数字工程的神经符号多智能体系统.md)
 - [Exo：面向系统运行时持续自我进化的智能体架构](blog/posts/2026-11-04-Exo-运行时自进化智能体架构设计.md)
 
+## cgroup
+
+- [“霸凌”真管用：用 systemd slices 管住 Chrome 和 VS Code 的内存狂飙](blog/posts/2026-12-15-霸凌真管用-用-systemd-slices-管住-Chrome-和-VS-Code-的内存狂飙.md)
+
 ## cgroups
 
 - [考量 system.slice 与内核所需的内存容量](blog/posts/2026-08-27-考量 system.slice 与内核所需的内存容量.md)
@@ -6172,6 +6194,7 @@ title: 标签浏览
 - [Linux 程序对 proc 目录的隐秘依赖远超想象：systemd 沙盒限制与审计实战](blog/posts/2026-09-25-Linux-程序对-proc-目录的隐秘依赖远超想象-systemd-沙盒限制与审计实战.md)
 - [冷门但强大的 systemd 黑科技：专为自主 AI 智能体与脚本设计的进程管理指南](blog/posts/2026-10-25-冷门但强大的-systemd-黑科技-专为自主-AI-智能体与脚本设计的进程管理指南.md)
 - [Ubuntu 26.04 将 /tmp 默认挂载为 tmpfs 带来的困扰与解析](blog/posts/2026-10-31-Ubuntu-2604-将-tmp-默认挂载为-tmpfs-带来的困扰与解析.md)
+- [“霸凌”真管用：用 systemd slices 管住 Chrome 和 VS Code 的内存狂飙](blog/posts/2026-12-15-霸凌真管用-用-systemd-slices-管住-Chrome-和-VS-Code-的内存狂飙.md)
 
 ## terms.txt
 
@@ -8409,6 +8432,7 @@ title: 标签浏览
 - [SuperLocalMemory 4.0：面向AI智能体的受管控内存操作系统](blog/posts/2026-08-27-SuperLocalMemory 4.0：面向AI智能体的受管控内存操作系统.md)
 - [我们不再使用 Linux 的严格内存超售模式](blog/posts/2026-09-03-我们不再使用 Linux 的严格内存超售模式.md)
 - [GrowPage：用于高效大模型推理服务的按需 KV 预算管理](blog/posts/2026-09-05-GrowPage：用于高效大模型推理服务的按需 KV 预算管理.md)
+- [“霸凌”真管用：用 systemd slices 管住 Chrome 和 VS Code 的内存狂飙](blog/posts/2026-12-15-霸凌真管用-用-systemd-slices-管住-Chrome-和-VS-Code-的内存狂飙.md)
 
 ## 内存频率
 
@@ -16337,6 +16361,7 @@ title: 标签浏览
 - [当文件系统卸载时如何停止 Systemd 服务](blog/posts/2026-08-18-当文件系统卸载时如何停止 Systemd 服务.md)
 - [文件系统发生写入错误后的未知状态与架构权衡](blog/posts/2026-11-14-文件系统发生写入错误后的未知状态与架构权衡.md)
 - [APFS 中的 Unicode 正规化与大小写折叠如何引发安全漏洞](blog/posts/2026-11-25-APFS中的Unicode正规化与大小写折叠如何引发安全漏洞.md)
+- [当 Syncthing 遇上 SQLite：文件同步后为何仍读到旧数据](blog/posts/2026-12-15-当-Syncthing-遇上-SQLite-文件同步后为何仍读到旧数据.md)
 
 ## 文化偏见
 
@@ -22899,6 +22924,10 @@ title: 标签浏览
 - [Linux 程序对 proc 目录的隐秘依赖远超想象：systemd 沙盒限制与审计实战](blog/posts/2026-09-25-Linux-程序对-proc-目录的隐秘依赖远超想象-systemd-沙盒限制与审计实战.md)
 - [为什么现代系统逐渐摒弃对 /proc 文件系统的过度依赖](blog/posts/2026-10-20-为什么现代系统逐渐摒弃对-proc-的过度依赖.md)
 
+## 系统运维
+
+- [我早已拥有 OpenSSH：不用交互式终端的十种硬核玩法](blog/posts/2026-12-15-我早已拥有-OpenSSH-不用交互式终端的十种硬核玩法.md)
+
 ## 纠偏机制
 
 - [编程智能体的在线监控与纠偏导向](blog/posts/2026-08-11-编程智能体的在线监控与纠偏导向.md)
@@ -23551,6 +23580,7 @@ title: 标签浏览
 - [结构化但脆弱：论大语言模型在网络安全决策中的局限性](blog/posts/2026-08-25-结构化但脆弱：论大语言模型在网络安全决策中的局限性.md)
 - [InjecMEM：针对大模型智能体记忆系统的内存注入攻击](blog/posts/2026-08-26-InjecMEM：针对大模型智能体记忆系统的内存注入攻击.md)
 - [SENTINEL-RL：将拓扑推理从安全运营中心（SOC）的LLM智能体中剥离](blog/posts/2026-09-05-SENTINEL-RL：将拓扑推理从安全运营中心（SOC）的LLM智能体中剥离.md)
+- [我早已拥有 OpenSSH：不用交互式终端的十种硬核玩法](blog/posts/2026-12-15-我早已拥有-OpenSSH-不用交互式终端的十种硬核玩法.md)
 
 ## 网络排查
 
