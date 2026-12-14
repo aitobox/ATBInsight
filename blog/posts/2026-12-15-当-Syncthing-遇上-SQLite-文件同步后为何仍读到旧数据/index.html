@@ -1,0 +1,626 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-15-%E5%BD%93-Syncthing-%E9%81%87%E4%B8%8A-SQLite-%E6%96%87%E4%BB%B6%E5%90%8C%E6%AD%A5%E5%90%8E%E4%B8%BA%E4%BD%95%E4%BB%8D%E8%AF%BB%E5%88%B0%E6%97%A7%E6%95%B0%E6%8D%AE/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>当 Syncthing 遇上 SQLite：文件同步后为何仍读到旧数据 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#syncthing-sqlite" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              当 Syncthing 遇上 SQLite：文件同步后为何仍读到旧数据
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="syncthing-sqlite">当 Syncthing 遇上 SQLite：文件同步后为何仍读到旧数据</h1>
+<blockquote>
+<h1 id="a-syncthing-and-sqlite-gotcha">A Syncthing and SQLite Gotcha</h1>
+</blockquote>
+<h3 id="_1">文章背景与核心概要</h3>
+<p>在多设备间使用 Syncthing 同步本地应用数据时，很多人会直接把 SQLite 数据库文件放进同步目录，以此实现无需中心服务器的跨端使用。然而，作者在自研日记应用 Epoch 中却遇到了一个令人困惑的 Bug：明明文件已经同步完成、命令行也能查到最新内容，运行中的服务却依然只能读出旧数据。这并非文件锁冲突，而是由 POSIX 文件系统中 <code>rename</code> 系统调用的底层语义导致的“文件描述符悬空”现象。本文将带你拆解这一隐蔽的机制陷阱，看清目录项与底层文件对象是如何各自独立运作的。</p>
+<hr />
+<h2 id="_2">概要</h2>
+<blockquote>
+<h2 id="summary">Summary</h2>
+</blockquote>
+<p>如果在 Syncthing 同步文件的过程中，应用程序一直保持着打开的 SQLite 数据库连接，就很可能读到过期的数据。这是因为 Syncthing 会通过 POSIX 的 <code>rename</code> 系统调用 (system call) 以原子方式替换更新后的文件；一旦替换发生，任何仍持有旧文件描述符 (file descriptor) 的进程都会继续指向那个已经“无家可归”的旧文件对象，而不会自动切换到刚同步过来的新文件。</p>
+<blockquote>
+<p>Keeping an open SQLite database connection across file synchronizations with Syncthing can cause a running application to read stale data. Because Syncthing replaces updated files atomically using the POSIX <code>rename</code> system call, any process holding an open file descriptor continues pointing to the old, orphaned file object rather than the newly synced file.</p>
+</blockquote>
+<hr />
+<h2 id="_3">背景与环境配置</h2>
+<blockquote>
+<h2 id="the-setup">The Setup</h2>
+</blockquote>
+<p>我写了一个名叫 <a href="https://github.com/eudoxia0/epoch">Epoch</a> 的轻量级日记应用——它是一个基于 Rust 的微型 Web 应用，以 <code>systemd</code> 服务的形式在后台运行，并使用 <a href="https://sqlite.org/">SQLite</a> 作为数据库。平时我经常在台式机和<a href="/article/linux-on-the-fujitsu-lifebook-u729">笔记本电脑</a>之间来回切换，依靠 <a href="https://syncthing.net/">Syncthing</a> 来同步两台设备上的文件，其中就包括 Epoch 的数据库。这样一来，我无需搭建中心化的同步服务器，就能在两台电脑上使用这款应用；唯一的权衡是，每次准备编辑前，我都得先确认文件同步已经完成。</p>
+<blockquote>
+<p>I have a small journal app called <a href="https://github.com/eudoxia0/epoch">Epoch</a>—a tiny Rust web application that runs as a <code>systemd</code> service and uses <a href="https://sqlite.org/">SQLite</a> as its database. I regularly switch between a desktop and a <a href="/article/linux-on-the-fujitsu-lifebook-u729">laptop</a>, using <a href="https://syncthing.net/">Syncthing</a> to keep them—including Epoch’s database—in sync. This lets me use the app on both machines without running a central synchronization server, with the tradeoff that I need to make sure syncing finishes before making any edits.</p>
+</blockquote>
+<h2 id="bug">诡异的 Bug</h2>
+<blockquote>
+<h2 id="the-bug">The Bug</h2>
+</blockquote>
+<p>然而，我很快碰到了一个令人百思不得其解的 Bug。假设我在笔记本电脑上修改了今天的日记，回到家后等 Syncthing 同步完毕，再在台式机上打开今天的日记，刚才新写的内容竟然不见了。</p>
+<blockquote>
+<p>However, I ran into a puzzling bug. If I edited today’s entry on my laptop, came home, waited for Syncthing to finish, and opened today’s entry on my desktop, the new text would be missing. </p>
+</blockquote>
+<p>这并非文件锁阻止了同步：我直接用 <code>sqlite3</code> 命令行工具打开数据库查看，发现新内容明明就已经躺在里面了。而且只要我重启一下 Epoch 服务，应用立刻就能正常读取到这些新写入的文字。</p>
+<blockquote>
+<p>It wasn’t a file-locking issue blocking the sync: opening the database directly with the <code>sqlite3</code> command-line tool showed that the new text was indeed there. And as soon as I restarted the Epoch server, the app could read the new text as expected.</p>
+</blockquote>
+<p>当时我脑海里对它的运行机制是这样理解的：</p>
+<blockquote>
+<p>My mental model at the time was:</p>
+<p><a href="https://github.com/rusqlite/rusqlite">rusqlite</a> 的 <code>Connection</code> 对象指向数据库文件。Syncthing 在底层将文件内容替换掉之后，后续的查询自然就会访问新文件。</p>
+<p>💬 [原文引用 / Original Quote]:
+The <a href="https://github.com/rusqlite/rusqlite">rusqlite</a> <code>Connection</code> object points to the database file. Syncthing swaps the file’s contents out from under it, and subsequent queries go to the new file.</p>
+</blockquote>
+<h2 id="posix-rename">原因剖析：POSIX <code>rename</code> 的底层语义</h2>
+<blockquote>
+<h2 id="why-it-happens-posix-rename-semantics">Why It Happens: POSIX <code>rename</code> Semantics</h2>
+</blockquote>
+<p>事实证明，我忽略了 POSIX 文件系统语义中一个非常关键的细节。在系统中，安全且原子地替换一个文件的标准做法，是调用 <a href="https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html"><code>rename</code></a> 系统调用：</p>
+<blockquote>
+<p>It turns out there is an important aspect of POSIX filesystem semantics I had overlooked. The standard way to replace a file safely and atomically is with the <a href="https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html"><code>rename</code></a> system call:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="nf">rename</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">old</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">new</span><span class="p">);</span>
+</code></pre></div>
+<p>我原本就知道 Syncthing 采用的就是这种方式。但我当时没意识到的是：如果此时已经有其他进程打开了指向 <code>new</code> 的文件描述符，接下来会发生什么？它们能看到新文件内容吗？</p>
+<blockquote>
+<p>I knew Syncthing uses this approach. What I didn’t realize is what happens when other processes already have open file descriptors pointing to <code>new</code>: do they see the new contents? </p>
+</blockquote>
+<p>答案是不会。这些进程依然会继续读写那个旧的文件<em>对象</em>。此时的旧文件其实已经变成了一个“孤儿”——没有任何目录路径再指向它了；只有当所有指向它的文件描述符全部关闭并释放之后，这个旧文件对象才会真正消失、无法被访问。</p>
+<blockquote>
+<p>No. Those processes continue reading from and writing to the old file <em>object</em>. That old file becomes orphaned—no directory path points to it anymore—and only once all open file descriptors to it are released does it become inaccessible.</p>
+</blockquote>
+<p>过去我总习惯用这样的思路去理解文件系统操作：<em>“系统调用接收一个文件路径，然后交给你一个指向该文件的指针，接下来你就可以直接修改这个文件了。”</em> 但真实情况是，<code>rename</code> 是在目录项 (directory entry) 的层面上起作用的：它只是原子性地更新了“路径名”到“文件对象”之间的映射关系，自始至终根本不会去碰底层的文件对象本身。</p>
+<blockquote>
+<p>I was used to thinking of filesystem operations in terms of: <em>"This syscall takes a path and gives you a pointer to the file, which you mutate directly."</em> In reality, <code>rename</code> operates at the level of directory entries: it atomically updates the mapping from pathnames to file objects, without touching the underlying file objects themselves.</p>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">Syncthing</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">SQLite</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">POSIX</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">Rust</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">文件系统</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>
