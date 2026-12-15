@@ -1,0 +1,969 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-16-%E5%A7%8B%E7%BB%88%E6%B8%A9%E7%83%AD-%E5%BD%BB%E5%BA%95%E6%B6%88%E9%99%A4%E5%86%B7%E5%90%AF%E5%8A%A8%E7%9A%84%E7%A3%81%E7%9B%98%E7%BC%93%E5%AD%98%E6%9C%BA%E5%88%B6/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>始终温热：彻底消除冷启动的磁盘缓存机制 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              始终温热：彻底消除冷启动的磁盘缓存机制
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        文章背景与核心概要
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        摘要
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Summary
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        引言
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#introduction" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Introduction
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        以对象存储作为权威数据源
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#object-storage-as-the-source-of-truth" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Object Storage as the Source of Truth
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        应对持续写入场景
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#handling-continuous-writes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Handling Continuous Writes
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Handling Continuous Writes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#slab" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        随着时间推移持续优化 Slab
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#optimizing-slabs-over-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Optimizing Slabs Over Time
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#slab_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        清理过时的旧 Slab
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#removing-stale-slabs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Removing Stale Slabs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        查询执行器在本地存储全量可检索数据
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#query-executors-store-all-data-locally" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Query Executors Store All Data Locally
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        让系统“始终温热”
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#staying-warm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Staying Warm
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="_1">始终温热：彻底消除冷启动的磁盘缓存机制</h1>
+<blockquote>
+<p><strong>Author:</strong> Noah Rizika<br />
+<strong>Date:</strong> December 15, 2026<br />
+<strong>Category:</strong> Engineering  </p>
+</blockquote>
+<h3 id="_2">文章背景与核心概要</h3>
+<p>在构建云原生向量数据库时，如何兼顾对象存储的低成本、高持久性与毫秒级检索所需的极低延迟，一直是工程架构中的核心难题。如果等到查询发生时才临时从对象存储拉取数据，动辄数秒甚至数十秒的“冷启动”延迟会瞬间摧毁用户体验。本文深入剖析了 Pinecone 的工程实践：通过一套名为“预热”与“后置冷却”的预测性磁盘缓存策略，在继续把对象存储作为权威数据源的同时，将所有可检索数据提前铺设在内存与本地 NVMe SSD 上，彻底将对象存储从查询热路径中剥离。这一架构不仅彻底消除了冷启动带来的尾延迟抖动，还为后续实现更高性价比的动态分片奠定了基础。</p>
+<hr />
+<h2 id="_3">摘要</h2>
+<blockquote>
+<h2 id="summary">Summary</h2>
+</blockquote>
+<p>对象存储 (Object Storage) 提供了持久且极具性价比的数据持久化能力，但直接从中读取数据会带来难以接受的延迟，根本无法满足毫秒级的数据库查询需求。为了提供稳定、低延迟的检索服务，Pinecone 会在查询到来<strong>之前</strong>，就预先将数据缓存到内存和本地 NVMe SSD 中。本文将深入探讨 Pinecone 如何借助一套预测性的“预热” (Prewarm) 与“后置冷却” (Postchill) 磁盘缓存策略，在继续把对象存储作为最终权威数据源 (Source of Truth) 的同时，彻底将其从查询热路径 (Hot Path) 中剥离，从而消除冷启动 (Cold Start) 现象。</p>
+<blockquote>
+<p>Object storage provides durable, cost-effective data persistence, but reading directly from it introduces unacceptable latency for millisecond-grade database queries. To deliver consistently low-latency searches, Pinecone caches data across memory and local NVMe SSDs <em>before</em> queries ever arrive. This article explores how Pinecone utilizes a predictive "prewarm" and "postchill" disk-caching strategy to completely decouple object storage from the query hot path, eliminating cold starts while maintaining object storage as the ultimate source of truth.</p>
+</blockquote>
+<hr />
+<h2 id="_4">引言</h2>
+<blockquote>
+<h2 id="introduction">Introduction</h2>
+</blockquote>
+<p>对象存储能够持久安全地保存我们的数据，但对于必须在毫秒级内完成的查询而言，直接从对象存储读取实在太慢了。当业务对稳定低延迟有硬性要求时，任何查询的热路径上都不能出现对象存储的身影。因此，我们选择在查询到达<strong>之前</strong>，就把数据提前缓存到内存与本地 NVMe SSD 上。这篇文章将详细介绍我们的数据库如何在保留对象存储诸多优势的同时，将其与查询热路径彻底解耦。</p>
+<blockquote>
+<p>Object storage durably stores our data, but reading from it is too slow for queries that must finish in milliseconds. When consistent low latency is a requirement, object storage can't sit in the hot path for any query. Instead, we cache data across memory and local NVMe SSD <em>before</em> queries arrive. This blog describes how our database retains the benefits of object storage while fully decoupling it from the query hot path.</p>
+</blockquote>
+<div align="center">
+<img alt="Two charts. Left, cold starts in search requests: a query that had to download an L1 slab of 105K documents took 17.7 s, an L2 slab of 685K documents 35.2 s, and an L2 slab of 902K documents 43.8 s. Right, no cold starts: with the slabs already on disk, the same queries spend no time downloading." src="https://cdn.sanity.io/images/vr8gru94/production/fddace9e20c97f68a7c29b600717f09b8b4db600-2360x1280.png" width="100%" />
+</div>
+
+<p>对于基于对象存储构建的数据库而言，如果一台机器缺少某次查询所需的数据，就必须先从对象存储中下载数据，然后才能开始处理查询。这一步下载操作，会让原本只需个位数毫秒的查询瞬间变成让用户干等几秒钟的<a href="https://en.wikipedia.org/wiki/Throbber">加载转圈图标</a> (Throbber)。在我们的体系中，从本地磁盘读取数据被称为<strong>温启动</strong> (Warm Start)，而必须从对象存储读取数据则被称为<strong>冷启动</strong>。</p>
+<blockquote>
+<p>For databases built on object storage, when a machine lacks the data a query needs, it must download that data from object storage before processing. That download can turn an expected single-digit millisecond query to a customer waiting on a seconds-long <a href="https://en.wikipedia.org/wiki/Throbber">throbber</a>. We consider data read from disk as a <strong>warm start</strong> and data read from object storage as a <strong>cold start</strong>.</p>
+</blockquote>
+<p>为了攻克冷启动延迟难题，我们围绕以下三项核心要求构建了整套系统：</p>
+<ul>
+<li>对象存储必须始终作为权威数据源</li>
+<li>写入吞吐量 (Throughput) 不能受到任何阻碍</li>
+<li>负责处理查询的机器必须在本地磁盘上始终存有全部可检索数据</li>
+</ul>
+<blockquote>
+<p>We tackled cold start latency by building around three main requirements:</p>
+<ul>
+<li>Object storage must remain the source of truth</li>
+<li>Write throughput must not be hindered</li>
+<li>The machines serving queries must always store all searchable data on disk</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="_5">以对象存储作为权威数据源</h2>
+<blockquote>
+<h2 id="object-storage-as-the-source-of-truth">Object Storage as the Source of Truth</h2>
+</blockquote>
+<p>对象存储保存着系统的一切：所有的写入日志、数据块 (Slab，即 <a href="https://www.pinecone.io/how-pinecone-works/">Pinecone 的不可变存储单元</a>)、映射关系以及备份文件。查询执行器 (Query Executor) 负责在这些 Slab 上执行检索，因此必须先将它们从对象存储下载下来。但关键在于：<strong>什么时候</strong>下载？要把一个 Slab 放到查询执行器的磁盘上，我们要么采取预测性提前缓存，要么只能等到查询发生时再临时下载并忍受高昂的延迟。</p>
+<blockquote>
+<p>Object storage holds everything: all write logs, slabs (<a href="https://www.pinecone.io/how-pinecone-works/">Pinecone's immutable unit of storage</a>), mappings, and backups. Query executors are responsible for searching over slabs, and must first download them from object storage. But <em>when</em> should this happen? To get a slab onto a query executor's disk, we need to either predictively cache, or download at query time and accept higher latencies.</p>
+</blockquote>
+<p>我们选择了预测性缓存方案，并将其称为<strong>预热</strong> (Prewarming)。预热流程会拉取单个租户 (Tenant，即<a href="https://docs.pinecone.io/guides/data/implement-multitenancy">命名空间</a>) 下的所有 Slab，把它们从对象存储加载到执行器的本地磁盘中。一旦所有数据进入“温热”状态，执行器就可以直接利用分布在内存和本地 NVMe SSD 上的 Slab 来高效响应查询。</p>
+<blockquote>
+<p>We chose to predictively cache via a process we call <strong>prewarming</strong>. The prewarming process downloads all slabs for a single tenant (i.e., <a href="https://docs.pinecone.io/guides/data/implement-multitenancy">namespace</a>), loading them from object storage to an executor’s disk. Once all data is warm, executors serve queries using the slab stored across memory and local NVMe SSDs.</p>
+</blockquote>
+<div align="center">
+<img alt="Data in object storage is downloaded onto a machine's disk." src="https://cdn.sanity.io/images/vr8gru94/production/2f5064a7f4f0535d71564c61fa3a8c1357659658-920x960.png" width="50%" />
+</div>
+<div align="center"><small>将数据从对象存储预热至本地磁盘 (Prewarming data from object storage onto disk)</small></div>
+
+<p>这种做法还带来了一个额外好处：将 Slab 存储在 SSD 和内存中，能让每次查询都扫描某个命名空间下的<strong>所有</strong> Slab，同时依然保持稳定的低延迟。这对实现高召回率 (Recall) 至关重要，因为排名最靠前的文档可能隐藏在任何一个 Slab 中。如果退而求其次、只扫描少数几个已经缓存的温热 Slab，那从一开始就会限制召回率的上限。</p>
+<blockquote>
+<p>As an extra benefit, storing slabs across SSD and memory lets every query search all of a namespace's slabs while maintaining consistent latency. That's crucial for high recall, since any slab can hold a top-ranking document. The alternative, scanning only a handful of warm slabs, would cap recall from the start.</p>
+</blockquote>
+<hr />
+<h2 id="_6">应对持续写入场景</h2>
+<blockquote>
+<h2 id="handling-continuous-writes">Handling Continuous Writes</h2>
+</blockquote>
+<p>建立了“预热”的基本概念后，我们再来看一个非常常见的真实场景：如何在新数据持续不断写入的情况下，依然彻底消除冷启动？为此，我们必须确保以下四点：</p>
+<ul>
+<li>查询能够以最快速度看到最新写入的数据</li>
+<li>构建 Slab 时不会阻塞数据写入流水线</li>
+<li>对象存储依然保持权威数据源的地位</li>
+<li>查询绝不会因为等待对象存储而发生延迟</li>
+</ul>
+<blockquote>
+<p>With a mental model for prewarming in place, let’s consider a very common scenario: eliminating cold starts under a steady ingestion of new data. We’ll need to make sure that:</p>
+<ul>
+<li>queries see the most recent writes as fast as possible</li>
+<li>slabs build without ingestion stalling</li>
+<li>object storage remains the source of truth</li>
+<li>queries never delay a search due to object storage</li>
+</ul>
+</blockquote>
+<p>当新数据抵达 Pinecone 时，系统会先将其持久化到对象存储，同时写入一个名为内存表 (Memtable) 的内存数据结构中。你可以把 Memtable 同时看作写入缓冲区以及构建 Slab 的暂存区。为了让刚写入的数据能够尽快被检索到，查询请求除了会扫描所有已有的 Slab 外，还会一并搜索 Memtable 中的数据。</p>
+<blockquote>
+<p>When data arrives at Pinecone, it’s persisted in object storage and sent to an in-memory data structure, known as the memtable. Think of this table as both a write buffer and a staging area for building slabs. And to ensure fresh data is readable ASAP, queries search the memtable’s data in addition to all slabs.</p>
+</blockquote>
+<p>一旦 Memtable 中积累了足够多的文档，它就会停止接收新写入，并迅速围绕这些内存数据构建出一个小型 Slab。随后，该 Slab 会被上传至对象存储，并预热分发到各个查询执行器上。只有完成这一步之后，读取操作才会转向搜索这个新生成的 Slab，而不再查询原来的 Memtable。如果任何节点的预热环节发生失败，整个构建与上传流程都会从头重试，从而保证查询请求绝对不会被路由到一个尚未落盘的 Slab 上。</p>
+<blockquote>
+<p>Once the memtable holds enough documents, it stops accepting writes and a small slab is quickly built around the in-memory data. The slab is then uploaded to object storage and prewarmed to query executors. Only now can read operations search the new slab instead of the memtable. If any prewarm fails, the build and upload process retries from the start, so a query can never be routed to a slab that isn't already on disk.</p>
+</blockquote>
+<div align="center">
+<img alt="Incoming vectors enter the memtable in the index builder, which builds a slab. The slab is uploaded to object storage and then prewarmed onto each query executor replica." src="https://cdn.sanity.io/images/vr8gru94/production/699e5618f34d515609291b55ef6e8e6414b7f0b8-2320x860.png" width="100%" />
+</div>
+<div align="center"><small>从写入缓冲区到本地磁盘的完整流转 (From write buffer to disk)</small></div>
+
+<p>通过这种紧密协调，查询过程只会触及内存和 SSD，永远不会碰触对象存储。细心的读者可能会担心：构建 Slab 会不会成为性能瓶颈？但在实际运行中，构建一个 Slab 通常只需不到一秒钟——因为我们的其中一种<a href="https://www.pinecone.io/learn/pinecone-indexing-algorithms/">索引算法</a>正是专门为快速索引 Memtable 中的数千条文档而设计的，而且不会牺牲近似最近邻 (Approximate Nearest Neighbor, ANN) 检索的性能。更棒的是，一旦当前的 Memtable 变为不可变状态，系统会立刻创建一个新的 Memtable，毫无等待地继续接收后续写入。</p>
+<blockquote>
+<p>With this coordination, queries only touch memory and SSD, never object storage. The careful reader may note slab building as a potential bottleneck. In practice, though, building the slab is often sub-second: one of <a href="https://www.pinecone.io/learn/pinecone-indexing-algorithms/">our indexing algorithms</a> is designed to rapidly index the few thousand documents living in the memtable (without sacrificing ANN performance). Further, once a memtable becomes immutable, a new memtable is created and begins processing remaining writes without waiting.</p>
+</blockquote>
+<p>这种策略在持续、实时的流式写入场景下表现尤为出色：新写入的数据可以立刻从 Memtable 中被检索到，而由于 Slab 本身是不可变的，构建新 Slab 也绝不会阻塞对现有 Slab 的查询。不过，当写入规模庞大到一定程度时，这种机制在理论上存在一个难以避免的权衡：如果在短时间内暴风骤雨般地写入数百万条文档，尽管数据会立刻实现持久化，但可能仍需数秒到数分钟才能全部变成可检索状态。这是因为我们基于对象存储的预写日志 (Write-Ahead Log, WAL) 每次请求只需执行一次 <code>PUT</code> 操作即可落盘，而将小 Slab 压缩合并 (Compaction) 成大 Slab 的过程在大规模写入下则会成为瓶颈。这也正是我们推出<a href="https://www.pinecone.io/blog/import-from-object-storage/">批量导入</a>功能的初衷——它能直接基于初始数据集，从零开始一步到位地构建出最优规格的 Slab。</p>
+<blockquote>
+<p>This strategy pays off best for continuous, live ingestion, where new writes are searchable from the memtable right away, and building a new slab never blocks queries to existing ones since slabs are immutable. The downside, however, is theoretically unavoidable at a large enough scale. Rapidly writing millions of documents — although immediately durable — may take seconds to minutes to become searchable. Whereas our object-storage-based WAL simply does one PUT per request, compacting slabs into larger ones becomes the bottleneck at scale. It’s the main reason for our <a href="https://www.pinecone.io/blog/import-from-object-storage/">bulk import</a> feature, which builds optimal slabs from the jump off an initial corpus of data.</p>
+</blockquote>
+<h3 id="slab">随着时间推移持续优化 Slab</h3>
+<blockquote>
+<h3 id="optimizing-slabs-over-time">Optimizing Slabs Over Time</h3>
+</blockquote>
+<p>随着写入持续发生，查询执行器上会不断积累越来越多的 Slab。由于每次查询都要扫描所有 Slab，数量过多就会引发读放大 (Read Amplification) 问题并推高延迟。为此，一个积极运行的后台任务会将许多小 Slab 压缩合并为数量更少的大 Slab，确保查询延迟长期保持稳定。一个合并后的大 Slab 所容纳的文档数量，可以比它所替代的旧 Slab 高出好几个数量级。到了这种数据规模，改用另一种索引算法往往<a href="https://www.pinecone.io/blog/vq-bench/">更加合适</a>，因此系统还会对合并后的 Slab 重新建立索引——这通常能同时提升查询延迟表现与召回率。</p>
+<blockquote>
+<p>As writes keep coming, slabs accumulate on query executors. Since one query scans all slabs, too many slabs can lead to read amplification and higher latency. An eager background job compacts many smaller slabs into fewer larger ones, ensuring latency remains stable over time. A compacted slab can hold orders of magnitude more documents than the slabs it replaces. At that scale, a different indexing algorithm is <a href="https://www.pinecone.io/blog/vq-bench/">often a better fit</a>, so compacted slabs are reindexed, which tends to improve both query latency and recall.</p>
+</blockquote>
+<p>合并完成后，接下来就是大家已经熟悉的预热流程：</p>
+<ul>
+<li>新的 Slab 被持久化保存到对象存储中</li>
+<li>查询执行器下载这个新生成的 Slab</li>
+<li>所有后续的新查询都会切换使用这个更新、更紧凑的 Slab，不再访问构成它的那些旧碎片</li>
+</ul>
+<blockquote>
+<p>Once compacted, the now-familiar prewarm process begins:</p>
+<ul>
+<li>The new slab is persisted in object storage</li>
+<li>Query executors download the new slab</li>
+<li>All new queries use the newer, compacted slab (instead of its constituent slabs)</li>
+</ul>
+</blockquote>
+<h3 id="slab_1">清理过时的旧 Slab</h3>
+<blockquote>
+<h3 id="removing-stale-slabs">Removing Stale Slabs</h3>
+</blockquote>
+<p>随着“发布—合并”循环不断运转，合并后遗留下来的旧 Slab 就会逐渐堆积在磁盘上。它们已经被更大、更优化的新 Slab 所取代，不再参与检索，留在查询执行器的 NVMe SSD 上纯粹成了占用空间的冗余垃圾。我们必须把它们清理掉。就像新 Slab 进来时要经历“预热”一样，它们退出时则会经历一次<strong>后置冷却</strong> (Postchill) 😎 (没错，我们在内部就是这么叫它的)。这套后置冷却流程采用基于空闲时间的淘汰策略 (Time-to-Idle Eviction Policy)，能够优雅地将过时的 Slab 从磁盘中驱逐出去。</p>
+<blockquote>
+<p>As the cycle of publishing and compacting continues, old slabs left behind after a compaction accumulate on disk. Superseded by a bigger, more optimized slab and no longer searched, they're now cruft on the query executors' NVMe. We need to remove them. Just as slabs were prewarmed on the way in, we <em>postchill</em> 😎 them on the way out. (Yes, that’s what we call it.) The postchill process uses a time-to-idle eviction policy to gracefully evict outdated slabs.</p>
+</blockquote>
+<hr />
+<h2 id="_7">查询执行器在本地存储全量可检索数据</h2>
+<blockquote>
+<h2 id="query-executors-store-all-data-locally">Query Executors Store All Data Locally</h2>
+</blockquote>
+<p>单个 Slab 的体积可能高达数 GB，这意味着临时下载一次就可能拖延好几秒。如果在多租户环境下再叠加磁盘争用，P99 延迟 (p99 Latency) 就会飙升到完全无法接受的程度。</p>
+<blockquote>
+<p>Slabs can be many GBs, causing downloads to drag on for many seconds. Add in disk contention in a multi-tenant environment and you reach untenable p99 latency.</p>
+</blockquote>
+<div align="center">
+<img alt="Bar chart of end-to-end query latency. With 3.5M documents and 4 slabs downloaded, a cold query took 8.8 s and a warm query 12 ms. With 17.5M documents and 19 slabs downloaded, a cold query took 18.3 s and a warm query 37 ms." src="https://cdn.sanity.io/images/vr8gru94/production/8360bd756806fc2e52fba4fe73821416220234ca-1999x700.png" width="100%" />
+</div>
+<div align="center"><small>来自生产环境追踪的端到端查询延迟对比：数据块位于本地磁盘 (温启动) 与未在本地 (冷启动) (End-to-end query latency from production traces, with the slabs on disk (warm) and without (cold))</small></div>
+
+<p>而只要把所有可检索数据都保存在本地磁盘上，对象存储的下载延迟就永远无法影响到任何一次搜索请求。</p>
+<blockquote>
+<p>Storing all searchable data on a local disk, however, means object storage download latency can never affect a search.</p>
+</blockquote>
+<p><strong>只存可检索数据，而非整个 Slab</strong></p>
+<p>从底层结构来看，每个 Slab 本质上都是一个目录，里面不仅包含索引后的向量和文本，还装有原始数据以及二进制元数据等其他文件。其实，查询执行器只需要在本地保存“可检索”的那部分内容就够了。至于通常占据 Slab 最大体积的原始数据，完全可以交由另一个高性价比的独立服务来提供读取。</p>
+<blockquote>
+<p>💬 [原文引用 / Original Quote]:
+<strong>Searchable data, not slabs</strong></p>
+<p>Under the hood, each slab is a directory containing raw data, indexed vectors and text, and metadata binaries among other files. Executors only need to store what’s searchable. The raw data, often the largest part of a slab, can be served from a separate, cost-performant service.</p>
+</blockquote>
+<p>这最后一条要求听起来似乎很简单，但在超大规模下却相当棘手：查询执行器必须拥有足够的本地容量，才能把所有可检索数据完全存放在对象存储<strong>之外</strong>。至于 Pinecone 目前究竟是如何做到这一点的，这就涉及到我们深层的分片策略——动态分片 (Dynamic Sharding)，这完全值得单独写一篇博客来详细聊聊。最偷懒的做法当然是超额配置资源 (Over-provisioning)，但真正高明的做法是在大规模场景下同时实现成本与性能的双重最优。</p>
+<blockquote>
+<p>This last requirement may sound simple, but is quite complicated at massive scale: query executors need enough capacity to store all searchable data entirely <em>off</em> of object storage. Exactly how Pinecone currently accomplishes this dives deep into our sharding strategy — dynamic sharding — which deserves a blog post of its own. The easy answer is to over provision, but the right one optimizes both cost and performance at scale.</p>
+</blockquote>
+<hr />
+<h2 id="_8">让系统“始终温热”</h2>
+<blockquote>
+<h2 id="staying-warm">Staying Warm</h2>
+</blockquote>
+<p>预热与后置冷却协同工作，以一种避免长期状态漂移的方式，将读写路径优雅地解耦开来。以下是生产环境中几个常见的典型场景，展示了这套结合对象存储与 SSD 的预热/后置冷却策略如何在任意规模下交付稳定、低延迟的读取体验：</p>
+<ul>
+<li><strong>新查询执行器上线</strong>：节点启动后会第一时间开启预热流程，一旦数据全部温热就绪，便能无缝承接读取流量。</li>
+<li><strong>轻量写入场景</strong>：新写入的文档会先通过新鲜度缓冲区 (Freshness Buffer) 提供读取，直到新的 Slab 在执行器上准备就绪并可被查询。</li>
+<li><strong>持续高频写入场景</strong>：大量新产生的小 Slab 会被不断合并为更少的大 Slab，配合动态索引机制维持高召回率，而精密的协调调度则将对象存储彻底从查询热路径中清除出去。</li>
+</ul>
+<blockquote>
+<p>Prewarm and postchill act together to help decouple the read and write paths in a way that avoids lasting drift. Below are common production examples where the prewarm/postchill strategy, using both object storage and SSDs, delivers consistent, low-latency reads at any scale.</p>
+<ul>
+<li>A new query executor comes online. First, it'll begin the prewarm process, and once warm, seamlessly serve read traffic.</li>
+<li>Simple ingestion. New documents are read from a freshness buffer until queryable from an executor.</li>
+<li>Consistent ingestion. Many new slabs are compacted into fewer larger ones, dynamic indexing maintains high recall, and careful coordination eradicates object storage from the query hot path.</li>
+</ul>
+</blockquote>
+<p>尽管这套编排机制增加了一定的系统复杂度，但它直接消除了一整类延迟隐患。磁盘缓存未命中和波动剧烈的下载耗时，从此在查询路径上彻底消失。我们因此能够获得始终如一的低尾延迟 (Tail Latency)，在面对大规模以及高速增长的工作负载时，也无需再为性能抖动而提心吊胆。</p>
+<blockquote>
+<p>Although this orchestration adds complexity, it also eliminates a whole category of latency concerns. Disk cache misses and variable download times disappear from the query path. We can achieve consistently lower tail latencies, thereby supporting large scale and actively scaling workloads with fewer performance concerns.</p>
+</blockquote>
+<p>我们最终构建出的<a href="https://www.pinecone.io/learn/slab-architecture/">整体架构</a>，让对象存储和 SSD 各司其职、发挥所长：对象存储负责数据持久性与弹性扩展；内存与本地 NVMe SSD 则负责提供稳定、极速的低延迟访问。我们在后台依然重度依赖对象存储——用于数据合并、持久化、副本复制以及弹性扩容——但它天生就不是为了放在查询热路径上而设计的。无论索引规模膨胀到多大，预热/后置冷却策略都能让查询始终保持迅捷与可预测。</p>
+<blockquote>
+<p>Our <a href="https://www.pinecone.io/learn/slab-architecture/">resultant architecture</a> uses object storage and SSDs for what each does best. Object storage for durability and scale; memory and local NVMe SSDs for consistent, low latency. We still lean on object storage plenty — for compaction, persistence, replication, and scaling — but it was never built to sit in the hot path of a query. The prewarm/postchill strategy keeps queries fast and predictable no matter how large an index grows.</p>
+</blockquote>
+<p>在读取路径与对象存储彻底解耦之后，我们便可以更加自由地优化数据在各个查询执行器之间的分布方式。我们的新一代分片策略——动态分片，正是充分利用了这份自由，从而在成本控制、性能表现和运维效率上带来了显著提升。欢迎关注我们即将发布的下一篇文章，了解更多细节！</p>
+<blockquote>
+<p>With reads decoupled from object storage, we can freely improve data distribution across query executors. Dynamic sharding, our new sharding strategy, leverages exactly this freedom to unlock significant cost, performance, and operational improvements. Read more about it in our next post, coming soon!</p>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">Pinecone</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">向量数据库</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">磁盘缓存</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">对象存储</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">系统架构</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>

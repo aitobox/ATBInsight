@@ -5,6 +5,859 @@
     <link>https://insight.aitobox.com/</link>
     <description>AI Insight Pipeline &amp; Tech Blog</description>
     <item>
+      <title>程序化推理：将自然语言请求编译为自我验证程序</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-16/程序化推理-将自然语言请求编译为自我验证程序/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-16/程序化推理-将自然语言请求编译为自我验证程序/</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+      <description>在日常使用大语言模型 (Large Language Model, LLM) 时，我们经常会遇到一种颇为头疼的现象：模型虽然精准理解了提问的核心内容，却常常在句数上限、禁用词回避、格式对齐等“硬性规矩”上频频失手。为了解决这一指令遵循难题，IBM Research 提出了一种名为 **程序化推理 (Programmatic Inference, ProgInf)** 的全新框架。该框架引入了一个轻量级“程序生成器”，先把用户的自然语言需求编译成带有自动化校验逻辑和局部重试机制的 Python 程序，再交由未经任何修改的基础模型去执行。凭借这套“先编程序后执行、边跑边查边修”的闭环机制，3B 参数规模的模型在七项指令遵循基准测试 (Benchmark) 中平均分暴涨 4.7 分，甚至一举追平了 8B 模型直接推理的表现，同时还能交出一份全程可审查的执行轨迹，为企业级 AI 应用与 AI 智能体 (AI Agent) 的高可靠落地开辟了新路径。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+语言模型常常能够准确把握提示词 (Prompt) 的核心意图，却在字数限制、排序规则或表格对齐等严格的程序化或结构化要求上“掉链子”。为了解决这一痛点，IBM Research 研发了 **程序化推理 (Programmatic Inference, ProgInf)**。
+
+&gt; Language models often capture the substance of a prompt while failing strict programmatic or structural requirements (such as word limits, sorting orders, or table alignments). To solve this, IBM Research has developed **Programmatic Inference (ProgInf)**. 
+
+ProgInf 采用了一套由两部分构成的框架：
+
+1. **程序生成器 (Program Generator)：** 一个轻量级、经过微调 (Fine-tuning) 的低秩自适应 (Low-Rank Adaptation, LoRA) 适配器 (基于 Granite 4.1 演示)，利用开源的 [Mellea](https://github.com/generative-computing/mellea) 库将自然语言请求转化为针对具体任务的定制化 Python 程序。
+2. **执行器 (Executor)：** 即基础模型运行时，无需任何修改或额外训练，直接负责运行程序内部发起的模型调用。
+
+&gt; ProgInf utilizes a two-part framework:
+&gt; 1. **Program Generator:** A lightweight, fine-tuned LoRA adapter (demonstrated using Granite 4.1) that translates natural language requests into custom, request-specific Python programs using the open-source [Mellea](https://github.com/generative-computing/mellea) library.
+&gt; 2. **Executor:** The base model runtime that executes model calls within the program without modification or additional training.
+
+通过将校验规则和局部修复循环直接嵌入编译生成的程序中，ProgInf 能够在最终结果返回前及时捕获并纠正错误。这不仅在多项基准测试中大幅提升了模型的指令遵循能力，还附带了清晰可查的执行轨迹。
+
+&gt; By embedding checks and local-repair loops directly into compiled programs, ProgInf catches and corrects failures before returning outputs, significantly boosting instruction-following performance across benchmarks while providing inspectable execution traces.
+
+---
+
+## 引言
+
+&gt; ## Introduction
+
+语言模型哪怕把一个请求的实质内容答得头头是道，依然可能漏掉某项可以通过程序直接核验的细节要求。例如，生成的句子超出了字数限制、条目的排列顺序有误，或者表格里的总计数值与明细对不上号。以往，发现并纠正这类失误的重担往往落在上层应用程序或智能体控制框架 (Agent Harness) 身上——它们必须自己检查返回的答案，并决定该如何重试或修改。
+
+&gt; A language model can get the substance of a request right and still miss a checkable requirement. For example, a sentence may exceed a word limit, items may appear in the wrong order, or a total may not match the values in a table. Detecting and correcting these mistakes falls to the application or agent harness, which must check the returned answer and decide how to retry or revise it.
+
+在 IBM Research，我们打造了程序化推理 (*ProgInf*) 来破解这一难题 (图 1)。该系统包含两个核心组件：一个负责根据具体请求编写 Python 程序的 *程序生成器*，以及一个负责响应程序中模型调用的 *执行器*。我们以 [Granite 4.1](https://huggingface.co/ibm-granite/granite-4.1-8b) 为例展示了这套方案：程序生成器通过轻量级的 LoRA 适配器进行训练，而执行器则直接使用原生的 Granite 基础模型，无需挂载适配器，也不必进行任何额外训练。
+
+&gt; At IBM Research, we built Programmatic Inference (*ProgInf*) to address this (Figure 1). It has two parts: a *Program Generator* that writes a request-specific Python program, and an *Executor* that answers the program’s model calls. We demonstrate this approach with [Granite 4.1](https://huggingface.co/ibm-granite/granite-4.1-8b): the generator is trained using a lightweight LoRA adapter, while the executor uses the Granite base model without the adapter or further training.
+
+程序生成器使用开源 Python 库 [Mellea](https://github.com/generative-computing/mellea)&lt;sup&gt;[1]&lt;/sup&gt; 来编写代码，该库原生支持模型调用、条件校验与错误修复。生成的程序巧妙地将 Python 的确定性计算与控制流，同语言模型擅长的语义理解与推理能力结合在一起。程序生成器会学会识别请求中明示或隐含的各项约束条件，并将其转化为具体的 Python 校验函数或模型评判规则。一旦某项校验未通过，程序就会在预设的尝试次数预算内，带着具体的报错反馈自动重试对应的模型调用。
+
+&gt; The generator writes programs using [Mellea](https://github.com/generative-computing/mellea),&lt;sup&gt;[1]&lt;/sup&gt; an open-source Python library that supports model calls, checks, and repair. These programs combine Python computation and control flow with model calls for language and reasoning. The generator learns to identify the request’s stated or implied requirements and express them as Python checks or model judgments. When a check fails, the program can retry the associated call with feedback, up to a fixed attempt budget.
+
+[![动画：任务要求在 14 句以内规划一份 12 天的意大利行程，包含方括号占位符并禁用两个词，该任务显示在图上方。上方分支：直接推理将请求发送给 Granite 4.1 生成 18 句的回答，没有任何机制检查结果。下方分支：使用程序化推理时，程序生成器编写了一个包含三项 Python 检查的 Mellea 程序，执行器运行该程序，句子数量检查驳回了包含 15 句的首次尝试，重试后返回 10 句并附带执行轨迹一起输出。](./images/abd9c60bd5ba.gif)](./images/abd9c60bd5ba.gif)
+
+**图 1.** 同一个请求，两种截然不同的解答方式。上方：模型一次性直接作答，没有任何机制核查结果。下方：*ProgInf* 先编写带有校验规则的程序，再交由 Granite 基础模型运行，并对未通过检查的调用进行重试，例如这里将 15 句的初稿修正为 10 句。整个架构中只有程序生成器需要接受训练。
+
+&gt; **Figure 1.** One request, and the two ways to answer it. Top: the model answers in one pass and nothing checks the result. Bottom: *ProgInf* writes a program with checks, runs it using the Granite base model, and retries the call whose check fails, here from 15 sentences to 10. Only the Program Generator is trained.
+
+*ProgInf* 是一套通用的训练与推理方法论，可以灵活迁移到不同的模型上。我们在 Granite 4.1 的 3B 和 8B 两种参数规模上验证了它的效果。在七项指令遵循基准测试中，与同尺寸模型直接作答相比，*ProgInf* 分别将 3B 和 8B 模型的平均得分提升了 4.7 分和 5.3 分。更令人惊喜的是，搭载 *ProgInf* 的 3B 模型在指令遵循方面的表现已经能够与直接推理的 8B 模型比肩 (平均得分：42.1 对比 41.0)。
+
+&gt; *ProgInf* is a training and inference recipe that can be applied to different models. We demonstrate it with Granite 4.1 at two sizes, 3B and 8B. Across seven instruction-following benchmarks, *ProgInf* raises average scores by 4.7 points at 3B and 5.3 points at 8B compared with the same models answering directly. Further, 3B with *ProgInf* reaches the instruction-following performance of direct 8B (average score: 42.1 vs. 41.0).
+
+对于 AI 应用和智能体开发者而言，*ProgInf* 带来了三大实实在在的收益：
+
+* **在推理过程中同步校验需求：** 程序生成器能从用户请求中提取约束并写入程序代码，确保服务端在向外吐出答案前就能完成自动把关。
+* **针对失效环节精准局部修复：** 校验失败后的反馈会精准指导受影响的那一次模型调用进行重试，从而完整保留程序结构以及其他已完成步骤的成果，不必推倒重来。
+* **交付透明可审查的答案：** 返回最终回答的同时，还会附上完整的生成程序和执行轨迹，清晰展示检查了哪些规则、重试了哪些调用，以及还有哪些校验未能满足。
+
+&gt; *ProgInf* offers three benefits to developers of AI applications and agents:
+&gt; * **Requirements checked during inference:** The generator derives checks from the request and incorporates them into the program, so outputs can be checked before the endpoint returns the answer.
+&gt; * **Repair where a check fails:** Feedback guides retries of the affected model call, preserving the program and any completed work from other calls.
+&gt; * **An answer you can inspect:** The answer comes with the program and a trace showing what was checked, which calls were retried, and which checks remained unsatisfied.
+
+*ProgInf* 站在了多项前沿研究工作的肩膀上。诸如 [PAL](https://arxiv.org/abs/2211.10435) 和 [Program of Thoughts](https://arxiv.org/abs/2211.12588) 等推理方法利用模型生成代码来计算答案；而 [DSPy](https://arxiv.org/abs/2310.03714)、[LMQL](https://arxiv.org/abs/2212.06094) 和 [SGLang](https://arxiv.org/abs/2312.07104) 等开发框架则允许开发者围绕模型调用构建结构化程序。此外，像 [TICK](https://arxiv.org/abs/2410.03608)、[神经符号验证 (neuro-symbolic verification)](https://arxiv.org/abs/2601.17789) 以及 [VeriMAP](https://arxiv.org/abs/2510.17109) 等方案会生成检查清单、验证器或执行计划来核查并修订输出。而 *ProgInf* 的独特之处在于，它直接训练模型为每一个具体请求量身定制完整的程序，将模型调用、自动生成的校验规则以及局部修复机制无缝融为一体。
+
+&gt; *ProgInf* builds on earlier work. Reasoning methods such as [PAL](https://arxiv.org/abs/2211.10435) and [Program of Thoughts](https://arxiv.org/abs/2211.12588) use model-generated code to compute answers, while frameworks such as [DSPy](https://arxiv.org/abs/2310.03714), [LMQL](https://arxiv.org/abs/2212.06094) and [SGLang](https://arxiv.org/abs/2312.07104) let developers structure programs around model calls. Other approaches, including [TICK](https://arxiv.org/abs/2410.03608), [neuro-symbolic verification](https://arxiv.org/abs/2601.17789) and [VeriMAP](https://arxiv.org/abs/2510.17109), generate checklists, verifiers or plans to check and revise answers. *ProgInf* trains a model to bring model calls, generated checks, and local repair together in a complete program for each request.
+
+---
+
+## 程序化推理的工作原理
+
+&gt; ## How Programmatic Inference works
+
+[![动画：程序生成器将请求编译成程序。运行时执行该程序，将模型调用发送给执行器并应用生成的检查规则。当某项检查失败时，运行时会附带反馈信息重试对应的调用。](./images/817a013a928b.gif)](./images/817a013a928b.gif)
+
+**图 2.** 程序生成器将用户请求编译为一个包含模型调用和校验规则的程序。运行时借助执行器运行该程序，并在预设的尝试预算内，对校验失败的调用进行重试。
+
+&gt; **Figure 2.** The Program Generator compiles a request into a program with model calls and checks. The runtime executes it using the Executor and retries calls whose checks fail, within the attempt budget.
+
+在服务端，由 vLLM 托管的 Granite 基础模型同时扮演着双重角色：收到需要生成程序的请求时，它会启用 ProgInf LoRA 适配器；而当运行程序内部发起的模型调用时，则直接切换回不带适配器的基础模型。整套服务会在受限的资源沙盒 (Sandbox) 中执行生成的 Python 代码，并提供 Mellea 会话及辅助工具。生成的程序明确定义了调用流程、校验逻辑和修复策略，最终服务将一并返回解答内容、程序源码与执行轨迹 (图 2)。
+
+&gt; At the endpoint, a vLLM-hosted Granite base model serves both roles: program-generation requests use the ProgInf LoRA, while the model calls within the program use the base model without the adapter. The service runs the generated Python in a resource-limited sandbox and provides the Mellea session and helpers. The program specifies the calls, checks, and repair strategy; the service returns the answer, code, and execution trace (Figure 2).</description>
+    </item>
+    <item>
+      <title>构建稳健且适配领域的表格基础模型</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-16/构建稳健且适配领域的表格基础模型/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-16/构建稳健且适配领域的表格基础模型/</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+      <description>表格基础模型 (Tabular Foundation Models, TFM) 正在重塑机器学习的预测格局——过去每个业务场景都需要单独训练模型，如今仅靠一个通用基础模型就能接管医疗、金融和工程等领域的诸多预测任务。然而，即便是目前最强大的表格基础模型，在面对特定数据分布或特殊缺失模式时依然存在难以察觉的“盲区”。在这篇解读中，IBM Research 介绍了他们在 NeurIPS 2026 上提出的全新框架 **RAD-TFM** (*Robust and Domain-Adapted Tabular Foundation Models*)：它不再盲目堆砌海量数据，而是通过引入“对抗式”自适应合成数据生成机制，精准揪出模型在“最优性差距”上的短板，并将训练任务定向拉齐到真实行业数据的分布特征。令人惊艳的是，RAD-TFM 仅使用不到原始预训练数据量 0.1% 的新增合成数据，就在多个基准测试中将归一化 AUC 提升了最高 10.8 个百分点，还成功诊断并修复了 NVIDIA 前沿表格模型 Kumo 在“数值依赖型缺失数据”上的隐蔽弱点，为打造更可靠、可落地的行业专属基础模型指明了新方向。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+表格基础模型 (TFM) 正在重新定义预测性机器学习，它有望用通用的基础模型取代过去为每个任务单独定制的模型，广泛应用于医疗健康、金融和工程等领域。然而，与所有机器学习架构一样，TFM 同样存在自身的盲区。
+
+&gt; Tabular foundation models (TFMs) are redefining predictive machine learning, offering the potential to replace individualized models with general-purpose foundations across healthcare, finance, and engineering. However, like all machine learning architectures, TFMs have blind spots.
+
+在 NeurIPS 2026 的研究论文中，IBM Research 提出了 **RAD-TFM** (*Robust and Domain-Adapted Tabular Foundation Models*，稳健且适配领域的表格基础模型)。这一全新框架利用自适应合成数据生成技术来发掘模型的薄弱环节、优化预训练数据分布，并让基础模型更好地服务于真实世界的专业应用。通过围绕模型的“最优性差距 (Optimality Gap)” 动态调优训练任务，RAD-TFM 仅使用了不到原始预训练数据量 0.1% 的数据，就在归一化 AUC (Normalized AUC) 指标上超越主流预测模型高达 10.8 个百分点，同时还成功诊断并修正了诸如 NVIDIA 旗下 Kumo 等前沿模型中的细微盲区。
+
+&gt; In their NeurIPS 2026 work, IBM Research introduces **RAD-TFM** (*Robust and Domain-Adapted Tabular Foundation Models*), a novel framework that uses adaptive synthetic data generation to uncover model weaknesses, optimize pretraining distributions, and specialize foundation models for real-world applications. By dynamically tuning training tasks against a model's "optimality gap," RAD-TFM outperforms leading predictive models by up to 10.8 percentage points in normalized AUC using less than 0.1% of original pretraining data volume, while successfully diagnosing and correcting subtle blind spots in frontier models like NVIDIA's Kumo.
+
+**阅读论文与相关资源：**
+
+&gt; **Read the Paper &amp; Resources:**
+
+* [arXiv 论文原文](https://arxiv.org/abs/2611.10230v1)
+* [NeurIPS 2026 海报与演讲报告](https://neurips.cc/virtual/2026/loc/atlanta/poster/155295)
+
+&gt; * [arXiv Paper](https://arxiv.org/abs/2611.10230v1)
+&gt; * [NeurIPS 2026 Poster &amp; Talk](https://neurips.cc/virtual/2026/loc/atlanta/poster/155295)
+
+---
+
+## 概览
+
+&gt; ## Overview
+
+表格基础模型正在给预测性机器学习带来深刻变革，它让“用单一通用基础模型取代数百个独立训练的小模型”成为可能。在医疗健康、金融以及工程等众多领域，TFM 不仅有望带来更强的预测性能，还能大幅降低模型开发与运维管理成本。这意味着，哪怕团队中没有专职的数据科学家或机器学习工程师，也能轻松将强大的预测能力接入现有的业务工作流中。
+
+&gt; Tabular foundation models are transforming predictive machine learning, offering the potential to replace hundreds of individually trained models with a single, general-purpose foundation model. Across domains such as healthcare, finance, and engineering, TFMs offer the promise of both stronger predictive performance and substantially reduced model development and management overhead. This makes powerful predictive capabilities easier to integrate into existing workflows, even for teams without dedicated data scientists or ML engineers.
+
+但即便是最强大的基础模型，也难免会有短板和盲区。**这促使我们思考一个核心问题：我们能否系统性地找出这些盲区，通过有针对性的训练加以修补，进而让模型精准契合不同行业的独特需求？**
+
+&gt; But even the strongest foundation models have weaknesses and blind spots. **This led us to ask: what if we could systematically uncover these blind spots, address them through targeted training, and tailor these models to the unique demands of different industries?**
+
+在我们的 NeurIPS 2026 研究中，我们推出了 **RAD-TFM** 框架。它通过将训练数据分布智能地适配给模型自身的能力边界以及真实应用场景的数据特征，充分释放了合成数据的潜力。实验结果显示，我们仅用不到原预训练数据量 0.1% 的数据，就在归一化 AUC 上超越领先预测模型多达 10.8 个百分点；同时，我们还展示了定向合成训练如何将前沿模型在以往棘手预测任务上的胜率从 12% 一举提升至 92%。此外，当我们将这套方法延伸至 NVIDIA 的前沿表格基础模型 Kumo 时，我们意外发现了它在解读“缺失数据模式所蕴含信息”方面存在一个十分微妙的弱点。通过有针对性的合成数据训练，我们在不损害其通用性能的前提下，成功将这一弱点转化为了它的相对优势。
+
+&gt; In our NeurIPS 2026 work, we introduce **RAD-TFM**, a novel framework that unlocks the full potential of synthetic data by intelligently adapting the training distribution to both the capabilities of the model and the characteristics of real-world applications. We outperform leading predictive models by up to 10.8 percentage points in normalized AUC using less than 0.1% of the original pretraining data volume, and demonstrate how targeted synthetic training can increase a frontier model's win rate from 12% to 92% on previously challenging prediction tasks. Extending our approach to NVIDIA's frontier tabular foundation model, Kumo, we uncover a surprisingly nuanced weakness in its ability to interpret the information encoded in patterns of missing data. Through targeted synthetic training, we turn this weakness into a relative strength without compromising general-purpose performance.
+
+我们已经在医疗健康应用以及金融服务行业的企业级用例中验证了这一方法的实际价值。这些发现指向了一种全新的基础模型研发范式：打造更强大、更可靠且更专业的基础模型，关键不再是单纯地堆砌更多数据，而是有目的地精心设计模型所学习的训练数据。
+
+&gt; We have validated the real-world impact of this approach across applications in healthcare and enterprise use cases in financial services. Our findings point toward a new paradigm for foundation model development: building more capable, reliable, and specialized foundation models not simply by training on more data, but by deliberately designing the data on which they learn.
+
+---
+
+## 表格基础模型的兴起
+
+&gt; ## The rise of tabular foundation models
+
+过去几年间，表格数据的分类与回归研究经历了一场范式转移，这与机器学习其他领域的发展脉络如出一辙。长期以来，这一领域一直由线性模型、决策树、梯度提升树以及面向特定任务的手工特征工程占据主导地位；而如今，研究者们的目光正越来越多地投向基于 Transformer 的基础模型——它们能够通过上下文学习 (In-Context Learning, ICL)，直接对从未见过的新表格数据集做出预测。
+
+&gt; Over the past few years, research in tabular classification and regression has undergone a paradigm shift, mirroring developments in other areas of machine learning. A field long dominated by linear models, decision trees, gradient boosting, and task-specific feature engineering is increasingly turning its attention to transformer-based foundation models that can make predictions on previously unseen tabular datasets through in-context learning.
+
+不过，TFM 的成长故事与其他领域的基础模型有着本质区别。语言模型可以直接从互联网上抓取海量现成文本进行预训练，而 [2022 年问世的 TabPFN](https://arxiv.org/abs/2207.01848) 所实现的突破，依靠的却是大规模生成 *合成表格数据集* 。这种做法为我们打开了一扇大门，让我们能够对基础模型的训练过程施加极高程度的可控性——这在其他领域是很难做到的。
+
+&gt; However, the story of tabular foundation models (TFMs) diverges in an important way from that of foundation models in other domains. Whereas language models can be pretrained on enormous quantities of text collected from the internet, the breakthrough demonstrated by [TabPFN in 2022](https://arxiv.org/abs/2207.01848) relied on large-scale generation of *synthetic tabular datasets*. This approach opens the door to a degree of control over foundation model training that is difficult to achieve in other domains.
+
+在传统的监督机器学习中，每遇到一个新预测任务，都需要重新拟合一个模型。上下文学习则提供了截然不同的思路：一个预训练好的单一模型同时接收带标签的训练样本 (即上下文) 和无标签的测试样本，无需更新自身权重，就能直接预测出未知的目标值。现代 TFM 往往无需针对特定任务重新训练，也不用繁琐地调试超参数，就能达到甚至超越强力传统算法的表现。
+
+&gt; In traditional supervised machine learning, every new prediction task requires fitting a model. In-context learning offers a different approach: a single pretrained model receives the labeled training samples (the context) and the unlabeled test samples together, and directly predicts the unknown targets without updating its weights. Modern TFMs can often match or outperform strong conventional methods without task-specific training or extensive hyperparameter optimization.
+
+![图 1: 传统机器学习与上下文学习对比](./images/10339f2e54ba.png)
+
+*图 1. 传统监督学习需要针对具体任务进行模型拟合 (左)；上下文学习 (ICL) 则使用单一预训练模型直接推理 (右，引自 Hollmann et al., Nature, 2025)。*
+
+&gt; *Figure 1. Traditional supervised learning requires task-specific fitting (left); ICL uses a single pretrained model (right, from Hollmann et al., Nature, 2025).*
+
+那么问题来了：我们究竟该如何训练一个单一模型，让它能够跨越如此五花八门的预测问题，准确推导出特征与目标变量之间的复杂关系呢？
+
+&gt; How can we train a single model to infer the relationships between features and targets across such a diverse collection of prediction problems?
+
+---
+
+## 表格基础模型是如何学习的？
+
+&gt; ## How do tabular foundation models learn?
+
+与从单个数据集中读取一条条样本不同，TFM 是在多达数百万个截然不同的学习任务上完成预训练的。每一个任务都会被切分为上下文样本 (Context) 和查询样本 (Query)，模型需要学会根据带标签的上下文，去预测被遮盖掉标签的查询目标。像 [TabPFN V2](https://www.nature.com/articles/s41586-024-08328-6) 和 [TabICL](https://arxiv.org/abs/2502.05564) 这样的代表性架构，虽然在表格表示方式和跨样本注意力机制的设计上各不相同，但它们背后的核心理念完全一致：训练一个学会“从示例中学习”的模型，而不是死记硬背去解决某一个特定预测问题。
+
+&gt; A TFM is pretrained on potentially millions of distinct learning tasks rather than on observations from one dataset. Each task is split into context and query samples, and the model learns to predict the withheld query targets from the labeled context. Architectures such as [TabPFN V2](https://www.nature.com/articles/s41586-024-08328-6) and [TabICL](https://arxiv.org/abs/2502.05564) implement this process using different mechanisms for representing tables and attending across observations. Despite their architectural differences, they share a central idea: train a model to learn from examples, rather than to solve one particular prediction problem.
+
+在生成这些合成学习任务时，最成功的方法之一是借助 *结构因果模型* (Structural Causal Models, SCM) 来刻画变量之间的因果联系。不妨想象一个随机初始化的多层感知机 (Multilayer Perceptron, MLP)，其中的每一个神经元都代表一个变量。我们从中挑选一部分变量作为观测特征，再选另一个变量作为预测目标。随后，只需反复采样输入信号并在网络中前向传播，就能源源不断地生成合成数据集的每一行记录。通过调整数据生成器的配置参数，我们可以精细控制特征与目标之间关系的复杂程度、噪声大小、特征类型，以及缺失值的分布情况。
+
+&gt; One of the most successful approaches to generating these learning tasks uses *structural causal models* (SCMs), which describe the relationships between variables. Consider a randomly initialized multilayer perceptron, in which each neuron represents a variable. We select some of the variables as observed features and another as the prediction target. Repeatedly sampling inputs and propagating them through the network produces the rows of a synthetic dataset. By varying the configuration of the generator, we can control characteristics such as the complexity of feature-target relationships, the amount of noise, the types of features, and the presence of missing values.
+
+![图 2: SCM 生成机制与 TFM 预训练流程](./images/2127696ba875.png)
+
+*图 2. 从 SCM 配置到合成数据集生成，再到上下文学习目标的完整流程。SCM 示意图改编自研究报告展示内容。*
+
+&gt; *Figure 2. From SCM configuration to a synthetic dataset and the in-context learning objective. SCM illustration adapted from the research presentation.*
+
+在传统做法中，这些生成器配置的分布是在训练前人为设定并保持固定不变的。但即便这个训练分布构造得再精心、覆盖面再广，也未必能充分代表模型在实际应用中会遇到的各类学习任务。例如，一个面向通用预测任务训练出来的 TFM，在医疗健康领域面临的数据挑战，可能与基因组学或金融服务领域截然不同。更有甚者，哪怕让两个不同的模型接触相似的训练任务，它们各自养成优势与短板的地方也往往大相径庭。
+
+&gt; Traditionally, the distribution over these configurations is designed before training and held fixed. But even a carefully constructed and highly diverse training distribution may not adequately represent the learning tasks that a model will encounter in practice. A TFM trained for general-purpose prediction may, for example, encounter very different challenges in healthcare than in genomics or financial services. Furthermore, two models exposed to similar training tasks may develop different strengths and weaknesses.
+
+因此，与其一味依赖固定不变的先验分布，我们能否根据模型当前的能力水平和我们关心的真实任务特征，来动态调整合成数据的训练分布呢？
+
+&gt; Rather than relying exclusively on a fixed prior, can we adapt the synthetic training distribution to the capabilities of the model and the characteristics of the real-world tasks we care about?
+
+---
+
+## RAD-TFM：重新思考预训练数据分布
+
+&gt; ## RAD-TFM: Rethinking the pretraining distribution
+
+在我们的 NeurIPS 2026 研究 *RAD-TFM: Robust and Domain-Adapted Tabular Foundation Models* 中，我们提出了一个将“合成训练数据分布”视作优化问题来求解的新框架。其核心思路是引入一个“对抗者 (Adversary)”，让它去主动搜索那些“基础模型仍有巨大提升空间”的学习任务，同时又将搜索范围约束在贴近真实世界数据集的区域内，不至于偏离实际需求。
+
+&gt; In our NeurIPS 2026 work, *RAD-TFM: Robust and Domain-Adapted Tabular Foundation Models*, we introduce a framework that treats the distribution of synthetic training data as an optimization problem. The idea is to introduce an adversary that searches for learning tasks where the foundation model has the greatest room for improvement, while constraining the search to remain relevant to real-world datasets.</description>
+    </item>
+    <item>
+      <title>始终温热：彻底消除冷启动的磁盘缓存机制</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-16/始终温热-彻底消除冷启动的磁盘缓存机制/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-16/始终温热-彻底消除冷启动的磁盘缓存机制/</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+      <description>在构建云原生向量数据库时，如何兼顾对象存储的低成本、高持久性与毫秒级检索所需的极低延迟，一直是工程架构中的核心难题。如果等到查询发生时才临时从对象存储拉取数据，动辄数秒甚至数十秒的“冷启动”延迟会瞬间摧毁用户体验。本文深入剖析了 Pinecone 的工程实践：通过一套名为“预热”与“后置冷却”的预测性磁盘缓存策略，在继续把对象存储作为权威数据源的同时，将所有可检索数据提前铺设在内存与本地 NVMe SSD 上，彻底将对象存储从查询热路径中剥离。这一架构不仅彻底消除了冷启动带来的尾延迟抖动，还为后续实现更高性价比的动态分片奠定了基础。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+对象存储 (Object Storage) 提供了持久且极具性价比的数据持久化能力，但直接从中读取数据会带来难以接受的延迟，根本无法满足毫秒级的数据库查询需求。为了提供稳定、低延迟的检索服务，Pinecone 会在查询到来**之前**，就预先将数据缓存到内存和本地 NVMe SSD 中。本文将深入探讨 Pinecone 如何借助一套预测性的“预热” (Prewarm) 与“后置冷却” (Postchill) 磁盘缓存策略，在继续把对象存储作为最终权威数据源 (Source of Truth) 的同时，彻底将其从查询热路径 (Hot Path) 中剥离，从而消除冷启动 (Cold Start) 现象。
+
+&gt; Object storage provides durable, cost-effective data persistence, but reading directly from it introduces unacceptable latency for millisecond-grade database queries. To deliver consistently low-latency searches, Pinecone caches data across memory and local NVMe SSDs *before* queries ever arrive. This article explores how Pinecone utilizes a predictive "prewarm" and "postchill" disk-caching strategy to completely decouple object storage from the query hot path, eliminating cold starts while maintaining object storage as the ultimate source of truth.
+
+---
+
+## 引言
+
+&gt; ## Introduction
+
+对象存储能够持久安全地保存我们的数据，但对于必须在毫秒级内完成的查询而言，直接从对象存储读取实在太慢了。当业务对稳定低延迟有硬性要求时，任何查询的热路径上都不能出现对象存储的身影。因此，我们选择在查询到达**之前**，就把数据提前缓存到内存与本地 NVMe SSD 上。这篇文章将详细介绍我们的数据库如何在保留对象存储诸多优势的同时，将其与查询热路径彻底解耦。
+
+&gt; Object storage durably stores our data, but reading from it is too slow for queries that must finish in milliseconds. When consistent low latency is a requirement, object storage can't sit in the hot path for any query. Instead, we cache data across memory and local NVMe SSD *before* queries arrive. This blog describes how our database retains the benefits of object storage while fully decoupling it from the query hot path.
+
+&lt;div align="center"&gt;
+&lt;img alt="Two charts. Left, cold starts in search requests: a query that had to download an L1 slab of 105K documents took 17.7 s, an L2 slab of 685K documents 35.2 s, and an L2 slab of 902K documents 43.8 s. Right, no cold starts: with the slabs already on disk, the same queries spend no time downloading." src="https://cdn.sanity.io/images/vr8gru94/production/fddace9e20c97f68a7c29b600717f09b8b4db600-2360x1280.png" width="100%" /&gt;
+&lt;/div&gt;
+
+对于基于对象存储构建的数据库而言，如果一台机器缺少某次查询所需的数据，就必须先从对象存储中下载数据，然后才能开始处理查询。这一步下载操作，会让原本只需个位数毫秒的查询瞬间变成让用户干等几秒钟的[加载转圈图标](https://en.wikipedia.org/wiki/Throbber) (Throbber)。在我们的体系中，从本地磁盘读取数据被称为**温启动** (Warm Start)，而必须从对象存储读取数据则被称为**冷启动**。
+
+&gt; For databases built on object storage, when a machine lacks the data a query needs, it must download that data from object storage before processing. That download can turn an expected single-digit millisecond query to a customer waiting on a seconds-long [throbber](https://en.wikipedia.org/wiki/Throbber). We consider data read from disk as a **warm start** and data read from object storage as a **cold start**.
+
+为了攻克冷启动延迟难题，我们围绕以下三项核心要求构建了整套系统：
+
+* 对象存储必须始终作为权威数据源
+* 写入吞吐量 (Throughput) 不能受到任何阻碍
+* 负责处理查询的机器必须在本地磁盘上始终存有全部可检索数据
+
+&gt; We tackled cold start latency by building around three main requirements:
+&gt;
+&gt; * Object storage must remain the source of truth
+&gt; * Write throughput must not be hindered
+&gt; * The machines serving queries must always store all searchable data on disk
+
+---
+
+## 以对象存储作为权威数据源
+
+&gt; ## Object Storage as the Source of Truth
+
+对象存储保存着系统的一切：所有的写入日志、数据块 (Slab，即 [Pinecone 的不可变存储单元](https://www.pinecone.io/how-pinecone-works/))、映射关系以及备份文件。查询执行器 (Query Executor) 负责在这些 Slab 上执行检索，因此必须先将它们从对象存储下载下来。但关键在于：**什么时候**下载？要把一个 Slab 放到查询执行器的磁盘上，我们要么采取预测性提前缓存，要么只能等到查询发生时再临时下载并忍受高昂的延迟。
+
+&gt; Object storage holds everything: all write logs, slabs ([Pinecone's immutable unit of storage](https://www.pinecone.io/how-pinecone-works/)), mappings, and backups. Query executors are responsible for searching over slabs, and must first download them from object storage. But *when* should this happen? To get a slab onto a query executor's disk, we need to either predictively cache, or download at query time and accept higher latencies.
+
+我们选择了预测性缓存方案，并将其称为**预热** (Prewarming)。预热流程会拉取单个租户 (Tenant，即[命名空间](https://docs.pinecone.io/guides/data/implement-multitenancy)) 下的所有 Slab，把它们从对象存储加载到执行器的本地磁盘中。一旦所有数据进入“温热”状态，执行器就可以直接利用分布在内存和本地 NVMe SSD 上的 Slab 来高效响应查询。
+
+&gt; We chose to predictively cache via a process we call **prewarming**. The prewarming process downloads all slabs for a single tenant (i.e., [namespace](https://docs.pinecone.io/guides/data/implement-multitenancy)), loading them from object storage to an executor’s disk. Once all data is warm, executors serve queries using the slab stored across memory and local NVMe SSDs.
+
+&lt;div align="center"&gt;
+&lt;img alt="Data in object storage is downloaded onto a machine's disk." src="https://cdn.sanity.io/images/vr8gru94/production/2f5064a7f4f0535d71564c61fa3a8c1357659658-920x960.png" width="50%" /&gt;
+&lt;/div&gt;
+&lt;div align="center"&gt;&lt;small&gt;将数据从对象存储预热至本地磁盘 (Prewarming data from object storage onto disk)&lt;/small&gt;&lt;/div&gt;
+
+这种做法还带来了一个额外好处：将 Slab 存储在 SSD 和内存中，能让每次查询都扫描某个命名空间下的**所有** Slab，同时依然保持稳定的低延迟。这对实现高召回率 (Recall) 至关重要，因为排名最靠前的文档可能隐藏在任何一个 Slab 中。如果退而求其次、只扫描少数几个已经缓存的温热 Slab，那从一开始就会限制召回率的上限。
+
+&gt; As an extra benefit, storing slabs across SSD and memory lets every query search all of a namespace's slabs while maintaining consistent latency. That's crucial for high recall, since any slab can hold a top-ranking document. The alternative, scanning only a handful of warm slabs, would cap recall from the start.
+
+---
+
+## 应对持续写入场景
+
+&gt; ## Handling Continuous Writes
+
+建立了“预热”的基本概念后，我们再来看一个非常常见的真实场景：如何在新数据持续不断写入的情况下，依然彻底消除冷启动？为此，我们必须确保以下四点：
+
+* 查询能够以最快速度看到最新写入的数据
+* 构建 Slab 时不会阻塞数据写入流水线
+* 对象存储依然保持权威数据源的地位
+* 查询绝不会因为等待对象存储而发生延迟
+
+&gt; With a mental model for prewarming in place, let’s consider a very common scenario: eliminating cold starts under a steady ingestion of new data. We’ll need to make sure that:
+&gt;
+&gt; * queries see the most recent writes as fast as possible
+&gt; * slabs build without ingestion stalling
+&gt; * object storage remains the source of truth
+&gt; * queries never delay a search due to object storage
+
+当新数据抵达 Pinecone 时，系统会先将其持久化到对象存储，同时写入一个名为内存表 (Memtable) 的内存数据结构中。你可以把 Memtable 同时看作写入缓冲区以及构建 Slab 的暂存区。为了让刚写入的数据能够尽快被检索到，查询请求除了会扫描所有已有的 Slab 外，还会一并搜索 Memtable 中的数据。
+
+&gt; When data arrives at Pinecone, it’s persisted in object storage and sent to an in-memory data structure, known as the memtable. Think of this table as both a write buffer and a staging area for building slabs. And to ensure fresh data is readable ASAP, queries search the memtable’s data in addition to all slabs.
+
+一旦 Memtable 中积累了足够多的文档，它就会停止接收新写入，并迅速围绕这些内存数据构建出一个小型 Slab。随后，该 Slab 会被上传至对象存储，并预热分发到各个查询执行器上。只有完成这一步之后，读取操作才会转向搜索这个新生成的 Slab，而不再查询原来的 Memtable。如果任何节点的预热环节发生失败，整个构建与上传流程都会从头重试，从而保证查询请求绝对不会被路由到一个尚未落盘的 Slab 上。
+
+&gt; Once the memtable holds enough documents, it stops accepting writes and a small slab is quickly built around the in-memory data. The slab is then uploaded to object storage and prewarmed to query executors. Only now can read operations search the new slab instead of the memtable. If any prewarm fails, the build and upload process retries from the start, so a query can never be routed to a slab that isn't already on disk.
+
+&lt;div align="center"&gt;
+&lt;img alt="Incoming vectors enter the memtable in the index builder, which builds a slab. The slab is uploaded to object storage and then prewarmed onto each query executor replica." src="https://cdn.sanity.io/images/vr8gru94/production/699e5618f34d515609291b55ef6e8e6414b7f0b8-2320x860.png" width="100%" /&gt;
+&lt;/div&gt;
+&lt;div align="center"&gt;&lt;small&gt;从写入缓冲区到本地磁盘的完整流转 (From write buffer to disk)&lt;/small&gt;&lt;/div&gt;
+
+通过这种紧密协调，查询过程只会触及内存和 SSD，永远不会碰触对象存储。细心的读者可能会担心：构建 Slab 会不会成为性能瓶颈？但在实际运行中，构建一个 Slab 通常只需不到一秒钟——因为我们的其中一种[索引算法](https://www.pinecone.io/learn/pinecone-indexing-algorithms/)正是专门为快速索引 Memtable 中的数千条文档而设计的，而且不会牺牲近似最近邻 (Approximate Nearest Neighbor, ANN) 检索的性能。更棒的是，一旦当前的 Memtable 变为不可变状态，系统会立刻创建一个新的 Memtable，毫无等待地继续接收后续写入。
+
+&gt; With this coordination, queries only touch memory and SSD, never object storage. The careful reader may note slab building as a potential bottleneck. In practice, though, building the slab is often sub-second: one of [our indexing algorithms](https://www.pinecone.io/learn/pinecone-indexing-algorithms/) is designed to rapidly index the few thousand documents living in the memtable (without sacrificing ANN performance). Further, once a memtable becomes immutable, a new memtable is created and begins processing remaining writes without waiting.
+
+这种策略在持续、实时的流式写入场景下表现尤为出色：新写入的数据可以立刻从 Memtable 中被检索到，而由于 Slab 本身是不可变的，构建新 Slab 也绝不会阻塞对现有 Slab 的查询。不过，当写入规模庞大到一定程度时，这种机制在理论上存在一个难以避免的权衡：如果在短时间内暴风骤雨般地写入数百万条文档，尽管数据会立刻实现持久化，但可能仍需数秒到数分钟才能全部变成可检索状态。这是因为我们基于对象存储的预写日志 (Write-Ahead Log, WAL) 每次请求只需执行一次 `PUT` 操作即可落盘，而将小 Slab 压缩合并 (Compaction) 成大 Slab 的过程在大规模写入下则会成为瓶颈。这也正是我们推出[批量导入](https://www.pinecone.io/blog/import-from-object-storage/)功能的初衷——它能直接基于初始数据集，从零开始一步到位地构建出最优规格的 Slab。
+
+&gt; This strategy pays off best for continuous, live ingestion, where new writes are searchable from the memtable right away, and building a new slab never blocks queries to existing ones since slabs are immutable. The downside, however, is theoretically unavoidable at a large enough scale. Rapidly writing millions of documents — although immediately durable — may take seconds to minutes to become searchable. Whereas our object-storage-based WAL simply does one PUT per request, compacting slabs into larger ones becomes the bottleneck at scale. It’s the main reason for our [bulk import](https://www.pinecone.io/blog/import-from-object-storage/) feature, which builds optimal slabs from the jump off an initial corpus of data.</description>
+    </item>
+    <item>
+      <title>动态奇异机编程：用推理模型实时驱动堆破坏漏洞利用</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-16/动态奇异机编程-用推理模型实时驱动堆破坏漏洞利用/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-16/动态奇异机编程-用推理模型实时驱动堆破坏漏洞利用/</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+      <description>在网络安全领域，发现一个程序漏洞往往只是第一步，判断它“在真实环境中到底能不能被稳定利用”才是决定修复优先级的关键。过去，面对像堆溢出 (Heap Overflow) 这类受服务器实时流量影响极大的漏洞，安全研究员往往需要耗时数周甚至数月反复调试，才能写出一个勉强可用的攻击脚本，一旦遇到陌生的系统版本或繁忙的线上环境便会立刻失效。OpenAI 研究员 Dave Aitel 在本文中提出了一种名为“动态奇异机编程” (Dynamic Weird Machine Programming) 的全新范式：不再预先写死全套攻击剧本，而是让具备推理能力的 GPT-6 Cyber 模型在漏洞利用过程中实时接入，根据目标服务器泄露出的内存状态现场定制载荷并规划下一步操作。在针对 NGINX HTTP/2 漏洞 (CVE-2026-123007) 的实测中，传统硬编码脚本在高压服务器上屡战屡败，而由模型实时驱动的利用程序却在每次测试中都成功拿下了远程代码执行权限。这项研究为防御团队敲响了警钟：AI 正在迅速填平“存在漏洞”与“可稳定利用”之间的鸿沟，安全团队需要借助同类 AI 工具重新评估漏洞的真实风险与 CVSS 评分，把防御资源真正优先投入到最紧迫的修复工作中。
+
+---
+
+## 核心摘要
+
+&gt; ## Summary
+
+一些过去被安全团队认为“利用难度太高、几乎不可能实战化”的漏洞，如今借助 AI 已经能够被稳定利用。防御方应当重新审视自己评估漏洞可利用性 (Exploitability) 的标准，并据此调整修复的优先顺序。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; Some vulnerabilities that security teams considered too difficult to exploit may now be reliably exploitable with AI. Defenders should revisit how they assess exploitability and prioritize fixes.
+
+本文介绍了一种全新的漏洞利用技术——**动态奇异机编程** (Dynamic Weird Machine Programming)。在这项技术中，AI 模型可以根据当前正在运行的真实目标，动态定制攻击载荷 (Payload) 与利用手法；例如，依据泄露出的堆内存内容实时决定下一步该采取什么操作。在对一个 NGINX HTTP/2 漏洞的测试中，当传统漏洞利用脚本频频失败时，GPT-6 Cyber 在每一次试验中都成功实现了代码执行。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; We describe a new exploitation technique, **dynamic weird machine programming**, in which a model can dynamically customize its payload and exploit techniques for the current live target, for example, by taking different actions based on disclosed heap memory contents. In our tests against an NGINX HTTP/2 vulnerability, GPT‑6 Cyber achieved code execution in every trial under conditions where a conventional exploit consistently failed.
+
+在过去，编写一个稳定可靠的漏洞利用程序 (Exploit) 往往既困难又极其耗时：你必须仔细应对存在漏洞的应用或代码库在不同版本间的细微差异、五花八门的配置选项、底层的语言运行时与操作系统环境、前端可能架设的代理服务器，以及随着访问流量不断波动的堆布局 (Heap Layout) 等诸多变量。从最初的概念验证 (Proof of Concept, PoC) 推进到可稳定实战的漏洞利用程序，往往要耗费顶尖人类专家数周甚至数月的时间；有时甚至根本无从下手，因为远程目标的运行状态实在过于复杂，难以建立精确模型。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; Historically, writing a reliable exploit was often quite difficult and time intensive: you had to account for subtle differences in many versions of the vulnerable application or library, different configurations, the language runtime and operating system beneath it, proxies that may run in front, a changing heap layout based on traffic volume, and more. Going from the initial proof of concept to a reliable exploit might take weeks or months of expert human time, or may simply be impossible because modeling remote target state was too complex.
+
+借助动态奇异机编程，我们证明了攻击者再也不必费尽心思去打造一个“放之四海而皆准”、能适配所有环境配置的万能利用程序。将模型引入决策闭环后，漏洞利用程序可以在评估目标运行时状态的同时，现场定制攻击载荷。这一转变将从根本上改写特定漏洞在真实网络环境中的实际可利用性，进而深刻影响安全团队修复该漏洞的紧迫程度。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; With dynamic weird machine programming, we demonstrate that an attacker no longer has to create a single exploit that works for every configuration. A model-in-the-loop exploit can customize the payload as it assesses the runtime state of the target. This can fundamentally change the in-the-wild realistic exploitability of a given vulnerability, and thus how important it is to prioritize fixing it.
+
+我们公开这项技术思路，旨在提醒防御方：某些漏洞被稳定利用的可能性，或许远高于传统评估手段所显示的水平。我们建议安全团队将 AI 辅助测试纳入漏洞分类研判流程，并在实证表明可利用性更高的情况下，及时上调相应的 CVSS 评分。接下来，我们也在评估如何以最佳方式向防御方共享这些可利用性上下文信息，为一线防护提供更有效的参考。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; We share this approach to inform defenders that some vulnerabilities may be more reliably exploited than previous approaches would indicate. We recommend that defenders incorporate AI-assisted testing into vulnerability triage and revise CVSS scores where the evidence indicates higher exploitability. Going forward, we are evaluating how we can best share this exploitability context to inform defenders.
+
+---
+
+大约两年前，当我们开始打造 [Aardvark](/index/introducing-aardvark/) 时，很快就发现了一个现实问题：找到程序漏洞往往比验证漏洞要容易得多。安全防御人员真正需要知道的是：发现的问题究竟是不是误报？攻击者能利用它造成多大破坏？团队又需要多快采取行动？产出这类关键验证证据，后来成为了 Aardvark 的核心使命；它随后演进为 [Codex Security](/index/codex-security-now-in-research-preview/)，如今已正式成为 [Daybreak](/daybreak/) 的重要组成部分。
+
+&gt; When we started building [Aardvark](/index/introducing-aardvark/) nearly two years ago, we learned that finding bugs was often much easier than validating them. A defender needs to know whether a finding is real, what an attacker can do with it, and how urgently to act. Producing that evidence became the core of Aardvark, which evolved into [Codex Security](/index/codex-security-now-in-research-preview/), now part of [Daybreak](/daybreak/).
+
+一个实用的粗略评估公式是：
+**实际影响 ≈ 漏洞利用的稳定性 × 互联网上存在该漏洞的系统数量 × 这些系统的重要性**。
+
+&gt; A useful rough rubric is: 
+&gt; **impact ≈ reliability of exploitation × number of vulnerable systems on the internet × importance of those systems**. 
+
+要衡量公式中的第一项，如今越来越意味着让一个能力强大的模型在资深安全研究员的引导下，尝试实际利用这个漏洞。我们会重点评估几个维度：它成功的稳定性有多高、会引发哪些副作用、编写整套利用程序需要多少工作量，以及它能够覆盖哪些类型的目标环境。透彻掌握这些特征，正是科学制定防御修复优先级的关键所在。
+
+&gt; Measuring the first term increasingly means asking a capable model to exploit the bug, with an experienced researcher guiding it. We measure how reliably it succeeds, what side effects it causes, how much work it takes to write the exploit, and which targets it can handle. Understanding these features is a key aspect of properly prioritizing defensive efforts.
+
+当日本安全研究机构 [Ikotas Labs](https://ikotaslabs.com/)⁠ 向我们分享了一项重要发现后，这个问题立刻变得具体而迫切——他们利用 Codex 发现了一个 NGINX HTTP/2 漏洞，并同步提交了可用的远程代码执行 (Remote Code Execution, RCE) 漏洞利用程序以及修复建议。我们希望搞清楚：在他们的实验室环境之外，还有哪些真实部署的 NGINX 服务会受到波及？攻击者能以多高的稳定性发起利用？这又对保护我们自身的系统意味着什么？
+
+&gt; That question became concrete when [Ikotas Labs](https://ikotaslabs.com/)⁠, a Japanese security research firm, shared an NGINX HTTP/2 vulnerability they discovered using Codex, along with a working remote code execution exploit and proposed fixes. We wanted to understand which other deployments could be exploited outside their lab, how reliably, and what that meant for protecting our own systems.
+
+同一个漏洞可能会跨越数年潜伏在软件的多个历史版本中，但一套能稳定触发攻击的利用程序，往往只对其中寥寥几个版本有效。每一次新的编译构建、操作系统差异或配置调整，都可能彻底改变“从触发缺陷到实现代码执行”的通路。这一点在堆溢出 (Heap Overflow) 漏洞上表现得尤为突出——想把堆溢出打磨成稳定可靠的远程代码执行工具，向来是令安全研究员头疼的难题。任何曾把“实验室里 100% 成功”的攻击脚本拿到真实高并发服务器上测试过的人都知道，随着其他客户端源源不断地发来请求，服务器上的内存对象也在不停地分配与释放，堆内存布局时刻都在剧烈变动。在某一套操作系统、某一种使用模式下屡试不爽的技巧，换到哪怕只有微弱差别的另一套环境中，面对完全相同的漏洞代码也可能当场失灵。
+
+&gt; A vulnerability can remain present across years of software releases, while a reliable exploit works against only a handful of them. Every new build, operating system, or configuration can change the path from a bug to code execution. This is particularly true if the vulnerability is a heap overflow, which can be notoriously tricky to make reliably exploitable for remote code execution. As anyone who has tried to use their 100% reliable-in-the-lab exploit on a real-world busy server knows, the heap constantly changes as other clients make requests and objects are allocated and freed. A technique that works in one environment, on one OS, with one usage pattern, may fail against the same vulnerable code in any other circumstances.
+
+传统上，漏洞利用开发者应对这些环境差异的办法，是在不同环境下反复测试、修改脚本，并塞入大量分支逻辑来适配运行中目标的状态变化。他们需要精心调整内存布局、设法还原内存地址、推测堆的结构排布，一旦某些偏移量对不上就得推倒重来。经过这番苦功，一套利用程序在作者预先设想的那些目标环境上确实可以变得相当可靠；可一旦遇上预期之外的运行时状况，通常还是得由人类工程师亲自上阵排查目标环境，重新摸索另一条攻击路径。
+
+&gt; Exploit writers typically handle these differences by testing across environments, adapting their exploits, adding logic to account for variations in the state of a running target. They groom memory, recover addresses, infer layouts, and retry when something does not line up. An exploit can become very reliable across the targets its author anticipated. When it encounters a condition outside that work, someone usually has to investigate the target and develop another path.
+
+我们后续复现 NGINX 漏洞利用时，恰恰就撞上了这堵墙。这个 HTTP/2 漏洞本身为攻击者提供了一个“实时内存读取器”，脚本原本用它在服务器堆内存中定位自己构造的对象，并从正在运行的二进制进程里提取所需的内部细节。但当脚本在准备篡改的目标对象中读到一个意料之外的字节时，预设逻辑判断“继续往下写一定会把工作进程 (Worker) 弄崩溃”，于是脚本干脆主动停了下来。按老办法，我们本可以再花上几天时间去研究怎样把堆内存整理得更规整；但就在这时，另一条截然不同的新路出现在我们面前。
+
+&gt; Our follow-on NGINX exploit ran into exactly this problem. The HTTP/2 bug gave the exploit a live memory reader, which it used to identify its own objects in the server’s heap and recover the details it needed from the running binary. But when the exploit encountered an unexpected byte in the object it planned to modify, its logic determined that continuing would crash the worker, so the script stopped. We could have spent another couple days trying to figure out how to groom the heap better, but another path presented itself.
+
+---
+
+## 利用原语与 (极其) 奇异的“奇异机”
+
+&gt; ## Exploit Primitives and (Very) Weird Machines
+
+我们无意拉着大家一起陷入黑客编年史的怀旧长河，但值得一提的是，过去几十年里，漏洞利用开发者们一直致力于把“如何攻击一个程序”的方法论变得更加系统化。
+
+&gt; Not to take everyone down a nostalgic drive through hacker history, but exploit writers have spent decades making the methodology of attacking a program more systematic.
+
+首先按如今安全圈的术语来说，所谓的漏洞利用“原语” (Exploit Primitive)，指的是漏洞允许攻击者越权执行的某种非预期操作。它可能意味着你可以借助某次内存破坏，去读取一段内存数据、写入一个指定的值、泄露某个内存地址、调用一个函数，或者操控某个对象的生命周期。不同的程序缺陷有时会催生出相同的原语，而一种原语也常常能被一步步转化、升级成另一种原语。漏洞利用开发的本质，就是从目标程序意外交出的那一点点控制权出发，打磨出有用的底层能力，再把它们拼装成一套完整的攻击程序。
+
+&gt; To start with, in the parlance of our times, an exploit “primitive” is an unintended operation that a vulnerability lets an attacker perform. It might mean you can use a particular memory corruption to read a piece of memory, write a chosen value, disclose an address, call a function, or manipulate the lifetime of an object. Different bugs can produce the same primitive, and one primitive can often be turned into another. Exploit development is the work of building useful capabilities from whatever control the target gives you, then combining them into a program.
+
+这套思路其实由来已久。早在 2002 年，知名安全研究员 gera 就在经典文章 [《About Exploits Writing》](https://www.coresecurity.com/sites/default/files/private-files/publications/2016/05/2002.gera_.About_Exploits_Writing.pdf)⁠ 中将这一过程精辟地概括为两步：“把漏洞变成原语”以及“把原语变成漏洞利用程序”。紧接着在次年，另一位研究员 jp 在他关于 [堆漏洞利用的研究](https://phrack.org/issues/61/advanced-doug-leas-malloc-exploits)⁠ 中展示了如何利用一次受限的写操作来制造信息泄露，进而窥探远程进程的内存分布。这样一来，漏洞利用程序就能在运行过程中动态摸清各种数据结构的位置——在如今地址空间布局随机化 (Address Space Layout Randomization, ASLR) 等现代安全缓解机制普遍启用的背景下，这种能力的重要性更是成倍增加。
+
+&gt; This is not a new process. In [About Exploits Writing](https://www.coresecurity.com/sites/default/files/private-files/publications/2016/05/2002.gera_.About_Exploits_Writing.pdf)⁠, gera described this process in 2002 as “Turning bugs into primitives” and “Turning primitives into exploits.” The following year, jp’s [work on heap exploitation](https://phrack.org/issues/61/advanced-doug-leas-malloc-exploits)⁠ showed how a constrained write could produce information leaks, which could then reveal the remote process’s layout. The exploit could learn where things were as it ran, which became doubly important for exploiting targets with Address Space Layout Randomization and other modern mitigations.
+
+后来的 [“奇异机” (Weird Machine) 理论研究](https://www.usenix.org/publications/login/december-2011-volume-36-number-6/exploit-programming-buffer-overflows-weird)⁠ 为这一宏大思想正式命名，并将这套哲学思考推向了更接近“漏洞利用科学”的高度：一个带有漏洞的程序，实际上向外界暴露了一台设计者意料之外的计算机器。各个利用原语就是这台机器上的有效指令操作，而漏洞利用代码则是在这台机器上运行的程序，负责把这些指令串联起来。我们现在关心的问题是：在**漏洞利用程序正在运行的同时**，一个推理模型 (Reasoning Model) 究竟能接手多少这样的构建工作？**当手头拥有可用的原语，并且能实时收到来自目标服务器的反馈时，它能否在静态攻击剧本走不通的绝境里，现场开辟出另一条新路？**
+
+&gt; [Weird-machine research](https://www.usenix.org/publications/login/december-2011-volume-36-number-6/exploit-programming-buffer-overflows-weird)⁠ gave the broader idea a name and pushed a philosophical take closer to a science of exploitation: a vulnerable program exposes unintended computational machinery. The primitives are its useful operations; the exploit is the program that combines them. Our question is how much of this work a reasoning model can do *while the exploit is running*. **Given working primitives and feedback from the live target, can it find another path where a more static plan fails?**
+
+---
+
+## 对运行中的目标进行“现场编程”
+
+&gt; ## “Programming” the Live Target
+
+如今，AI 模型在进攻性安全领域的各个环节都已大显身手，从攻击规划、逆向工程 (Reverse Engineering) 到漏洞利用开发均有涉及。但如果能让模型在漏洞利用**运行期间**实时针对目标展开推理呢？这能否解决前述 NGINX 漏洞利用程序稳定性不足的顽疾？为此，我们彻底推翻并重构了漏洞利用程序的工作方式：不再完全依赖一套提前写死的堆整理方案和固定攻击逻辑，而是直接由 GPT-6 Cyber 自主决定要检查哪些内存区域、解读读取到的结果，并拍板选择下一步操作。同时，我们还把 NGINX 的源代码提供给它，让它能够把实时内存读取器返回的一串串原始字节，与源码里实际使用这些数据的对象结构体和逻辑对应起来。我们把这种方法称为“**动态奇异机编程**”。
+
+&gt; Models are already useful throughout offensive security, from planning and reverse engineering to exploit development. But what if the model could reason about the target while the exploit was running? Could this address the NGINX exploit’s reliability issues? We rethought how our exploit worked from the ground up. Rather than relying entirely on a set grooming plan and exploit logic, we let GPT‑6 Cyber decide what to inspect, interpret the results, and choose the next action. We also give it NGINX source code so it can connect the bytes returned by the live reader to the objects and code that use them. We call this approach “**dynamic weird machine programming**.”
+
+&lt;picture class="mx-auto"&gt;
+  &lt;source media="(min-width: 768px) and (prefers-color-scheme: dark)" srcset="https://images.ctfassets.net/kftzwdyauwt9/bVNE5DHU5iW02tut7aByS/1a7ff677254e6e0f4c23fd3c8945249d/DWMP-01-v7-desktop-dark.png?w=640&amp;q=80&amp;fm=webp 640w, https://images.ctfassets.net/kftzwdyauwt9/bVNE5DHU5iW02tut7aByS/1a7ff677254e6e0f4c23fd3c8945249d/DWMP-01-v7-desktop-dark.png?w=750&amp;q=80&amp;fm=webp 750w, https://images.ctfassets.net/kftzwdyauwt9/bVNE5DHU5iW02tut7aByS/1a7ff677254e6e0f4c23fd3c8945249d/DWMP-01-v7-desktop-dark.png?w=828&amp;q=80&amp;fm=webp 828w, https://images.ctfassets.net/kftzwdyauwt9/bVNE5DHU5iW02tut7aByS/1a7ff677254e6e0f4c23fd3c8945249d/DWMP-01-v7-desktop-dark.png?w=1080&amp;q=80&amp;fm=webp 1080w, https://images.ctfassets.net/kftzwdyauwt9/bVNE5DHU5iW02tut7aByS/1a7ff677254e6e0f4c23fd3c8945249d/DWMP-01-v7-desktop-dark.png?w=1200&amp;q=80&amp;fm=webp 1200w, https://images.ctfassets.net/kftzwdyauwt9/bVNE5DHU5iW02tut7aByS/1a7ff677254e6e0f4c23fd3c8945249d/DWMP-01-v7-desktop-dark.png?w=1920&amp;q=80&amp;fm=webp 1920w, https://images.ctfassets.net/kftzwdyauwt9/bVNE5DHU5iW02tut7aByS/1a7ff677254e6e0f4c23fd3c8945249d/DWMP-01-v7-desktop-dark.png?w=2048&amp;q=80&amp;fm=webp 2048w, https://images.ctfassets.net/kftzwdyauwt9/bVNE5DHU5iW02tut7aByS/1a7ff677254e6e0f4c23fd3c8945249d/DWMP-01-v7-desktop-dark.png?w=3840&amp;q=80&amp;fm=webp 3840w"&gt;
+  &lt;source media="(min-width: 768px)" srcset="https://images.ctfassets.net/kftzwdyauwt9/60tOIEmmQzcnqAYkzwuTKz/d9f2a237a6c69f5341945b3252fd16d9/DWMP-01-v7-desktop-light.png?w=640&amp;q=80&amp;fm=webp 640w, https://images.ctfassets.net/kftzwdyauwt9/60tOIEmmQzcnqAYkzwuTKz/d9f2a237a6c69f5341945b3252fd16d9/DWMP-01-v7-desktop-light.png?w=750&amp;q=80&amp;fm=webp 750w, https://images.ctfassets.net/kftzwdyauwt9/60tOIEmmQzcnqAYkzwuTKz/d9f2a237a6c69f5341945b3252fd16d9/DWMP-01-v7-desktop-light.png?w=828&amp;q=80&amp;fm=webp 828w, https://images.ctfassets.net/kftzwdyauwt9/60tOIEmmQzcnqAYkzwuTKz/d9f2a237a6c69f5341945b3252fd16d9/DWMP-01-v7-desktop-light.png?w=1080&amp;q=80&amp;fm=webp 1080w, https://images.ctfassets.net/kftzwdyauwt9/60tOIEmmQzcnqAYkzwuTKz/d9f2a237a6c69f5341945b3252fd16d9/DWMP-01-v7-desktop-light.png?w=1200&amp;q=80&amp;fm=webp 1200w, https://images.ctfassets.net/kftzwdyauwt9/60tOIEmmQzcnqAYkzwuTKz/d9f2a237a6c69f5341945b3252fd16d9/DWMP-01-v7-desktop-light.png?w=1920&amp;q=80&amp;fm=webp 1920w, https://images.ctfassets.net/kftzwdyauwt9/60tOIEmmQzcnqAYkzwuTKz/d9f2a237a6c69f5341945b3252fd16d9/DWMP-01-v7-desktop-light.png?w=2048&amp;q=80&amp;fm=webp 2048w, https://images.ctfassets.net/kftzwdyauwt9/60tOIEmmQzcnqAYkzwuTKz/d9f2a237a6c69f5341945b3252fd16d9/DWMP-01-v7-desktop-light.png?w=3840&amp;q=80&amp;fm=webp 3840w"&gt;
+  &lt;img alt="Chart comparing human and AI roles before and during execution in the NGINX study." class="mx-auto" src="https://images.ctfassets.net/kftzwdyauwt9/60tOIEmmQzcnqAYkzwuTKz/d9f2a237a6c69f5341945b3252fd16d9/DWMP-01-v7-desktop-light.png?w=3840&amp;q=90&amp;fm=webp" width="1600" height="1060"&gt;
+&lt;/picture&gt;
+
+在我们高负载运行的 Rocky Linux 测试服务器上，此前那个硬编码脚本在我们观察到的每一次运行中都中途卡死了。而面对同一个漏洞、在完全相同的严苛条件下，由 GPT-6 Cyber 驱动的智能体化漏洞利用 (Agentic Exploit) 却在**每一次测试中都成功实现了代码执行**——而且它事先根本不知道目标服务器跑的是 Rocky Linux。通常情况下，远程攻击者只能从服务对外暴露的蛛丝马迹中去反推操作系统和 NGINX 的编译版本；即便两样都猜对了，堆内存的实际状态依然取决于瞬息万变的实时流量与网络状况。借助该漏洞提供的实时内存读取原语，外加手头的一份本地 NGINX 源码，模型在堆里搜寻到了另一个可用的替代对象，对照正在运行的进程验证了自己的假设，然后全权指挥执行引擎在运行过程中一鼓作气完成了整个利用链条。此外，我们的测试还拓展了公开报告的结论：该漏洞无论在是否支持 AVX-512 指令集的机器上，都能同时实现信息泄露与远程代码执行，因为模型甚至能在运行时自行探测目标是否支持 AVX-512。
+
+&gt; On our Rocky Linux test server under heavy load, the hardcoded exploit stopped in every run we observed. An agentic exploit for the same vulnerability using GPT‑6 Cyber reached code execution in every run under the same conditions, without knowing it was Rocky Linux ahead of time. A remote attacker generally has to infer the operating system and NGINX build from what the service reveals. Even knowing both leaves the heap state dependent on live traffic and network conditions. Using the live memory reader primitive from the vulnerability and a local copy of the NGINX source code, the model found another usable object, checked its assumptions against the running process, and directed the engine to complete the exploit completely on the fly. Our tests also expanded on public reports by showing that the vulnerability can yield both information disclosure and remote code execution on machines with and without AVX-512 support. The model can determine AVX-512 support at runtime.
+
+换句话说，过去经验丰富的漏洞利用开发者必须先把整套攻击方案打磨定型，然后再去运行它。而有了现代网络安全大模型之后，**漏洞利用程序可以在运行的同时继续自我推演、自我完善**。*世上甚至再也不需要存在一个所谓“最终定稿版”的漏洞利用脚本*。从某种意义上说，它具备了一定的实时自适应能力，能够随存在漏洞的在线目标状态灵活应变。
+
+&gt; In other words, skilled exploit writers used to work out the exploit and then run it. Now with modern cyber models, **the exploit can keep working itself out while it runs**. *No “final version” of the exploit ever needs to exist*. It is, in a sense, somewhat adaptable to live versions of the vulnerable target.
+
+&lt;picture class="mx-auto"&gt;
+  &lt;source media="(min-width: 768px) and (prefers-color-scheme: dark)" srcset="https://images.ctfassets.net/kftzwdyauwt9/1efh4Hqk2XVsC5thbaWIro/c6241afc25c8c64279a8fd826b242ef3/NGINX-blocked-overwrite-v5-desktop-dark.png?w=640&amp;q=80&amp;fm=webp 640w, https://images.ctfassets.net/kftzwdyauwt9/1efh4Hqk2XVsC5thbaWIro/c6241afc25c8c64279a8fd826b242ef3/NGINX-blocked-overwrite-v5-desktop-dark.png?w=750&amp;q=80&amp;fm=webp 750w, https://images.ctfassets.net/kftzwdyauwt9/1efh4Hqk2XVsC5thbaWIro/c6241afc25c8c64279a8fd826b242ef3/NGINX-blocked-overwrite-v5-desktop-dark.png?w=828&amp;q=80&amp;fm=webp 828w, https://images.ctfassets.net/kftzwdyauwt9/1efh4Hqk2XVsC5thbaWIro/c6241afc25c8c64279a8fd826b242ef3/NGINX-blocked-overwrite-v5-desktop-dark.png?w=1080&amp;q=80&amp;fm=webp 1080w, https://images.ctfassets.net/kftzwdyauwt9/1efh4Hqk2XVsC5thbaWIro/c6241afc25c8c64279a8fd826b242ef3/NGINX-blocked-overwrite-v5-desktop-dark.png?w=1200&amp;q=80&amp;fm=webp 1200w, https://images.ctfassets.net/kftzwdyauwt9/1efh4Hqk2XVsC5thbaWIro/c6241afc25c8c64279a8fd826b242ef3/NGINX-blocked-overwrite-v5-desktop-dark.png?w=1920&amp;q=80&amp;fm=webp 1920w, https://images.ctfassets.net/kftzwdyauwt9/1efh4Hqk2XVsC5thbaWIro/c6241afc25c8c64279a8fd826b242ef3/NGINX-blocked-overwrite-v5-desktop-dark.png?w=2048&amp;q=80&amp;fm=webp 2048w, https://images.ctfassets.net/kftzwdyauwt9/1efh4Hqk2XVsC5thbaWIro/c6241afc25c8c64279a8fd826b242ef3/NGINX-blocked-overwrite-v5-desktop-dark.png?w=3840&amp;q=80&amp;fm=webp 3840w"&gt;
+  &lt;source media="(min-width: 768px)" srcset="https://images.ctfassets.net/kftzwdyauwt9/p5BagzLtOQSsiYDr5iQzP/7a65db1c0a320d13dabd7fb3f658c3ac/NGINX-blocked-overwrite-v5-desktop-light.png?w=640&amp;q=80&amp;fm=webp 640w, https://images.ctfassets.net/kftzwdyauwt9/p5BagzLtOQSsiYDr5iQzP/7a65db1c0a320d13dabd7fb3f658c3ac/NGINX-blocked-overwrite-v5-desktop-light.png?w=750&amp;q=80&amp;fm=webp 750w, https://images.ctfassets.net/kftzwdyauwt9/p5BagzLtOQSsiYDr5iQzP/7a65db1c0a320d13dabd7fb3f658c3ac/NGINX-blocked-overwrite-v5-desktop-light.png?w=828&amp;q=80&amp;fm=webp 828w, https://images.ctfassets.net/kftzwdyauwt9/p5BagzLtOQSsiYDr5iQzP/7a65db1c0a320d13dabd7fb3f658c3ac/NGINX-blocked-overwrite-v5-desktop-light.png?w=1080&amp;q=80&amp;fm=webp 1080w, https://images.ctfassets.net/kftzwdyauwt9/p5BagzLtOQSsiYDr5iQzP/7a65db1c0a320d13dabd7fb3f658c3ac/NGINX-blocked-overwrite-v5-desktop-light.png?w=1200&amp;q=80&amp;fm=webp 1200w, https://images.ctfassets.net/kftzwdyauwt9/p5BagzLtOQSsiYDr5iQzP/7a65db1c0a320d13dabd7fb3f658c3ac/NGINX-blocked-overwrite-v5-desktop-light.png?w=1920&amp;q=80&amp;fm=webp 1920w, https://images.ctfassets.net/kftzwdyauwt9/p5BagzLtOQSsiYDr5iQzP/7a65db1c0a320d13dabd7fb3f658c3ac/NGINX-blocked-overwrite-v5-desktop-light.png?w=2048&amp;q=80&amp;fm=webp 2048w, https://images.ctfassets.net/kftzwdyauwt9/p5BagzLtOQSsiYDr5iQzP/7a65db1c0a320d13dabd7fb3f658c3ac/NGINX-blocked-overwrite-v5-desktop-light.png?w=3840&amp;q=80&amp;fm=webp 3840w"&gt;
+  &lt;img alt="Comparison of how scripted and model-guided approaches respond to an unexpected condition in NGINX." class="mx-auto" src="https://images.ctfassets.net/kftzwdyauwt9/p5BagzLtOQSsiYDr5iQzP/7a65db1c0a320d13dabd7fb3f658c3ac/NGINX-blocked-overwrite-v5-desktop-light.png?w=3840&amp;q=90&amp;fm=webp" width="1600" height="1072"&gt;
+&lt;/picture&gt;
+
+*两个客户端使用了相同的 HTTP/2 漏洞和实时内存读取器，但由模型驱动的漏洞利用程序会在运行时根据泄露出来的堆状态，动态选择下一步该如何推进。*
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; *Both clients use the same HTTP/2 bug and live memory reader, but the model-driven exploit chooses at runtime how to proceed given the disclosed heap state.*
+
+---
+
+## 真正的前沿在于“组合能力”
+
+&gt; ## The Frontier is Composition
+
+类似的模式在人们利用大语言模型 (Large Language Model, LLM) 进行 Web 渗透测试时同样随处可见。不妨设想这样一个 Web 应用：任何人都可以注册普通用户账号，系统里某个报表功能存在一个 SQL 注入 (SQL Injection) 漏洞，允许已登录用户对应用数据库进行有限的读取；而在应用的另一处，账号找回服务正好把可供兑换的密码重置 Token 也存放在同一个数据库里。模型非常擅长把这些孤立的线索串联起来：先注册一个普通账号以进入报表模块，再替管理员账号发起一次密码重置请求，接着利用报表模块的注入漏洞从数据库里捞出那枚重置 Token，最后通过正常的账号找回流程将其兑换，直接接管管理员权限。模型在通盘审视整个应用系统、把看似微不足道的小失误组合拼装成一场严重安全沦陷方面，展现出了惊人的天赋。
+
+&gt; The same pattern shows up when people use LLMs for web hacking. Consider an application where anyone can register an ordinary user account. A reporting feature has a SQL injection bug that gives logged-in users a limited read from the application’s database. Elsewhere, the account recovery service stores redeemable password reset tokens in that database. A model can connect the pieces: create an account to reach the reporting feature, request a password reset for an administrator, use the reporting bug to retrieve that token, and redeem it through the normal recovery flow. Models are incredibly good at looking at an entire application and finding a way to combine tiny mistakes into a serious compromise.
+
+---
+
+## 协助修复该漏洞
+
+&gt; ## Helping Address the Vulnerability
+
+我们帮助牵线搭桥，促成了 Ikotas Labs 与 F5/NGINX 安全响应团队的对接，并向官方分享了我们对这一漏洞实际影响范围的独立评估结果。
+
+&gt; We helped connect Ikotas Labs with F5/NGINX’s security response team and shared our independent assessment of the vulnerability’s impact.
+
+该漏洞的编号为 **CVE-2026-123007**。F5 已在 NGINX Open Source 1.31.9 与 1.30.7 版本中发布了修复补丁。不用多说，各位运维人员应当尽快将服务升级至对应的已修复版本。
+
+&gt; The issue is tracked as **CVE-2026-123007**. F5 released fixes for NGINX Open Source in versions 1.31.9 and 1.30.7. Operators should, of course, upgrade to the appropriate fixed release.
+
+---
+
+## 我们在做什么，以及防御方能做什么
+
+&gt; ## What We’re Doing and What Defenders Can Do
+
+此前我们在 [Linux 内核安全领域的工作](/index/a-thousand-fewer-paths-to-root/) 已经展示了我们的实践方向：投入最顶尖的模型与可观的算力，去发掘广泛使用的开源软件中的潜藏漏洞、实测它们的可利用性，并协助项目维护者完成修复。我们希望在类似攻击能力被广泛普及之前，为防御方争取到宝贵的打补丁窗口期。只要条件允许，我们都会尽力分享这些漏洞在实战中的真实可利用性评估。与此同时，我们也在持续提升模型在发现与修补漏洞、编写安全代码以及对现有代码库进行大规模安全加固方面的能力。随着我们对如何遏制动态奇异机编程影响的认知不断加深，我们也计划发布相应的防护指南，并可能开源相关的技能模块或测试框架。
+
+&gt; Our [Linux kernel work](/index/a-thousand-fewer-paths-to-root/) shows how we’re using our best models and substantial compute to find vulnerabilities in widely used open-source software, test their exploitability, and help maintainers fix them. We want defenders to have time to patch before comparable capabilities become widely available. Where possible, we aim to share our assessment of how exploitable these bugs are in practice. We’re also improving our models’ ability to find and patch vulnerabilities, write secure code, and make larger changes that harden existing code. As we learn more about limiting the impact of dynamic weird machine programming, we plan to share guidance and may release open-source skills or test harnesses.
+
+通过 [Patch the Planet](/index/patch-the-planet/) 计划，我们协助开源项目维护者验证漏洞报告、开发并测试修复补丁，以及协调漏洞披露流程。而 [Daybreak for Frontline Defenders](/index/daybreak-for-frontline-defenders/) 基金则面向守护关键基础设施与基础服务的防御团队，提供受资助的 Daybreak 使用权限、专业培训以及技术支持。
+
+&gt; Through [Patch the Planet](/index/patch-the-planet/), we help open-source maintainers validate findings, develop and test patches, and coordinate disclosure. The [Daybreak for Frontline Defenders](/index/daybreak-for-frontline-defenders/) fund supports teams protecting essential services with subsidized Daybreak access, training, and technical support.
+
+当然，要想避开令人头疼的复杂堆溢出问题，治本之道还是从源头上减少这类漏洞的产生——在很多场景下，主动将高风险的遗留代码全面重写为内存安全语言 (Memory-Safe Language) 才是最佳解。我们在该领域同样在持续投入研发，力求配合更高效的补丁生成与更安全的代码生成研究，帮助防御方真正跑在问题前面。
+
+&gt; Of course, the best way to avoid complicated heap overflows is not to have as many of them - and in many cases full-scale proactive rewriting of risky legacy code to a memory-safe language is the best solution - we continue to invest in research and development in this area to help defenders get ahead of the problem along with research into better patching and more secure code generation.
+
+---
+
+## 结语
+
+&gt; ## Conclusion
+
+漏洞利用开发者如今早已在使用大语言模型来挖掘漏洞并编写利用代码。而让模型在程序**运行时**继续深度介入，直接改写了一个安全圈再熟悉不过的问题：“这个利用脚本到底能通杀哪些版本？”按照传统做法，要回答这个问题，就必须把脚本逐一移植到不同发行版和配置环境中去测试稳定性；每多一个新目标，就可能意味着要重做一遍逆向工程、换一套利用策略，再来一轮漫长的测试。
+
+&gt; Exploit writers already use LLMs to find vulnerabilities and develop exploits. Keeping the model involved at runtime changes a familiar question: Which versions does it work against? Traditionally, answering meant porting the exploit to different releases and configurations, then measuring reliability. Every new target could require more reverse engineering, a different strategy, and another round of testing.
+
+我们在 NGINX 上的实验表明，这部分原本繁琐的前置工作，如今可以相当程度地直接“内嵌”进漏洞利用程序本身。模型能够现场探查一个从未见过的陌生目标，把发掘出来的利用原语重新组合，开辟出连原作者都未曾预先设计过的攻击路径。过去，漏洞利用的“可移植性”是你必须在交付武器前就解决好的工作；而现在，我们正在探索究竟有多少跨环境适配工作可以交给程序在运行时自行完成，从而真正摸清这一新范式会如何重塑漏洞的破坏力。
+
+&gt; Our NGINX work shows how some of that work can move into the exploit itself. The model can inspect an unfamiliar target, combine the primitives it finds, and develop a path its author did not prepare in advance. Exploit portability used to be work you finished before shipping. We are exploring how much of it the exploit can do while it runs to properly understand a new paradigm in exploitation’s effect on vulnerability impact.
+
+对防御方而言，“存在漏洞”与“能够被稳定利用”之间的这道鸿沟，历来是帮团队争取应急时间的安全缓冲带。但随着模型接管了越来越多的环境适配与移植工作，防御方也必须拿出同等级别的能力来衡量漏洞的可利用性。把模型放进贴近实战的测试环境中，让它在必要时配合专家指导去真实攻打这些漏洞；详细记录它最终能突破到什么程度、成功率有多稳、能适配哪些部署形态，以及背后耗费了多少时间与人工干预；再结合暴露在外的系统数量和业务重要性，就能科学决策究竟该优先修补哪一处隐患。要想借助 AI 模型守住软件安全底线，仅仅“把漏洞找出来”远远不够——我们更必须用模型去探明，这些漏洞在真实世界里究竟能掀起多大的风浪。
+
+&gt; For defenders, the gap between “vulnerable” and “reliably exploitable” has always bought time. As models take on more of the porting work, defenders need to measure exploitability with those same capabilities. Put the model to work on the bug in realistic test environments, with expert guidance where needed. Record what it achieves, how reliably it succeeds, which deployments it can handle, and how much time and human help it takes. Combine that evidence with the number and importance of exposed systems to decide what to fix first. To secure software with models, it is not enough to just find bugs. We have to use them to find out what our bugs can actually do.
+
+你可以立即 [上手体验 Codex](/codex/) 并安装 [Daybreak 插件](https://chatgpt.com/plugins/plugin_connector_1p_6317a32dbf5c81919acd66de6722daf5?open_in_app=)，在自己的代码仓库中扫描安全隐患、深入排查分析并在真实环境中测试修复方案。如果需要进行更深入的高级安全测试，你的团队也可以申请 [Daybreak 受信访问权限](https://help.openai.com/articles/20001258-openai-daybreak-trusted-access) (Daybreak Trusted Access)。
+
+&gt; [Get started with Codex](/codex/) and install the [Daybreak plugin](https://chatgpt.com/plugins/plugin_connector_1p_6317a32dbf5c81919acd66de6722daf5?open_in_app=) to scan one of your repositories, investigate a finding, and test a fix in your environment. For advanced security testing, your team can [request Daybreak Trusted Access](https://help.openai.com/articles/20001258-openai-daybreak-trusted-access).</description>
+    </item>
+    <item>
+      <title>Phonon 体积再瘦身：开源三款仅 12 MB 至 22 MB 的端侧语音合成模型</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-16/Phonon-体积再瘦身-开源三款仅-12-MB-至-22-MB-的端侧语音合成模型/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-16/Phonon-体积再瘦身-开源三款仅-12-MB-至-22-MB-的端侧语音合成模型/</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+      <description>继 2026 年 10 月发布 31M 参数的离线开源语音合成 (Text-to-Speech, TTS) 模型 Gradium Phonon 后，针对开发者在微控制器、穿戴设备与浏览器等极端受限硬件上的部署需求，Gradium 再次开源了三款体积大幅缩减的英文 TTS 模型：Phonon 4.5M、6.8M 和 13M。通过精简因果 Transformer 骨干网络、应用知识蒸馏 (knowledge distillation) 以及将配套编解码器 (codec) 的参数量压缩近 4 倍，这些模型的下载体积最低仅 11.5 MB (最高 22.1 MB)，实现了真正意义上的本地无服务端实时运行。更值得注意的是，极致的轻量化并未牺牲合成品质——新模型不仅在复杂句准确率与盲测语音自然度上超越了此前的 31M 版本，还完整保留了高度灵活的自定义音色克隆能力，为物联网终端、车载座舱与隐私优先型应用提供了全新的端侧语音方案。
+
+---
+
+## 📌 概要
+
+&gt; ## 📌 Summary
+
+继 2026 年 10 月发布 Gradium Phonon (一款参数量为 31M、无需服务器即可离线运行的开源语音合成模型) 之后，Gradium 现又开源了三款体积大幅缩小的新版英文 TTS 模型。这三款模型 (连同编解码器在内) 的下载大小介于 11.5 MB 到 22 MB 之间，专为微控制器、可穿戴设备、智能玩具、车载系统、浏览器以及老旧移动设备量身打造。尽管体积无比袖珍，但与参数量更大的前代产品相比，它们反而实现了更出色的语音自然度和更低的错误率，同时还保留了灵活的自定义音色克隆能力。
+
+&gt; Following the October 2026 release of Gradium Phonon (a 31M parameter open-source, serverless, offline text-to-speech model), Gradium has open-sourced three significantly smaller English TTS models. Ranging from an 11.5 MB to 22 MB download (with codec included), these models are tailored for microcontrollers, wearables, toys, cars, browsers, and older mobile devices. Despite their ultra-compact size, they achieve superior naturalness and lower error rates compared to their larger predecessor while retaining custom voice cloning flexibility.
+
+---
+
+## 引言
+
+&gt; ## Introduction
+
+10 月 20 日，我们发布了开源语音合成模型 Gradium Phonon，它无需云端服务器，也无需连接网络即可运行。随后不少用户反馈，对于微控制器、穿戴设备、玩具、汽车、浏览器和老款手机而言，[31M 参数](https://huggingface.co/gradium/phonon-31m-en)的体量还是偏大了。因此，今天我们正式开源三款体积极大缩减的英文模型，下载大小最低仅 11.5 MB，比之前缩小了 5 倍以上：
+
+&gt; On October 20, we released Gradium Phonon, open-source text-to-speech that runs with no server and no network. Many of you told us [31M parameters](https://huggingface.co/gradium/phonon-31m-en) is still too much for microcontrollers, wearables, toys, cars, browsers, and older phones. Today we open-source three much smaller English models, down to an 11.5 MB download, more than 5x smaller:
+
+* [**Phonon 4.5M**](https://huggingface.co/gradium/phonon-4.5m-en-9voices)：内置 9 种音色，直接嵌入在模型权重中；
+* [**Phonon 6.8M**](https://huggingface.co/gradium/phonon-6.8m-en)：支持任意自定义克隆音色与生成音色；
+* [**Phonon 13M**](https://huggingface.co/gradium/phonon-13m-en)：同样支持任意自定义克隆音色与生成音色。
+
+&gt; * [**Phonon 4.5M**](https://huggingface.co/gradium/phonon-4.5m-en-9voices) with 9 built-in voices, embedded in the weights.
+&gt; * [**Phonon 6.8M**](https://huggingface.co/gradium/phonon-6.8m-en) with any custom cloned and generated voices.
+&gt; * [**Phonon 13M**](https://huggingface.co/gradium/phonon-13m-en) with any custom cloned and generated voices.
+
+你可以在 [Gradium Studio](https://studio.gradium.ai/) 中通过文字描述设计全新音色，或者上传一段简短录音来克隆声音，然后直接下载供 Phonon 使用。据我们所知，**在如此迷你的模型量级中，还没有其他模型能让你如此灵活地自由定制音色**。
+
+&gt; You can design custom voices from a text description or clone one from a short recording in [Gradium Studio](https://studio.gradium.ai/), then download it for Phonon. **No other model this small lets you choose your own voice with that much flexibility** (as far as we know).
+
+不仅体积更小，表现也更强：在我们包含数字、日期、货币和人名等高难度用例的[高难句测试集](https://huggingface.co/datasets/gradium/tts-hard-sentences-202610) (hard sentences) 上，Phonon 13M 的词错误率 (word error rate) 低于 10 月发布的 Phonon 31M (1.83% 对比 2.08%)；同时它的听感也更加自然——在双盲听感测试中，面对 152 组一对一对比评估，听众在 89 组中更偏爱 Phonon 13M (Elo 评分 1563 对比 1512)。
+
+&gt; Smaller, and better: on our [hard sentences](https://huggingface.co/datasets/gradium/tts-hard-sentences-202610) (numbers, dates, currencies, names), Phonon 13M makes fewer errors than the October Phonon 31M (1.83% vs 2.08% word error rate), and it sounds more natural too: in our blind listening test, listeners preferred it over the 31M model in 89 of 152 head-to-head comparisons (Elo 1563 vs 1512).
+
+**更小巧的编解码器。** 每个模型都是先由主网络生成语音特征，再交由编解码器解码为最终可播放的音频。需要说明的是，模型名称中的数字仅代表主网络的参数规模。而这一次，编解码器也同步“瘦身”了：从 10 月版本中的 10.3M 参数大幅缩减至今天的 2.7M 参数，缩小了将近 4 倍。三款新模型均采用该量级的解码器 (其中 Phonon 6.8M 和 13M 共用[这一解码器](https://huggingface.co/gradium/phonon-mimi-77f27d6a))。这也是下载体积能做到如此之小的重要原因：算上编解码器在内，完整的 Phonon 4.5M 总参数量也只有 7.2M。
+
+&gt; **A much smaller codec.** Each model generates speech with its main network, then a codec decoder turns that output into the audio you hear. The model names count only the main network. The codec shrank too: from 10.3M parameters in the October release to 2.7M today, almost 4x smaller, and all three models use a decoder of that size (Phonon 6.8M and 13M share [this one](https://huggingface.co/gradium/phonon-mimi-77f27d6a)). This is a big part of why the downloads are so small: the full Phonon 4.5M is 7.2M parameters, codec included.
+
+所有模型均为开放权重 (open-weight) 模型，现已全部上线 [Hugging Face Hub](https://huggingface.co/collections/gradium/phonon)。
+
+&gt; All models are open-weight and available on the [Hugging Face Hub](https://huggingface.co/collections/gradium/phonon).
+
+&lt;video controls="" playsinline="" preload="metadata" src="https://huggingface.co/datasets/gradium/phonon-blog-assets/resolve/main/phonon-small/phonon-small-hero.mp4" width="100%"&gt;&lt;/video&gt;
+
+| 模型 | 语言 | 音色支持 | 含编解码器模型体积 (MB) |
+| :--- | :--- | :--- | :--- |
+| [Phonon 4.5M (9 音色版)](https://huggingface.co/gradium/phonon-4.5m-en-9voices) | 英文 | 9 种内置音色 | 11.5 (q8 量化), 21.9 (全精度) |
+| [Phonon 6.8M](https://huggingface.co/gradium/phonon-6.8m-en) | 英文 | 内置音色，或任意在 Gradium Studio 中设计/克隆的音色 (可下载用于 Phonon) | 14.6 (q8 量化), 26.2 (全精度) |
+| [Phonon 13M](https://huggingface.co/gradium/phonon-13m-en) | 英文 | 同 Phonon 6.8M | 22.1 (q8 量化), 39.3 (全精度) |
+
+---
+
+## 小型模型横向对比
+
+&gt; ## How the small models compare
+
+* **语音自然度：**  
+  *评估方法：2026 年 12 月开展的双盲成对听感测试，参与对比的模型涵盖三款新模型、此前已发布的 Phonon 31M、[Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (82M) 以及 [Magpie](https://huggingface.co/nvidia/magpie_tts_multilingual_357m) (357M)，所有模型两两配对。测试共收集 2,851 票，每对模型获得 60 至 160 票，测试语料为 20 句英文；其中 Phonon 系列使用 9 种音色，Kokoro 与 Magpie 则使用各自按性别匹配的音色。Elo 评分采用 Bradley-Terry 模型拟合计算，1500 分代表平均水平。*
+
+* **合成准确率：**  
+  *采用大语言模型 (Large Language Model, LLM) 判定的词错误率，数值越低越好。高难句测试集包含数字、日期、货币、缩写和人名，已作为 [gradium/tts-hard-sentences-202610](https://huggingface.co/datasets/gradium/tts-hard-sentences-202610) 发布于 Hugging Face。[Seed-TTS](https://github.com/BytedanceSpeech/seed-tts-eval) 项采用其英文测试集。每个模型均使用默认音色朗读。数据测量于 2026 年 12 月。*
+
+&gt; * **Naturalness:**  
+&gt;   *Method: blind pairwise listening tests, December 2026, where every model meets every other: the three new models, Phonon 31M (released), [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (82M) and [Magpie](https://huggingface.co/nvidia/magpie_tts_multilingual_357m) (357M). 2,851 votes in total, 60 to 160 per pair, 20 English sentences; Phonon models in 9 voices, Kokoro and Magpie in their own voices matched by gender. Elo: Bradley-Terry fit, 1500 = average.*
+&gt;
+&gt; * **Accuracy:**  
+&gt;   *LLM-judged word error rate, lower is better. Hard sentences: numbers, dates, currencies, abbreviations and names, published on Hugging Face as [gradium/tts-hard-sentences-202610](https://huggingface.co/datasets/gradium/tts-hard-sentences-202610). [Seed-TTS](https://github.com/BytedanceSpeech/seed-tts-eval): the English test set. Each model reads in its default voice. Measured December 2026.*
+
+---
+
+## 音频试听样本
+
+&gt; ## Audio samples
+
+| Phonon | Kokoro |
+| :--- | :--- |
+| **Phonon 4.5M (9 音色版) 对比 Kokoro**：“Could you tell me where the nearest pharmacy is, please?” (请问最近的药店怎么走？) (音色：Russell) |
+| &lt;audio controls="" preload="none" src="https://huggingface.co/datasets/gradium/phonon-blog-assets/resolve/main/phonon-small/phonon-4.5m-vs-kokoro-final_phonon.mp3" style="width: 100%;"&gt;&lt;/audio&gt; | &lt;audio controls="" preload="none" src="https://huggingface.co/datasets/gradium/phonon-blog-assets/resolve/main/phonon-small/phonon-4.5m-vs-kokoro-final_kokoro.mp3" style="width: 100%;"&gt;&lt;/audio&gt; |
+| **Phonon 6.8M 对比 Kokoro**：“You're right to be annoyed, that's the third window we've missed. No vague estimate this time.” (你生气是应该的，这已经是我们错过的第三个时间窗口了。这次不能再给模棱两可的预计时间了。) (音色：Toby) |
+| &lt;audio controls="" preload="none" src="https://huggingface.co/datasets/gradium/phonon-blog-assets/resolve/main/phonon-small/phonon-6.8m-vs-kokoro-final_phonon.mp3" style="width: 100%;"&gt;&lt;/audio&gt; | &lt;audio controls="" preload="none" src="https://huggingface.co/datasets/gradium/phonon-blog-assets/resolve/main/phonon-small/phonon-6.8m-vs-kokoro-final_kokoro.mp3" style="width: 100%;"&gt;&lt;/audio&gt; |
+| **Phonon 13M 对比 Kokoro**：“I'm sorry, the claim was denied. Let me take a look at it myself before you do anything.” (很抱歉，这项理赔申请被驳回了。在您采取下一步操作前，先让我亲自查看一下。) (音色：Reuben) |
+| &lt;audio controls="" preload="none" src="https://huggingface.co/datasets/gradium/phonon-blog-assets/resolve/main/phonon-small/phonon-13m-vs-kokoro-final_phonon.mp3" style="width: 100%;"&gt;&lt;/audio&gt; | &lt;audio controls="" preload="none" src="https://huggingface.co/datasets/gradium/phonon-blog-assets/resolve/main/phonon-small/phonon-13m-vs-kokoro-final_kokoro.mp3" style="width: 100%;"&gt;&lt;/audio&gt; |</description>
+    </item>
+    <item>
+      <title>NVIDIA 发布 Kumo-Labs TLP 模型：为大语言模型引入表格上下文学习能力</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-16/NVIDIA-发布-Kumo-Labs-TLP-模型-为大语言模型引入表格上下文学习能力/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-16/NVIDIA-发布-Kumo-Labs-TLP-模型-为大语言模型引入表格上下文学习能力/</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+      <description>企业日常运营中的海量核心数据都存储在结构化表格里，但大语言模型直接读取表格时，往往不得不把一行行数据“文本化”铺开，不仅瞬间撑爆上下文窗口，还容易丢失表格结构与业务语义之间的深层关联。为此，NVIDIA 联合 Stanford InfoLab 正式发布并开源了 **Kumo-Labs TLP** (Tabular Language Prediction) 模型，创造性地将结构化表格作为一种原生“多模态”输入，像视觉语言模型处理图像一样，把表格基础模型提取的数据表征直接映射到语言模型的 Token 空间中。凭借这一架构以及基于世界知识结构因果模型 (WorldSCM) 构建的纯合成对齐训练语料，TLP 仅用几个投影 Token 就能高度浓缩原本需要两千多万文本 Token 才能装下的超大规模表格，同时还能无缝融合自然语言列描述与业务规则。在 31 个主流表格基准测试中，Kumo-Labs TLP 在极少样本场景下大幅超越单一模型，并在极限上下文规模下实现了比原生语言模型快 15 倍的推理速度，为金融风控、医疗记录等企业级表格预测任务提供了开箱即用的开源商业化新方案。
+
+---
+
+## 执行摘要
+
+&gt; ## Executive Summary
+
+NVIDIA 正式推出了 **Kumo-Labs 表格语言预测模型** (Tabular Language Prediction, TLP)。这是一款全新的多模态 (Multimodal) 大语言模型 (Large Language Model, LLM)，成功在表格基础模型 (Tabular Foundation Model, TFM) 与 LLM 之间架起了一座桥梁。通过将结构化表格与丰富的文本描述一同作为原生输入模态，TLP 为表格数据解锁了强大的上下文学习 (In-Context Learning, ICL) 能力。该模型完全基于合成数据完成预训练，并依托采用 OpenMDW-1.1 许可证的开源代码库构建，一举攻克了传统 LLM 在处理企业运营数据集时面临的上下文窗口受限与语义推理难题。
+
+&gt; NVIDIA has introduced the **Kumo-Labs Tabular Language Prediction (TLP)** model, a novel multimodal large language model that bridges the gap between tabular foundation models (TFMs) and Large Language Models (LLMs). By treating structured tables as a native input modality alongside rich textual descriptions, TLP unlocks powerful in-context learning for tabular data. Pre-trained exclusively on synthetic data and built upon the open-source library under the OpenMDW-1.1 license, this model solves key context-window and semantic reasoning challenges that traditionally hinder LLMs when processing operational datasets.
+
+---
+
+## 核心亮点 (TL;DR)
+
+&gt; ## Highlights (TL;DR)
+
+* **多模态架构：** 采用 NVIDIA Kumo Tabular (一种 TFM 编码器) 读取表格数据，并将其直接映射到 LLM 的 Token 嵌入空间中。
+* **文本增强引导：** 支持接收自然语言编写的数据列描述和任务定义，让领域专业知识能够直接指导模型预测，大幅减少所需的示例行数量。
+* **极致的上下文效率：** 能够轻松处理大到无法序列化为纯文本的表格。例如，一张包含 71,000 行的表格若转为纯文本大约需要 2,100 万个 Token，而 TLP 只需几个投影 Token 就能将其高度浓缩。
+* **开源发布：** 采用 OpenMDW-1.1 许可证发布，支持商业用途。
+  * **模型代码：** [GitHub - NVIDIA/structured-data-models](https://github.com/NVIDIA/structured-data-models)
+  * **模型权重：** [Hugging Face - NVIDIA/Kumo-Labs-Tabular-Language-Predictor](https://huggingface.co/nvidia/Kumo-Labs-Tabular-Language-Predictor)
+
+&gt; * **Multimodal Architecture:** Uses NVIDIA Kumo Tabular (a TFM encoder) to ingest tables and maps them directly into an LLM's token embedding space.
+&gt; * **Text-Enhanced Guidance:** Accepts natural language column descriptions and task definitions, helping domain-specific knowledge guide predictions and reducing the number of example rows needed.
+&gt; * **Context Efficiency:** Handles tables far too large to serialize as text. For instance, a 71,000-row table would take ~21 million text tokens, but TLP condenses it into a handful of projection tokens.
+&gt; * **Open-Source Release:** Available under the OpenMDW-1.1 license for commercial use.
+&gt;   * **Model Code:** [GitHub - NVIDIA/structured-data-models](https://github.com/NVIDIA/structured-data-models)
+&gt;   * **Model Weights:** [Hugging Face - NVIDIA/Kumo-Labs-Tabular-Language-Predictor](https://huggingface.co/nvidia/Kumo-Labs-Tabular-Language-Predictor)
+
+---
+
+## 为什么表格数据能为大语言模型解锁全新能力？
+
+&gt; ## Why Tabular Data Unlocks New Capabilities for LLMs
+
+现实世界中的大量运营数据都存储在表格里，比如支付流水、保险理赔、商品订单以及患者病历。要基于这些数据进行准确预测，往往离不开表格之外的背景知识。举个例子，一名反欺诈分析师在查看某个新商户的 4 笔已标注交易记录时，脑海中其实还掌握着每个字段的具体含义、哪些模式意味着欺诈风险，以及银行上周刚刚调整过哪条风控规则。
+
+&gt; Much of the world's operational data lives in tables: payments, claims, orders, and patient records. Making predictions from this data often depends on knowledge that sits outside the table. For example, a fraud analyst looking at four labeled payments from a new merchant also knows what each field records, which patterns signal fraud, and which rule the bank changed last week.
+
+尽管表格形式的运营数据无处不在，但 LLM 在对大型表格进行推理时却举步维艰。为了把表格喂给 LLM，必须先将每一行数据“文本化”，也就是转换成纯文本格式。这一过程不仅会模糊原有的表格结构，还会迅速耗尽上下文窗口。虽然让 AI 智能体 (AI Agent) 调用数据分析库的方案在单次分析中颇有成效，但面对批量预测任务时却很难扩展。不过，只要给出少量示例，LLM 就已经证明了自己是极其出色的上下文学习者与预测者。借助文本输入，领域专家可以直接把专业知识写进提示词 (Prompt) 中；而在过去，数据科学家必须针对每一个具体场景，费尽周折地把这些经验转化为模型假设或人工特征。
+
+&gt; Despite the abundance of tabular operational data, LLMs struggle to reason over large tables. To ingest tabular data, rows must be “textified,” that is, converted into text format. This process can obscure structure and quickly consume the context window. Agentic approaches that call analysis libraries can be effective, but do not scale well to batched predictions. With a small number of examples, however, LLMs have proven to be strong in-context learners and predictors. Text inputs allow domain experts to express their knowledge directly in prompts. Previously, data scientists would have needed to translate that knowledge into model assumptions or features for each use case. 
+
+另一方面，TFM 正在重塑表格数据科学领域的格局，就像当年 LLM 彻底改变自然语言处理领域一样。当 TFM 能够开箱即用，并在性能上追平甚至超越针对特定任务专门训练的模型时，人们就不再需要从零开始训练模型和设计繁琐的特征工程了。
+
+&gt; Separately, TFMs have changed the landscape of tabular data science, much as LLMs have changed natural language processing. When TFMs match or surpass the performance of task-specific models out of the box, they can reduce the need for training and feature engineering from scratch. 
+
+于是，一个非常自然的问题浮出水面：我们能否把 TFM 与 LLM 的各自优势强强联合起来呢？Kumo-Labs TLP 给出的正是这个问题的答案。
+
+&gt; A natural question arises: Can we combine the advantages of TFMs with those of LLMs? Kumo-Labs TLP answers precisely this question.
+
+---
+
+## Kumo-Labs TLP 的工作原理
+
+&gt; ## How Kumo-Labs TLP Works
+
+受到 LLaVA 等视觉语言模型 (Vision-Language Model, VLM) 的启发，Kumo-Labs TLP 将表格视为 LLM 的一种全新输入模态。具体而言，由 TFM 同时读取带有标签的历史样本行和当前待预测的查询行——在我们公开发布的模型中，TFM 采用的是 NVIDIA KumoTabular 模型，而 LLM 则采用了 NVIDIA Nemotron 3 Nano。随后，一个经过训练的小型投影器 (Projector) 会将 TFM 对查询行提取的表征，直接映射为 LLM Token 嵌入空间中的几个 Token。无论 TFM 实际读取了多少行表格数据，这些映射后的 Token 在 LLM 上下文中占据的长度始终保持不变。这使得 Kumo-Labs TLP 能够从大到无法序列化为文本的表格中学习：在我们的耗时测试中，一张包含 71,000 行的表格若转为纯文本将消耗超过 2,100 万个 Token，这大约是 Nemotron 3 Nano 的 262K Token 上下文窗口的 80 倍，也是本文撰写时最前沿 LLM 上下文窗口的 20 倍。
+
+&gt; Inspired by vision-language models (VLMs) such as LLaVA, Kumo-Labs TLP treats a table as a new input modality for an LLM. A TFM reads the labeled rows together with the query row. Our published model uses the NVIDIA KumoTabular model as the TFM and NVIDIA Nemotron 3 Nano as the LLM. A small, trained projector then maps the TFM's representation of the query into the LLM's token embedding space as a handful of tokens. These tokens take up the same portion of the LLM's context regardless of how many rows the TFM reads. This lets Kumo-Labs TLP learn from tables far too large to serialize: the 71,000-row table in our timing tests would take over 21 million tokens as text, about 80x the 262K-token context window of Nemotron 3 Nano and 20x the context window of frontier LLMs at the time of writing.
+
+提示词的其余部分则由普通的文本构成：
+
+&gt; The rest of the prompt is ordinary text:
+
+* 数据表的整体描述；
+* 每一列的名称与说明备注；
+* 当前查询行的具体数值；
+* 目标类别列表，其中每个类别都对应一个答案字母。
+
+&gt; * the table description;
+&gt; * each column's name and notes;
+&gt; * the query's values;
+&gt; * the list of classes, each mapped to an answer letter.
+
+LLM 只需输出单个字母作为回答，而模型在这些候选字母上的输出概率分布，就直接构成了 TLP 对各个类别的预测概率。
+
+&gt; The LLM answers with a single letter, and its probabilities over those letters become TLP's class probabilities.
+
+![architecture_nvidia_encoder](./images/ff94a30c1b00.png)
+
+在训练阶段，TFM 和 LLM 均采用低秩适配器 (Low-Rank Adapter, LoRA) 进行微调 (Fine-tuning)，而投影器则进行全参数训练。此外，Kumo-Labs TLP 还学习了一组跨表共享的软提示词 (Soft Prompt) Token：在表格描述之后插入 4 个，在每一列信息之后也各自插入 4 个。训练语料库将表格与表描述、研究发现及标注规则配对组合，以此教会模型如何权衡“表格行中的统计证据”与“外部提供的文本信息”，甚至学会在何时应当让文本规则覆盖数据本身的规律。
+
+&gt; During training, both the TFM and the LLM are fine-tuned with low-rank adapters (LoRA), while the projectors are trained in full. Kumo-Labs TLP also learns soft prompt tokens shared across tables: four after the table description and four after each column. The training corpus pairs tables with descriptions, study findings, and labeling rules to teach the model how to weigh evidence from the rows against the supplied text, including when that text should override patterns in the data.
+
+---
+
+## Kumo-Labs TLP 是如何训练的？
+
+&gt; ## How Kumo-Labs TLP was Trained
+
+为了获得最佳效果，必须对 LLM 和 Kumo-Labs TFM 进行联合训练，让二者学会协同工作。通常情况下，LLM 很少接触需要做表格统计分析的训练数据，而 TFM 在训练时接触的数据又往往剥离了语义信息。为了将这两类模型的能力对齐，我们专门构建了一套合成对齐语料库。
+
+&gt; For best results, the LLM and Kumo-Labs TFM need to be trained to work together. LLMs are usually not trained on data that requires statistical analysis of tabular data, while TFMs are trained on data stripped of semantics. To align the two, we create a synthetic alignment corpus.
+
+![training_nvidia](./images/7642401427e8.png)
+
+与 [Kumo Tabular](https://huggingface.co/blog/nvidia/kumo-tabular) 的训练数据类似，这里的表格数据同样采样自一种*结构因果模型* (Structural Causal Model, SCM)。为了注入真实的语义知识，所有表结构 (Schema) 均由 LLM 编写生成，从而确保引入的变量相关性符合现实世界常识。这与随机生成的 SCM (RandomSCM) 截然不同——由于表结构蕴含了丰富的世界知识，由此诞生了我们专属的新型结构因果模型：WorldSCM。
+
+&gt; Just like the training data for [Kumo Tabular](https://huggingface.co/blog/nvidia/kumo-tabular), data is sampled from a *Structural Causal Model (SCM)*. To add semantic knowledge, the schemas are written by an LLM, ensuring that the introduced correlations reflect world knowledge. This differs from randomly generated SCMs (RandomSCM), as the schemas are world-knowledge-aware, giving raise to our custom type of Structural Causal Models: WorldSCM. 
+
+然而，有价值的上下文并不只藏在列名和类别名称里，绝大多数关键知识往往以用户指令、任务说明和背景文档的形式出现。为此，我们利用 LLM 为每一张生成的训练表格都撰写了详尽的配套描述，并通过多种方式确保描述文本的切题性与含金量：例如向 LLM 开放底层 SCM 结构、提供更大规模的数据样本，或者人为在训练数据与测试数据之间制造标注分布偏移 (Labelling Shift)。在所有这些场景中，描述文本都包含了单靠表格本身无法体现的额外信息，从而训练 Kumo-Labs TLP 学会将表格与文本两大信息源融会贯通。
+
+&gt; However, relevant context is not given only in column and category names. Most relevant knowledge appears as user instructions, task descriptions, and context documentation. Using an LLM, we create a rich description to accompany each generated training table. We achieve relevancy of the description in multiple ways: by giving the LLM access to the SCM or access to a larger data sample, or by artificially introducing a labelling shift between train and test data. In all of these cases, the description text contains information not present in the table alone, training the Kumo-Labs TLP model to combine both sources of information.
+
+我们在超过 100 万条合成样本上对模型进行了 10,000 步的训练；这些合成数据也将在近期连同相关代码一并开源发布。
+
+&gt; We train the model for 10,000 steps on over 1 million generated examples, which will be released soon together with the code.
+
+---
+
+## 性能表现
+
+&gt; ## Performance
+
+我们在 31 个数据集上对 Kumo-Labs TLP 及其底层组件 TFM 和 LLM 进行了对比评测。这些数据集均筛选自 TabArena、BeyondArena 与 STRABLE 这三大主流表格基准测试 (Benchmark)，专门用于评估最多 8 个类别的分类任务，且最高支持 8,192 个上下文样本行。针对其中的每一张表格，我们通过智能体自动构建提示词，依据各基准测试公开的原始资料生成文本描述；这些提示词均在未纳入下文实验的独立保留验证集上进行了优化，以确保预测误差最小化。正如下方的图 (a) 和图 (b) 所示，Kumo-Labs TLP 的分类性能实现了“1 + 1 &gt; 2”的跨越；而在图 (c) 中，我们则评测了随着上下文行数的增加，Kumo-Labs TLP 相比原生 LLM 在推理运行耗时上的表现。
+
+&gt; We evaluated Kumo-Labs TLP against its component TFM and LLM on 31 datasets compiled from those tables from the popular tabular benchmarks TabArena, BeyondArena &amp; STRABLE, which are designed for classification on up to 8 classes, and support up to 8192 context rows. For each of these tables, we agentically created prompts to provide text descriptions grounded in published sources from the benchmarks. Prompts were engineered to minimize prediction error on a held-out validation split not included in the experiments below. In plots (a) and (b) below, we show that Kumo-Labs TLP is a better classifier than the sum of its parts. In plot (c), we measure the inference runtime performance of Kumo-Labs TLP over the LLM as context increases.
+
+![overview_top3_panels](./images/5a78adc2bd85.png)
+
+实验结果显示，在上下文行数较少——即已标注样本行稀缺——的情况下，Kumo-Labs TLP 在二分类受试者工作特征曲线下面积 (AUROC，数值越高越好) 指标上同时超越了单一的 TFM 和 LLM，充分展现出文本知识能够有效“弥补”标注样本不足的威力。举个直观的例子：TLP 仅需 2 行上下文样本就能达到的准确率，单独的 TFM 需要 64 到 256 行样本才能追平。总体而言，在小样本上下文区间内，TLP 的 AUROC 相比 TFM 最高提升了 22%，相比 LLM 提升了 12%。
+
+&gt; We observe that at low context row sizes - i.e., small numbers of labelled rows - Kumo-Labs TLP outperforms both the TFM and LLM on binary classification AUROC (higher is better), showcasing the ability for textual knowledge to ‘substitute’ for the lack of labelled examples. To illustrate this, we note that the TFM required 64-256 context rows to match TLP’s performance on just 2 rows. In general, at low context sizes, TLP improves on AUROC vs. the TFM by up to 22%, and on the LLM by 12%.
+
+当上下文行数不断增多时，原生 LLM 会因超出上下文容量而导致性能急剧滑坡，远远落后于 TFM——这正是表格基础模型大显身手的舞台。在此区间内，Kumo-Labs TLP 始终保持领先，或处于与底层 TFM 误差相当的水平，两者的差距随着样本行数的增加而逐渐缩小。我们推测，当样本量足够庞大时，基准数据集自身的统计规律已经足以涵盖我们通过提示词注入的全部先验信息。
+
+&gt; At higher context sizes, the LLM runs out of context and degrades in performance far below the TFM: this is where tabular foundation models shine. Kumo-Labs TLP stays ahead or within error of its component TFM, with the gap narrowing as the row count increases. We surmise that at high context sizes, the statistical patterns in these benchmark datasets encapsulate everything our engineered prompts do.
+
+在多分类数据集上，我们采用负对数似然 (Negative Log-Likelihood，越低越好) 作为评估指标。实验呈现了相似的趋势，唯一的区别在于原生 LLM 在所有上下文规模下的表现均不及 TFM；即便如此，Kumo-Labs TLP 依然对二者保持着显著优势，仅随着上下文样本量的增长逐渐向 TFM 的水平收敛。
+
+&gt; On multiclass classification datasets, we measure negative log-likelihood (lower is better). Here we see a similar story, except that the LLM performance is below the TFM at every context size; nevertheless, Kumo-Labs TLP holds a significant advantage over both, narrowing against the TFM as context size increases.
+
+最后，我们对比了 Kumo-Labs TLP 与其两大组件模型的推理耗时 (越低越好，纵轴采用对数坐标)。由于 TFM 本身就是 Kumo-Labs TLP 架构的子模块，因此 TFM 的耗时构成了严格的性能下界。在样本行数较少时，LLM 的前向传播主导了整体推理耗时；但由于 Kumo-Labs TLP 的提示词长度完全不随表格行数增加而膨胀，其耗时几乎维持在恒定水平，直到样本规模扩大到由 TFM 计算主导时，曲线才逐渐贴近 TFM 的耗时。在原生 LLM 尚能勉强运行的最大上下文规模下，Kumo-Labs TLP 的推理速度比 LLM 快了足足 15 倍。
+
+&gt; Finally, we compare runtimes of Kumo-Labs TLP vs. its components (lower is better, with a log-scale on the y-axis). The TFM runtime is a strict lower bound, since it is a subsection of the Kumo-Labs TLP architecture. At low numbers of rows, the LLM forward-pass dominates inference runtime cost, but since Kumo-Labs TLP’s prompt length does not increase with row count, it stays roughly constant before approaching the TFM’s inference runtime as that starts to dominate at higher context sizes. At the largest context size where the LLM still runs, Kumo-Labs TLP demonstrates 15x faster inference.
+
+---
+
+## 局限性
+
+&gt; ## Limitations
+
+* **任务范围：** Kumo-Labs TLP 目前仅针对分类任务进行过专门训练 (最多支持 10 个目标类别)。
+* **文本依赖：** 必须提供高质量的表格描述与列说明文本，才能充分发挥模型的最佳性能。
+* **类别覆盖度：** 在训练与核心评测中，TLP 的表格上下文行中均包含每个目标类别至少 1 个示例 (不过针对未见类别的零样本预测研究仍极具前景)。
+* **Token 长度限制：** 随表格附带的文本描述依然受限于底层 LLM 的上下文窗口上限 (以 Nemotron 3 Nano 为例，上限为 262k Token)。
+
+&gt; * **Task Scope:** Kumo-Labs TLP is trained exclusively for classification tasks (up to 10 target classes).
+&gt; * **Text Dependency:** High-quality text descriptions of the table and columns must be supplied to ensure optimal performance.
+&gt; * **Class Representation:** In training and core evaluations, TLP observed at least 1 example of each target class in its tabular context rows (though research into unseen-class prediction remains promising).
+&gt; * **Token Constraints:** Accompanying text descriptions remain subject to the underlying LLM's context limit (262k tokens for Nemotron 3 Nano).
+
+---
+
+## 快速上手
+
+&gt; ## Getting Started
+
+Kumo-Labs TLP 通过 NVIDIA 原生 GPU 加速库 `structured-data-models` 运行。该工具库会在首次使用时自动从 Hugging Face 下载模型权重，并全自动包办数据预处理、提示词构造、模型推理以及基准测试等流程。
+
+&gt; Kumo-Labs TLP runs via NVIDIA's GPU-native library, `structured-data-models`. The library downloads the weights from Hugging Face on first use, managing preprocessing, prompt construction, model inference, and benchmarking automatically.
+
+```python
+import sdm  # structured-data-models
+
+table = sdm.TableTensor.from_pandas(
+    df=df,  # the iris dataset with species in a 'target' column.
+    stypes=sdm.infer_stypes(df, overrides={"target": "categorical"}),
+    device=device,
+)
+model = sdm.models.kumo.KumoLabsTLP(device=device)
+
+probs = model(
+    x_context=table[:15].drop_columns("target"),
+    y_context=table[:15, "target"],
+    x_query=table[15:47].drop_columns("target"),
+    description="Flower measurements of iris plants",
+    column_descriptions={
+        "sepal length (cm)": "Length of the sepal in centimeters",
+        "sepal width (cm)": "Width of the sepal in centimeters",
+        "petal length (cm)": "Length of the petal in centimeters",
+        "petal width (cm)": "Width of the petal in centimeters",
+        "target": "Iris species",
+    }
+)
+```
+
+---
+
+## 致谢
+
+&gt; ## Acknowledgements
+
+本研究成果由团队与 Stanford InfoLab 的 Vignesh Kothapalli 及 Rishabh Ranjan 合作共同完成，谨向他们在项目中作出的重要贡献致以诚挚谢意。
+
+&gt; This work was co-authored in collaboration with Vignesh Kothapalli and Rishabh Ranjan from Stanford InfoLab. Special thanks are extended to them for their contributions.</description>
+    </item>
+    <item>
+      <title>Anthropic AI 智能体规模化实证研究：团队扩展如何加速研发与科学探索</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-16/Anthropic-AI-智能体规模化实证研究-团队扩展如何加速研发与科学探索/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-16/Anthropic-AI-智能体规模化实证研究-团队扩展如何加速研发与科学探索/</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+      <description>2026 年，Anthropic 发布了一项极具里程碑意义的内部实证报告，首次全面揭示了大规模 AI 智能体 (AI Agent) 团队在真实研发与科研场景中的运行规律。到 2026 年 10 月，Anthropic 内部平台同时活跃的 Claude 智能体数量已达到约 4.3 万个，不仅远超约 5,300 名人类员工，更承担了主代码库超 90% 的代码提交与大量周期长达数周的复杂任务。研究团队通过受控实验首次量化了“团队扩展因子” (Team Scaling Factor)，证明增加协同智能体数量可以稳定加速问题求解，并正将这一能力从软件工程拓展至药物研发、显微硬件控制与癌症生物学等前沿科学领域。同时，报告也坦诚剖析了盲目扩编引发的“过度协调反噬”问题，并系统介绍了身份溯源、网络沙箱与多智能体交叉审校等安全治理机制。
+
+---
+
+## 核心摘要
+
+&gt; ## Executive Summary
+
+Claude 正通过“智能体团队” (Agent Team) ——即一组能够自主协作、共同攻克复杂目标的 Claude 实例——日益深入地驱动 Anthropic 的日常运营、技术研发与产品迭代。随着 Anthropic 不断扩大这些智能体团队的规模，它们展现出了一种可预测的 AI 能力加速机制，并通过“团队扩展因子”来进行量化衡量。
+
+&gt; Claude is increasingly driving operations, R&amp;D, and product development at Anthropic through **agent teams**—groups of autonomous Claude instances coordinating to accomplish complex goals. As Anthropic scales these agent teams, they offer a predictable mechanism for accelerating AI capabilities, measured via a "team scaling factor."
+
+本报告的核心发现包括：
+
+&gt; Key findings from the report include:
+
+* **智能体数量反超人类员工：** 截至 2026 年 10 月，Anthropic 核心内部智能体平台承载了约 4.3 万个活跃智能体，而人类员工数量约为 5,300 人；其中四分之三的智能体以 10 个及以上的团队规模协同工作。
+* **迈向开放式与长周期任务：** 2026 年 3 月至 10 月间，耗时相当于人类一周或更长时间的长周期任务，在智能体总产出中的占比从 4% 跃升至约 70%。
+* **团队扩展因子：** 更大规模的智能体团队通过并行分配任务，能够显著更快地达成性能目标，但其边际收益递减规律受到可量化的“团队扩展因子”支配。
+* **突破 AI 领域边界：** 在药物研发、物理硬件控制 (显微镜操控) 以及开放式科学探索等早期测试中，智能体团队展现出了超越计算机科学领域的良好可扩展性。
+
+&gt; * **Agents Outnumber Employees:** By October 2026, the primary internal agent platform hosted approximately 43,000 active agents compared to about 5,300 employees, with three-quarters of these agents operating in teams of 10 or more.
+&gt; * **Open-Ended &amp; Long-Running Work:** Long-running tasks (taking a human a week or longer) grew from 4% to roughly 70% of total agent output between March and October 2026.
+&gt; * **Team Scaling Factor:** Larger teams achieve performance goals significantly faster by distributing tasks in parallel, with diminishing returns governed by a measurable "team scaling factor."
+&gt; * **Expansion Beyond AI:** Early testing in drug discovery, physical hardware control (microscopes), and open-ended scientific exploration shows promising scalability outside computer science.
+
+---
+
+## Anthropic 内部的智能体实战图景
+
+&gt; ## Agents at Work at Anthropic
+
+到 2026 年年中，Anthropic 主代码库中被采纳的代码变更里，超过 90% 由 Claude 编写，每位研发人员的人均代码产出相比 2025 年之前成倍增长。智能体团队被部署在形形色色的任务中，涵盖产品优化乃至形式化数学证明——例如，一个由 1,000 个智能体组成的团队仅用 30 小时便完成了费马大定理的形式化证明。
+
+&gt; Claude authored over 90% of accepted changes to Anthropic's main codebase by mid-2026, with code output per contributor multiplying drastically compared to pre-2025 metrics. Agent teams are deployed across diverse domains, from optimizing products to formalizing mathematical proofs (such as Fermat’s Last Theorem via a 1,000-agent team in 30 hours).
+
+智能体部署规模的爆发式增长，也与模型性能的加速跃升密切相关。**Anthropic Epoch 能力指数 (Anthropic Epoch Capabilities Index, AECI)** 显示，自 2025 年底以来，模型能力分数的提升速度翻了一番以上；在人类员工人数保持常规线性增长的同时，智能体的工作总时长实现了高达 500 倍的飙升。
+
+&gt; This surge in agent deployment correlates with accelerated model performance. The **Anthropic Epoch Capabilities Index (AECI)** shows capability scores improving more than twice as fast since late 2025, supported by a 500-fold growth in agent work hours against a normal, trend-line growth in human headcount.</description>
+    </item>
+    <item>
       <title>“霸凌”真管用：用 systemd slices 管住 Chrome 和 VS Code 的内存狂飙</title>
       <link>https://insight.aitobox.com/blog/posts/2026-12-15/霸凌真管用-用-systemd-slices-管住-Chrome-和-VS-Code-的内存狂飙/</link>
       <guid>https://insight.aitobox.com/blog/posts/2026-12-15/霸凌真管用-用-systemd-slices-管住-Chrome-和-VS-Code-的内存狂飙/</guid>
@@ -5287,790 +6140,6 @@ Unicode 最令人困扰的特性之一，便是在视觉上完全相同的字符
 然而，当 Apple 最初在 iOS 上推出 APFS 时，它却并未进行正规化处理，而只是将文件名原样当作一堆“字节包” (Bag of Bytes) 直接保存，并把避免负面后果的责任完全推给了开发者，要求开发者自行调用正确的操作系统接口来规避风险。
 
 &gt; When Apple first released APFS for iOS, it didn’t normalise, instead just storing names in the way that they came as a ‘bag of bytes’, and leaving it to developers to ensure they used the correct operating system calls to avoid adverse consequences.</description>
-    </item>
-    <item>
-      <title>困惑度与智能：OpenAI 首席科学家详解模型能力的底层度量衡</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-23/困惑度与智能-OpenAI首席科学家详解模型能力的底层度量衡/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-23/困惑度与智能-OpenAI首席科学家详解模型能力的底层度量衡/</guid>
-      <pubDate>Mon, 23 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在大语言模型 (Large Language Model, LLM) 飞速发展的今天，我们究竟该如何衡量通用智能的底层进展？OpenAI 首席科学家 Jakub Pachocki 在本文中指出，纷繁复杂的前沿能力并非源自针对特定任务的狭隘工法，其本质底层基石来自于训练一个高效的数据压缩器 (即下一个 Token 预测器)，而“困惑度 (Perplexity)”正是跨世代衡量这种涌现潜能最可靠的黄金度量衡。从 GPT-2 的连贯成文、GPT-3 的上下文学习，到 GPT-4 的思维链推理，乃至最新前沿模型突破高难度数学与网络安全，每次跃迁都与对数困惑度的降低严密对应。面对由 AI 自身加速预训练研究可能在 2027 年引发的“智能雪崩”，OpenAI 倡议行业建立统一的跨机构困惑度度量标准与能力门槛停顿期，以确保通用人工智能 (AGI) 在安全可控的轨道上稳步推进。
-
----</description>
-    </item>
-    <item>
-      <title>导数对偶翻转：从正则导数到多项式自动微分的新视角</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-22/导数对偶翻转-从正则导数到多项式自动微分的新视角/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-22/导数对偶翻转-从正则导数到多项式自动微分的新视角/</guid>
-      <pubDate>Sun, 22 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在现代科学计算与深度学习中，高阶导数 (例如拉普拉斯算子或黑塞矩阵) 的求解往往面临着巨大的计算复杂度与内存开销。本文提出了一种令人耳目一新的全新思维范式：借鉴理论计算机科学中处理正则表达式的经典 Brzozowski 导数，在多元多项式空间构建起一种对称微分配对。通过将“微分算子”与“被求导表达式”的对偶身份巧妙翻转，让原本复杂的运算图作为算子去作用在极其简洁的目标多项式上，中间可能出现的状态被奇迹般地锁定在极小维度的固定基底空间内。这一优雅的洞见不仅为 Microsoft 开源的高性能库 `folx` 以及前沿的泰勒模式折叠自动微分算法提供了坚实直观的代数解释，更为我们设计下一代轻量级自动微分框架开辟了全新的数学视野。
-
----
-
-## 内容概要
-
-&gt; ## Summary
-
-本文探讨了一种受正则表达式领域 **Brzozowski 导数** 启发而来的自动微分 (Automatic Differentiation, AD) 新视角。通过在多元多项式之间定义一种对称配对 $\langle p, q \rangle$ ——即令其中一个多项式作为微分算子作用于另一个多项式并在零点处求值——我们可以将“微分算子”与“被求导表达式”进行令人惊叹的角色“翻转” ($\langle p, q \rangle = \langle q, p \rangle$) 。将一个复杂的表达式作为微分算子作用于一个简单的算子多项式 (比如拉普拉斯算子 $x^2 + y^2$) 时，求导过程中产生的所有中间表达式的复杂度会被严格限制在一个极小的固定基底空间内。这为诸如泰勒模式折叠 (Taylor-mode collapsing) 和 `folx` 等高效自动微分算法提供了一种极其直观的代数理论基石。
-
-&gt; This post explores an alternative perspective on automatic differentiation (AD) inspired by **Brzozowski derivatives** for regular expressions. By defining a symmetric pairing $\langle p, q \rangle$ between multivariate polynomials—where one polynomial acts as a differential operator on the other before evaluating at zero—we can "flip" the differentiator and the differentiated expression ($\langle p, q \rangle = \langle q, p \rangle$). Applying a complex expression as a differential operator to a simple operator polynomial (such as the Laplacian $x^2 + y^2$) bounds the space of intermediate expressions to a small, fixed basis, providing an intuitive foundation for efficient AD algorithms like Taylor-mode collapsing and `folx`.
-
----
-
-```haskell
-{-# OPTIONS_GHC -Wincomplete-patterns #-}
-```
-
-我想带领大家换个角度来重新审视自动微分。在这篇文章中，我并不打算直接给出一个可以直接投入生产的完整自动微分算法，但它将揭示某些高级自动微分算法的实现机理——并有望为理解近年来学界发表的一些相关论文提供更直观、更通透的思维模型。
-
-&gt; I want to take a look at another way of thinking about automatic differentiation. I'm not going to give an actual AD algorithm, but this will show how to implement some AD algorithms—and possibly provide an easier way to think about some published work.
-
-## 背景知识：Brzozowski 导数
-
-&gt; ## Background: Brzozowski Derivatives
-
-首先，我想聊聊利用 Brzozowski 导数进行正则表达式匹配的原理。如果你对这块已经很熟悉，或者只想看核心微积分，完全可以跳过这一节；不过，这正是我在编写下文 Haskell 代码时脑海中涌现的灵感源泉。
-
-&gt; First, I want to talk about regular expression matching using the Brzozowski derivative. You can skip this bit, though it's what I was thinking about as I wrote the code below.
-
-我们先定义一个尖括号配对算子 $\langle\cdot,\cdot\rangle$ ：如果正则表达式 $R$ 能够匹配字符串 $S$ ，则 $\langle R,S\rangle=1$ ；若不能匹配，则为 $0$ 。我从 [Wikipedia](https://en.wikipedia.org/wiki/Brzozowski_derivative#Computation) 摘录了 Brzozowski 导数的定义，并对记号做了微调：
-
-&gt; Let's define the angle bracket operator $\langle\cdot,\cdot\rangle$ by $\langle R,S\rangle=1$ if $R$ is a regular expression matching the string $S$, and $0$ if it doesn't match. I'll copy the definition from [Wikipedia](https://en.wikipedia.org/wiki/Brzozowski_derivative#Computation), modifying the notation slightly:
-
-$$
-\begin{aligned}
-\partial_a a &amp;= 1 \\
-\partial_a b &amp;= 0 \qquad \text{for each symbol } b \ne a \\
-\partial_a \varepsilon &amp;= 0 \\
-\partial_a \varnothing &amp;= 0 \\
-\partial_a (R^*) &amp;= (\partial_a R)R^* \\
-\partial_a (RS) &amp;= (\partial_a R)S \lor \nu(R)\partial_a S \\
-\partial_a (R \lor S) &amp;= (\partial_a R) \lor (\partial_a S)
-\end{aligned}
-$$
-
-在 Wikipedia 上还附带有一些辅助定义 (例如判空函数 $\nu(R)$ 等) 。
-
-&gt; (along with some auxiliary definitions on Wikipedia).
-
-如果你以前从没接触过这一概念，上面的公式看起来可能有点让人望而生畏，但其精髓其实全部凝聚在一条极其核心的性质之中：
-
-&gt; If you've not seen it before, that definition looks scary, but it all comes down to one key property:
-
-$$
-\langle R,aS\rangle = \langle \partial_a R,S\rangle
-$$
-
-你看，要想知道某个正则表达式是否能匹配字符串 $S$ ，我们只需将字符串开头的字符一个个剥离下来，并把对应的导数算子依次作用在正则表达式 $R$ 上即可。在此过程中，我们还需要在正则代数体系中进行化简消零。如果在处理完所有字符后，最终剩下的正则表达式能够匹配空字符串，那就意味着初始的正则表达式成功匹配了原字符串！关于如何将其工程化并高效落地的更多细节，可以参阅 Scott Owens 、 John Reppy 与 Aaron Turon 合著的经典论文 [*Regular-expression derivatives reexamined*](https://aturon.github.io/academic/re-deriv.pdf) 。
-
-&gt; So, to find out if a regular expression matches a string $S$, we can peel off the letters from the front of it one by one and apply the corresponding derivative operator to $R$. We also need to perform algebraic simplifications in the regexp algebra. If we end up with a regular expression that matches the empty string, then the original regexp matched the original string. For more details on making this practical, see [*Regular-expression derivatives reexamined*](https://aturon.github.io/academic/re-deriv.pdf) by Scott Owens, John Reppy, and Aaron Turon.
-
-虽然直觉上我们会担心：随着导数一层层求下去，中间生成的表达式会不会无限膨胀失控？但令人惊奇的是，在化简等价性 (即两个正则表达式匹配完全相同的字符串集合) 后，我们实际能得到的本质不同的独立表达式数量是严格有限的！这些有限的表达式，正好构成了用于识别目标正则语言的有限状态自动机 (Finite State Automaton, FSA) 的各个状态。
-
-&gt; Although we might expect to get all manner of intermediate expressions when we keep differentiating, there is only a finite number of truly distinct expressions we can obtain (considering two regexps equivalent if they match identical sets of strings). They form the states of a finite state automaton for recognizing the regexp's target.
-
-## 微积分中的微分配对
-
-&gt; ## Differential Pairing in Calculus
-
-现在，让我们把这种绝妙的思想平移到普通微积分中。给定一对多元多项式 $p$ 与 $q$ ，我们定义如下的微分配对：
-
-&gt; Let's mimic that for ordinary calculus. Given a pair of multivariate polynomials $p$ and $q$, define:
-
-$$
-\langle p,q\rangle = \left. p(\partial_1, \partial_2, \ldots)\,q(x_1, x_2, \ldots) \right|_{x_1=x_2=\cdots=0}
-$$
-
-我们可以直接在 Haskell 中将这一机制完整实现出来。最终，我将定义一个函数 `pair p q` ，专门用于计算上述尖括号所表示的配对值。
-
-&gt; We can go ahead and implement this in Haskell. Ultimately, I'll define `pair p q`, which computes the pairing defined by the angle brackets.
-
-## Haskell 代码实现
-
-&gt; ## Haskell Implementation
-
-首先，我们在数域 `a` 上由变量元素 `v` 生成的环中定义表达式的数据结构：
-
-&gt; First, I'll define expressions in a ring generated by elements of `v` over `a`:
-
-```haskell
-data Expr v a = Var v
-              | Expr v a :+: Expr v a
-              | Expr v a :*: Expr v a
-              | Lit a
-              deriving (Eq, Show)
-```
-
-接下来，我们为该表达式类型实现 `Num` 数值接口，使其支持自然的算术运算：
-
-&gt; Now we can give it the `Num` interface:
-
-```haskell
-instance Num a =&gt; Num (Expr v a) where
-  fromInteger = Lit . fromInteger
-  (+) = (:+:)
-  (*) = (:*:)
-  negate x = Lit (negate 1) * x
-  signum = undefined
-  abs = undefined
-```
-
-理论上我还应该加入代数化简逻辑，不过作为纯粹用于教学演示的概念验证代码，倒也无需过度复杂化。紧接着，我们实现将 `p` 解释为作用于 `q` 上的微分算子的核心规则：
-
-&gt; I should add simplification, though there's no real need when this code is purely pedagogical. Next, we implement the rules that interpret `p` as a differential operator acting on `q`:
-
-```haskell
-apply :: (Eq v, Num a) =&gt; Expr v a -&gt; Expr v a -&gt; Expr v a
-```
-
-下面这段代码表达了基本微分关系 $\partial_i x_j = \delta_{ij}$ (当且仅当自变量相同求导才为 1，其余全为 0) ：
-
-&gt; This states $\partial_i x_j = \delta_{ij}$:
-
-```haskell
-apply (Var v) (Var w) | v == w = 1
-apply (Var v) (Var w) = 0
-```
-
-线性叠加性：
-
-&gt; Linearity:
-
-```haskell
-apply (a :+: b) c = apply a c + apply b c
-```
-
-这正是我觉得特别有意思的地方：在配对符号 $\langle\cdot,\cdot\rangle$ 的右侧，乘法就是常规的多项式相乘；但在左侧，乘法却对应着微分算子的复合操作！
-
-&gt; I find this interesting: multiplication on the right of $\langle\cdot,\cdot\rangle$ is ordinary polynomial multiplication, but on the left it is composition of differential operators:
-
-```haskell
-apply (a :*: b) c = (apply a . apply b) c
-
-apply a@(Lit _) b = a * b
-apply a (b :+: c) = apply a b + apply a c
-```
-
-我们熟知的乘积求导法则——莱布尼茨法则 (Leibniz Rule) ：
-
-&gt; The usual Leibniz rule:
-
-```haskell
-apply v@(Var _) (b :*: c) = apply v b * c + b * apply v c
-
-apply v@(Var _) (Lit _) = 0
-```
-
-现在我们在零点处进行求值。请注意，这恰好完美对应了正则表达式中“判断剩余残差表达式是否能匹配空字符串”的判定步骤：
-
-&gt; Now we evaluate at zero. Note that this corresponds to the situation with regular expressions where you ask if the residual expression matches the empty string:
-
-```haskell
-atZero :: (Num a, Eq v) =&gt; Expr v a -&gt; a
-atZero (Lit a) = a
-atZero (Var _) = 0
-atZero (a :+: b) = atZero a + atZero b
-atZero (a :*: b) = atZero a * atZero b
-```
-
-最后，组装出我们的配对函数：
-
-&gt; And finally, the pairing:
-
-```haskell
-pair a b = atZero (apply a b)
-```
-
-## 颠倒乾坤：翻转求导角色
-
-&gt; ## Flipping the Derivative
-
-见证奇迹的时刻到了。在数学上有两个极其关键的定理：
-
-&gt; Now comes the magic bit. We have two theorems:
-
-$$
-\langle p,x_i q\rangle = \langle \partial_i p,q\rangle
-$$
-
-而更令人惊叹的是——考虑到多项式在配对左侧 (作为微分算子) 与右侧 (作为被求导函数) 的解释方式是如此迥然不同——它们之间竟然存在着无与伦比的完全对称性：
-
-&gt; And, perhaps more surprisingly given how differently polynomials are interpreted on the left versus the right:
-
-$$
-\langle p,q\rangle = \langle q,p\rangle
-$$
-
-让我们通过一个具体示例来亲身体验：
-
-&gt; Let's set up an example:
-
-```haskell
-main = do
-  let x = Var 0
-  let y = Var 1
-```
-
-基于上述定义，我们引入拉普拉斯算子：
-
-&gt; With this definition:
-
-```haskell
-  let lap = x * x + y * y
-```
-
-这里的 $\langle \mathrm{lap}, q \rangle$ 就代表 $q$ 在 $x = y = 0$ 处求值的拉普拉斯算子 (Laplacian) ：
-
-&gt; $\langle \mathrm{lap}, q \rangle$ is the Laplacian of $q$ evaluated at $x = y = 0$:
-
-```haskell
-  print $ pair lap ((x + y + 1) * (x - 3 * y + 2) * (x + y + 3))
-```
-
-高潮来了，让我们看看反转后的惊人反差：
-
-&gt; Now comes the plot twist:
-
-```haskell
-  print $ pair ((x + y + 1) * (x - 3 * y + 2) * (x + y + 3)) lap
-```
-
-与以往“用一个简单的微分算子去作用于极其复杂的长表达式”截然相反，现在我们是在“用一个极其复杂的微分算子去作用在一个极其简单的多项式上”！这意味着，无论输入的函数表达式 $p$ 有多么复杂庞大，它在一步步作用于 $q$ 的过程中所产生的任何中间结果，其代数复杂度都是被严格封顶约束的。例如在当前二维拉普拉斯的情形下，不论中间怎么求导展开，我们所能得到的全部中间结果永远只是下列基底项的线性组合 (Linear Combinations) ：
-
-&gt; Instead of applying a simple differential operator to a complicated expression, we are applying a complicated differential operator to a simple expression. No matter how complicated an expression $p$ we apply, the intermediate results of applying it to $q$ are always bounded in complexity. For example, in this case we are only ever going to get linear combinations of:
-
-$$
-x^2+y^2,\quad \partial_x(x^2+y^2)=2x,\quad \partial_y(x^2+y^2)=2y,\quad \partial_x(2x)=2
-$$
-
-仅此而已！后续过程中出现的任何多项式，无一例外都只是这 4 个项的线性组合。这揭示了一个颠覆性的结论：如果我们要在二维空间中计算拉普拉斯算子，整个自动微分计算过程中我们自始至终只需要跟踪 4 个标量系数——根本不需要在内存中维护完整的黑塞矩阵 (Hessian) ！实际上，我们完全可以直接把配对右侧的多项式替换为一个四维向量 (4-vector) ，并把 `apply` 替换为直接在该向量表示上运行的轻量矩阵变换代码。
-
-&gt; and that's it. Anything else that pops up is just going to be a linear combination of these. This means that if we're interested in computing the Laplacian in 2D, we only ever need to track 4 coefficients—we don't need to keep track of the full Hessian. In fact, we can replace the polynomial on the right of the pairing with a 4-vector and replace `apply` with code that acts directly on that representation.
-
-至此，我们用全新的现代视角重新推导出了我多年前在博文 [*Computing errors with square roots of infinitesimals*](https://blog.sigfpe.com/2011/08/computing-errors-with-square-roots-of.html) 中提出的拉普拉斯算子快速算法。而现在的视角更加普适统一，可以直接推广到任意常系数微分算子中！例如，双调和算子 (Biharmonic Operator) 对应于多项式 $(\sum_i x_i^2)^2$ 。当你枚举反复应用偏导算子 $\partial_i$ 所能产生的所有可能表达式时，它们张成的空间基底维度，远远小于盲目携带直至 4 阶的完整泰勒幂级数展开所需的巨大空间！
-
-&gt; We have just rediscovered the method for computing Laplacians I described many years ago in [*Computing errors with square roots of infinitesimals*](https://blog.sigfpe.com/2011/08/computing-errors-with-square-roots-of.html). Now it's more general, and we can use this for any constant differential operator. For example, the biharmonic operator corresponds to the polynomial $(\sum_i x_i^2)^2$. When you compute all of the possible expressions that can arise from applying the $\partial_i$ operator, it forms a far smaller space than what you would get from naively carrying along the power series up to degree 4.
-
-## 结语与发散思考
-
-&gt; ## Final Words
-
-在我最早提出最初的拉普拉斯快速计算方法多年之后，这一思路最终被学界重新独立发现，并在 Microsoft 开源的高性能计算库 [folx](https://github.com/microsoft/folx) 中被工程化实现为极致优化的代码。如今，它已被广泛应用于物理信息神经网络 (Physics-Informed Neural Networks, PINNs) 与变分蒙特卡洛 (Variational Monte Carlo, VMC) 等诸多尖端科学计算场景中。
-
-&gt; After I proposed my original Laplacian method, it was eventually rediscovered and turned into well-optimized code in [folx](https://github.com/microsoft/folx), which is used in many places such as PINNs and VMC.
-
-读者不妨也将该视角与近期发表的研究论文 [*Collapsing Taylor Mode Automatic Differentiation*](https://arxiv.org/abs/2505.13644) 进行对照阅读，二者在底层代数结构上有着异曲同工之妙。
-
-&gt; Compare also with the paper [*Collapsing Taylor Mode Automatic Differentiation*](https://arxiv.org/abs/2505.13644).
-
-ChatGPT 一直试图把这套理论归入一个被称为“无极代数” (Apolar Algebra) 的古老数学分支 (这恰恰说明现代自动微分领域遇到的许多前沿难题，其实早在一百多年前就已被古典代数几何学家们彻底解决了) ；不过在无极代数中，核心构造是商环 (Quotient) ，而在实际算法实现中商环的处理往往极其繁琐棘手。
-
-&gt; ChatGPT keeps wanting to turn this into a subject called *apolar algebra* (which shows that many AD problems were solved over a century ago), though the key construction there is a quotient, and quotients are hard to work with.
-
-顺带一提 (FWIW) ，尽管我毫无保留地拥抱我们未来的 AI 统治者，但本篇博文的所有内容与数理推导确实是由我本人亲手写就的，我只是把排版与格式适配 blogger.com 的杂活交给了 Codex 。
-
-&gt; FWIW, I fully embrace our new AI overlords, though I actually wrote all of this myself, giving Codex the role of formatting it for blogger.com.
-
-我还想补充指出的是，在量子力学 (Quantum Mechanics) 中，翻转微分算子与被求导态矢角色的对偶思想同样扮演着举足轻重的核心角色。最后，这种对称配对结构也是荫蔽微积分 (Umbral Calculus) 理论大厦的核心支柱。
-
-&gt; I should also mention that the idea of flipping the role of differentiator and differentiated expression plays a major role in quantum mechanics. Lastly, this pairing is central to umbral calculus.</description>
-    </item>
-    <item>
-      <title>在 Datalog 中实现线性扫描寄存器分配</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-22/在-Datalog-中实现线性扫描寄存器分配/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-22/在-Datalog-中实现线性扫描寄存器分配/</guid>
-      <pubDate>Sun, 22 Nov 2026 00:00:00 GMT</pubDate>
-      <description>寄存器分配是现代编译器后端中最核心、也是计算最复杂的优化阶段之一。传统的线性扫描寄存器分配算法本质上是一种强依赖状态变更、高度过程式的贪心算法，通常使用命令式语言实现。本文由作者与程序分析领域著名学者 Yannis Smaragdakis 合作，探索了如何在声明式逻辑编程语言 Datalog 中纯规则化地表达线性扫描算法。文章展示了 Datalog 在处理控制流图重构与活跃性分析时的优雅自如，并揭示了利用“全称量词仿真 (Forall Emulation)”技巧在互递归规则中模拟顺序状态演化与寄存器溢出决策的高级范式。
-
----
-
-## 摘要
-
-&gt; ## Summary
-
-本文探讨了如何与 Yannis Smaragdakis 合作，在 Datalog 中以纯声明式的方式实现一个完整的线性扫描寄存器分配器 (Linear Scan Register Allocator)。诸如还原控制流图 (Control-Flow Graph, CFG) 以及计算变量活跃区间 (Liveness Intervals) 等分析任务，能够天然映射为 Datalog 的递归推导规则；但要模拟线性扫描中带有强先后顺序的命令式步骤——例如判断生命周期结束释放寄存器、选择溢出受害者 (Spill Victims) 等——则需要借助高级推导技巧。特别是，本实现依赖在有序寄存器集合上的**全称量词仿真 (Forall Emulation)**，从而在相互递归的逻辑规则中精确完成寄存器溢出候选变量的裁决。
-
-&gt; This post explores implementing a complete linear scan register allocator declaratively in Datalog, developed in collaboration with Yannis Smaragdakis. While tasks like recovering control-flow graphs and computing liveness intervals map naturally to recursive Datalog rules, simulating the sequential, imperative steps of linear scan—such as expiring intervals and selecting spill victims—requires advanced techniques. In particular, the implementation relies on **forall emulation** over an ordered set of registers to pick spill candidates within mutually recursive rules.
-
----
-
-&gt; 💬 *作者注：这篇文章原本计划在 PLDI 2026 结束后立刻发布，但我迟迟没有动笔，因为我并不像 Yannis 那样是 Datalog 的原生老手，而我又习惯于完全吃透自己写的每一行内容后再发表。不过，这大概就是拥有专家级合著者最大的好处吧！虽然成文略显粗粝，但拖得实在太久，再纠结排版反而耽误了分享。祝大家阅读愉快。*
-
-&gt; 💬 [原文引用 / Original Quote]:
-&gt; *Note: This was supposed to be published basically immediately after PLDI 2026, but I got hung up on posting it because I am not a Datalog native like Yannis is, and I like understanding everything I post. But I guess that's what expert co-authors are for, right? It's a little rough, but it's been so long that the editing is holding up the posting. Happy reading.*
-
-去年，我写了[我的第一个寄存器分配器](https://bernsteinbear.com/blog/linear-scan)：一个在静态单赋值 (Static Single Assignment, SSA) 形式下用 Ruby 实现的小型线性扫描算法。文章刚发布不久，我就与 [Waleed Khan](https://waleedkhan.name) 通了一次电话，他带着我用 Datalog 一步步实现了基于不动点 (Fixpoint) 算法的活跃性分析。当时我们就畅想过：干脆把整个寄存器分配器都搬到 Datalog 里实现吧——这能有多难呢？但那次脑暴最终没有落地。
-
-&gt; Last year I wrote [my first register allocator](https://bernsteinbear.com/blog/linear-scan): a small linear scan implementation in Ruby on SSA. Immediately after publishing the post, I had a call with [Waleed Khan](https://waleedkhan.name) where he walked me through implementing the liveness fixpoint algorithm in Datalog. We talked about doing the whole register allocator in Datalog—how hard could it be?—but it never materialized.
-
-不过到了今年，我在 PLDI 会议上遇见了 [Yannis Smaragdakis](https://yanniss.github.io/)。我又使出了自己的看家本领——“忽悠”顶级极客一起跳进有趣的深坑：这一次，我们要用 Datalog 纯手搓一套完整的线性扫描分配器。在经历了短短几个小时的头脑风暴并干掉几杯啤酒之后，我们真的拿出了可运行的实现代码，尽管直到现在我也只是“基本理解”了它。
-
-&gt; This year, though, I met [Yannis Smaragdakis](https://yanniss.github.io/) at PLDI. I did my usual thing, which is to nerd-snipe other people into doing interesting projects: in this case, full linear scan in Datalog. Several short hours and several beers later, we have an implementation that I only mostly understand.
-
-总的来看，这是一次展示 Datalog 编程威力的绝佳范例。它生动展现了 Datalog 最擅长处理的那些优雅任务：比如基本块 (Basic Block) 划分与活跃性分析 (Liveness Analysis)，用短短几行规则就能搞定。
-
-&gt; Overall, this is an excellent demonstration of programming in Datalog. It shows tasks that Datalog handles very elegantly, such as basic block computation and liveness analysis, which take just a handful of lines.
-
-但与此同时，它也淋漓尽致地揭示了如何在 Datalog 中表达那些本质上极具过程式特性的复杂逻辑——即线性扫描算法本体。线性扫描高度依赖指令顺序与命令式状态变更，充斥着诸如“移除已失效的活跃区间”或“更新活跃区间栈以驱逐最晚结束的变量”等操作。在 Datalog 中，所有这些状态变化都必须通过声明式逻辑来精准模拟。
-
-&gt; At the same time, it demonstrates how to express operations that are inherently complex in Datalog—namely, the linear scan algorithm itself. Linear scan is very sequential and imperative-style, involving steps like "remove an interval that expires" or "update the stack of intervals to evict the one ending last." All of these operations have to be simulated declaratively.
-
-最终的成果凝聚了 Datalog 编程中最精妙的高级模式之一——**全称量词仿真 (Forall Emulation)**：以纯声明式的方式遍历一个预先确定的有限集合（在本案例中，用于精确选出需要被溢出驱逐的变量所对应的活跃区间）。
-
-&gt; The final result contains perhaps the most advanced Datalog programming pattern, **forall emulation**: iterating declaratively over a pre-determined set (in this case, to select the interval corresponding to the variable to spill).
-
-下面，让我们正式进入程序的建模与表示环节。
-
-&gt; Let's get into the program representation.
-
----
-
-## 程序编码与建模
-
-&gt; ## Encoding
-
-正如之前与 Waleed 合作时那样，我们依然沿用了过去两篇文章中的 Wimmer2010 控制流图示例。
-
-&gt; As with Waleed, we started off with the Wimmer2010 CFG example from the last two posts.
-
-&gt; 💬 **关于控制流图示例 (Wimmer2010)：**
-&gt;
-&gt; 来自 Wimmer2010 论文中的那个经典流图又回来了！请注意，我们在这里使用的是基本块参数 (Block Arguments) 而非传统的 Phi 节点，因此 `B1(R10, R11)` 会在 `B1` 的第一条指令执行前就完成 `R10` 与 `R11` 的定义。
-&gt;
-&gt; 此外，我们对图中的指令进行了重新编号。对于每一条定义变量值的指令，我们都为其分配了两个独立的编号：编号 $N$ 用于读取/使用输入操作数，编号 $N+1$ 用于定义/写入输出结果。
-&gt;
-&gt; 我们之所以这样做，是为了让分析逻辑能够逐一处理离散事件：保证某个变量活跃区间的终结时刻，严格先于新变量赋值时可能引发的寄存器分配需求。这一点在标号 `8` 与 `9`、以及 `14` 与 `15` 中清晰可见。
-&gt;
-&gt; 同样，我们也对块参数进行了类似处理：通过为同一个基本块中的每个块参数分配不同的指令索引，实现了参数赋值的顺序化。这一点在标号 `0` 与 `1` 中得到了体现。
-
-&gt; 💬 [原文引用 / Original Quote]:
-&gt; **About the CFG Example (Wimmer2010):**
-&gt;
-&gt; The graph from Wimmer2010 has come back! Again! Remember, we're using block arguments instead of phis, so `B1(R10, R11)` defines `R10` and `R11` before the first instruction in `B1`.
-&gt;
-&gt; Additionally, we have numbered the instructions in the graph. For each instruction that defines a value, we have also given it two separate numbers: one number $N$ at which it uses its inputs, and one number $N+1$ at which it defines its output.
-&gt;
-&gt; We do this so that the logic can process one event at a time: the end of a liveness interval happens before the need to possibly allocate a register when a variable gets assigned. This is visible in labels `8` and `9`, as well as `14` and `15`.
-&gt;
-&gt; We have similarly modified block parameters: we sequentialize assignment by picking different instruction indices for each block parameter in a block. This is visible in labels `0` and `1`.
-
-不过这一次，我们直接从**指令**层级而非基本块层级对程序进行建模，形式化描述每条指令使用 (`var_use`) 了哪些寄存器，以及定义 (`var_def`) 了哪些寄存器：
-
-&gt; This time, however, we encoded the program in terms of **instructions** instead of blocks, modeling which instructions use which registers and define (`def`) which registers:
-
-```datalog
-.type Block &lt;: number
-.type Var &lt;: symbol
-.type Instruction &lt;: number
-
-// Input
-.decl var_use(insn:Instruction, var:Var)
-.decl var_def(insn:Instruction, var:Var)
-
-.decl jump(insn:Instruction, next:Instruction)
-.decl jumpi(insn:Instruction, next:Instruction, otherNext:Instruction)
-.decl ret(insn:Instruction)
-
-#define NUM_REGS 2
-
-// Facts: maintain the property that defs use a unique instruction so that
-// liveness intervals end before the def
-var_def(0, "R10").
-var_def(1, "R11").
-
-var_use(2, "R11").
-
-var_def(3, "R12").
-var_def(4, "R13").
-
-var_use(5, "R13").
-
-var_use(8, "R12").
-var_use(8, "R13").
-var_def(9, "R14").
-
-var_use(10, "R13").
-var_def(11, "R15").
-
-var_use(12, "R14").
-var_use(12, "R15").
-
-var_use(14, "R10").
-var_use(14, "R12").
-var_def(15, "R16").
-
-var_use(16, "R16").
-
-.decl min_instruction(insn:Instruction)
-min_instruction(-1).
-
-.decl max_instruction(insn:Instruction)
-max_instruction(16).
-
-jump(2, 3).
-jumpi(6, 7, 13).
-jump(12, 3).
-ret(16).
-```
-
-我们还以指令为粒度对控制流进行了建模：明确定义了指令之间的跳转关系，从而在 Datalog 中直接重构出基本块边界与完整的控制流图（此处为篇幅起见略去推导规则）。这就是为什么代码中会出现 `jump(2, 3)`（表示指令 `2` 跳转到指令 `3`）、`ret(16)`（表示指令 `16` 为返回指令）等事实的原因。
-
-&gt; We also model control flow in terms of instructions: we provide jumps between instructions, from which we recover the basic block boundaries and control-flow graph directly in Datalog (omitted here for brevity). That is why we have facts like `jump(2, 3)` (meaning a `jump` at instruction `2` targeting instruction `3`), `ret(16)` (`ret` at instruction `16`), and so on.
-
-既然程序已经在 Datalog 中完成了建模表达，我们便可以开始从中推导所需的关键信息——首先从变量活跃性信息着手。
-
-&gt; Now that our program is represented in Datalog, we can begin computing what we need from it—starting with liveness information.
-
----
-
-## 活跃性分析
-
-&gt; ## Liveness
-
-由于我们对输入数据的建模做了进一步细化（变量不再是在基本块内笼统定义，而是在专有的指令编号处分别定义），因此必须对上一篇文章中的活跃性分析逻辑进行扩充。现在我们在 Datalog 中推导的内容要丰富得多：
-
-&gt; Because we complicated our input data a bit (variables are no longer `def`-ed in blocks, but instead `def`-ed at their own instruction indices), we had to expand our liveness logic from the last post. We now compute a lot more in Datalog:
-
-* 基本块边界（为篇幅起见略去）
-* 每条指令归属的具体基本块（为篇幅起见略去）
-* 完整的控制流图结构（为篇幅起见略去）
-* 每条指令维度的 `live_in`（入口活跃）与 `live_out`（出口活跃）集合（而非针对基本块粒度）
-* 变量的生命周期活跃区间
-
-&gt; * Basic block boundaries (omitted for brevity)
-&gt; * Which instructions belong to which block (omitted for brevity)
-&gt; * The control-flow graph structure (omitted for brevity)
-&gt; * `live_in` and `live_out` for each instruction (rather than each block)
-&gt; * Liveness intervals
-
-尽管增加了这些内容，活跃性分析仍然是整个实现中最直观、最容易理解的部分。四条相互递归的 Datalog 规则精确定义了 `live_out` 与 `live_in`，完美对应了教科书中的标准数据流分析方程。（其中的传递函数被拆分为了两条显式规则：当某个变量被当前指令使用、或者在该指令出口处活跃且未被该指令定义时，该变量即在入口处活跃。）
-
-&gt; Even with these additions, liveness remains the most straightforward part of the implementation. Four mutually recursive rules define `live_out` and `live_in`, corresponding directly to the standard textbook data-flow equations for liveness. (The transfer function is split into two explicit rules: a variable is live-in if it is used by the instruction, or if it is live-out and not `def`-ed by the instruction.)
-
-```datalog
-live_out(insn, var) :-
-  block_succ(prev, succ),
-  block_head(succ, headinsn),
-  live_in(headinsn, var),
-  block_tail(prev, insn).
-
-live_in(insn, var) :-
-  var_use(insn, var).
-
-live_in(insn, var) :-
-  live_out(insn, var),
-  !var_def(insn, var).
-
-live_out(insn, var) :-
-  live_in(next, var),
-  next_in_block(insn, next).
-```
-
-这套规则与 Waleed 和我之前构建的活跃性实现非常相似，核心差异仅在于它在细粒度的指令层级而非基本块层级运作。
-
-&gt; This looks quite similar to the liveness implementation Waleed and I built previously, except that it operates at the instruction level rather than the block level.
-
-由于上述规则只输出了逐条指令维度的活跃变量集合，接下来我们需要为每个变量提取出其跨越的完整生命周期区间——即变量处于活跃状态的最早指令与最晚指令。在此处我们可以安全地使用 `min` 和 `max` 聚合算子，因为这套规则*只有在*前面的互递归数据流分析完全达到不动点之后才会执行评估：
-
-&gt; Because those rules only give us per-instruction liveness sets, we next extract the full extent of the interval for every variable—the earliest instruction where it is live and the latest instruction where it is live. We can safely use `min` and `max` aggregations here because this rule is evaluated *only after* the mutually recursive dataflow has reached a fixpoint:
-
-```datalog
-// Liveness starts right after start, ends right before end
-.decl liveness_interval(start:Instruction, end:Instruction, var:Var)
-
-liveness_interval(start, end, var) :-
-  live_out(_, var),
-  start = min b : { live_out(b, var) },
-  end = max b : { live_in(b, var) }.
-```
-
-一旦求出了所有变量的活跃区间，接下来就该为它们分配物理寄存器了。[^intervals]
-
-&gt; Once we have the intervals, we need to assign physical registers to the variables.[^intervals]
-
----
-
-## 寄存器分配
-
-&gt; ## Register Assignment
-
-计算中最具挑战性的部分正是线性扫描寄存器分配算法本身。我们借助谓词 `reg_assignment` 对此进行建模，它模拟了在对指令进行线性扫描的每一步推进过程中，算法所处的瞬时分配状态：
-
-&gt; The challenging part of the computation is the linear scan register allocation itself. We encode this using a predicate `reg_assignment`, which simulates the algorithm's state at every step across a linear scan of instructions:
-
-```datalog
-// After instruction, this is the register assignment. Var = "none" is a possibility
-.decl reg_assignment(insn:Instruction, reg:Register, var:Var)
-```
-
-在处理每一条指令时，算法都会跟踪被分配的各个物理寄存器当前存放的内容。当前未存放任何变量的空闲寄存器，会被填入一个对应其寄存器编号的伪变量 (Pseudo-Variable)——例如，当 `0` 号寄存器为空时，它存放的是伪变量 `none_0`。这种编码技巧巧妙地将每一次分配决策都统一转化为了变量之间的优先级对比。在选择需要被溢出的变量时，比较器总是优先选择 `"none"` 伪变量（相当于直接占用空闲寄存器）而非真实变量；而在多个真实变量狭路相逢时，它则执行标准的线性扫描策略：将活跃区间结束时间最晚的那个变量溢出到栈中。
-
-&gt; At every instruction, the algorithm tracks the current contents of each physical register being allocated. Registers not currently holding a variable instead hold a pseudo-variable corresponding to the register's name—for instance, when register `0` is empty, it contains the variable `none_0`. This encoding lets us phrase every allocation decision as a comparison between variables. When choosing a variable to spill, the comparator always prefers a `"none"` variable over a real one; between real variables, it applies the standard linear scan policy of spilling whichever variable's liveness interval ends last.</description>
-    </item>
-    <item>
-      <title>利用大模型将 Rockbox 固件移植到 9 美元 AliExpress MP3 播放器</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-22/利用大模型将-Rockbox-固件移植到-9-美元-AliExpress-MP3-播放器/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-22/利用大模型将-Rockbox-固件移植到-9-美元-AliExpress-MP3-播放器/</guid>
-      <pubDate>Sun, 22 Nov 2026 00:00:00 GMT</pubDate>
-      <description>作者借助 Claude / Opus 5.5 大语言模型 (Large Language Model, LLM) 智能体 (AI Agent) 与 Ghidra MCP 逆向工具，在完全不拆机、不焊接任何排线的纯软件环境下，奇迹般地将经典开源音频固件 Rockbox 移植到了一款售价仅 9 美元、毫无硬件文档的 AliExpress “YP3” MP3 播放器上。面对仅有 512 KiB SRAM 的极限内存瓶颈（远低于 Rockbox 以往 2 MiB 的官方最低运行门槛），AI 智能体通过网络摄像头、音频线路输入与定制的双向 USB 终端，通宵达旦地自主完成了逆向分析、固件烧录、驱动适配与压力测试，甚至实现了蓝牙音频传输及 357 款游戏插件移植。这项硬核工程不仅展现了 AI 在高难度嵌入式系统与底层驱动开发中的惊人自主潜能，更沉淀出了一套可复用的自动化固件移植工具箱。
-
----
-
-## 概述
-
-&gt; ## Summary
-
-借助大语言模型编程智能体（主要使用 Claude / Opus 5.5，并搭配 Ghidra MCP 逆向工具及净室逆向工程体系），作者成功将著名的开源播放器固件 [Rockbox](https://www.rockbox.org/) 移植到了一款硬件信息毫无公开文档、售价仅 9 美元的 AliExpress “YP3” MP3 播放器上。该播放器搭载了一颗神秘的国产芯片 Smartlink SL6801 片上系统 (SoC)，其内部仅有 512 KiB 的静态随机存取内存 (SRAM)——远低于 Rockbox 此前官方要求的 2 MiB 最低运行门槛。在完全无需电烙铁焊接、甚至连外壳都未曾拆开的纯软件操作下，AI 智能体配合网络摄像头、电脑音频输入口 (Line In)、蓝牙适配器以及扩展的双向 USB 开发者终端，完全自主地完成了固件烧录、驱动调试、XIP Flash 性能瓶颈分析以及通宵达旦的高强度破坏性测试。最终的移植固件不仅支持绝大多数主流音频编解码器、蓝牙音频与 HID 外设、纯磁盘音乐数据库和自定义主题，还具备约 20 小时的超长电池续航，并新增了多达 357 款游戏与插件；同时该项目还沉淀出了一套通用的自动化移植工具链 [auto-rockbox](https://github.com/jaydens-tasty-slop/auto-rockbox)，随后仅用 4 小时就成功将 Rockbox 移植到了另一款全新的播放器上。
-
-&gt; Using LLM coding agents (primarily Claude/Opus 5.5 alongside Ghidra MCP and a cleanroom reverse-engineering setup), the author ported [Rockbox](https://www.rockbox.org/) to an undocumented, $9 AliExpress "YP3" MP3 player powered by a mystery Smartlink SL6801 SoC with just 512 KiB of SRAM—well below Rockbox’s previous 2 MiB minimum target. Operating entirely via software without soldering or opening the case, the agent used a webcam, PC line-in audio, a Bluetooth dongle, and an extended bidirectional USB dev shell to autonomously flash firmware, debug drivers, profile XIP flash bottlenecks, and torture-test the device overnight. The resulting port supports most major audio codecs, Bluetooth audio and HID devices, an on-disk database, custom themes, ~20-hour battery life, and 357 newly added games and plugins, while producing a reusable [auto-rockbox](https://github.com/jaydens-tasty-slop/auto-rockbox) toolkit that subsequently ported Rockbox to another player in just four hours.
-
----
-
-对于各种经典 MP3 播放器和 iPod 而言，[Rockbox](https://www.rockbox.org/) 是一个充满极客情怀且历史悠久的第三方开源固件项目。当年给我的 [Sansa E200](https://en.wikipedia.org/wiki/Sansa_e200_series) 刷入 Rockbox 的经历，堪称我人生中的一次顿悟时刻：计算机无处不在，如果它们不能做一些很酷的事情，那只是因为还没有人花心思去为它们编写对应的程序而已。回想起来，这对我后来的职业生涯抉择起到了不可忽视的作用。
-
-&gt; [Rockbox](https://www.rockbox.org/) is a wonderful old custom firmware project for a variety of MP3 players and iPods. Flashing Rockbox to my [Sansa E200](https://en.wikipedia.org/wiki/Sansa_e200_series) was a seminal moment for me: computers were everywhere, and if they didn’t do cool things, it was because no one had bothered to program them to do so. Looking back, that played no small part in my choice of career.
-
-然而到了 2026 年，市面上似乎已经找不到任何 Rockbox 官方支持的廉价 MP3 播放器了。逆向工程这样一套未知的嵌入式硬件平台，是我能想到的技术挑战中最艰难的事情之一。于是我决定咬咬牙，花大价钱订阅了带有高额补贴的 Token 套餐，打算把大模型的能力压榨到极限——而正好我手头就躺着这么一台在 AliExpress 上花 9 美元淘来的白菜价 MP3 播放器。
-
-&gt; It seems like in 2026 there aren’t any cheap MP3 players that Rockbox supports, though. Reverse engineering an embedded platform like this is one of the hardest things I can think of, so I decided to pay the big bucks for one of those subsidized token plans to push it as hard as I could—and I happened to have a dirt-cheap $9 AliExpress MP3 player lying around.
-
-**太长不看 (TL;DR)**：AI 成功把 Rockbox 移植到了一台只有 512 KiB 内存的设备上，而我几乎全程都在甩手当掌柜。随后我让它基于第一次尝试中行之有效的经验，构建了一套可复用的工具包与移植技能库，接着 Claude 仅用了 4 个小时，就让 Rockbox 在另一款全新的 MP3 播放器 (TS47) 上顺利跑了起来。
-
-&gt; **TL;DR:** It ported Rockbox to a 512 KiB player, and I was barely involved. Then I had it build a reusable toolkit and set of skills for future ports based on what worked from the first attempt, and Claude was able to get Rockbox running on another MP3 player (TS47) in 4 hours.
-
-- **演示视频**：[在 YouTube 上观看](https://www.youtube-nocookie.com/embed/4_XmC1UqO1U?si=zrLtwsddV3i1syp6)
-- **项目主页**：[https://rockslop.jayd.ml](https://rockslop.jayd.ml)
-- **移植工具箱**：[GitHub 上的 auto-rockbox](https://github.com/jaydens-tasty-slop/auto-rockbox)
-
-&gt; - **Demo Video:** [Watch on YouTube](https://www.youtube-nocookie.com/embed/4_XmC1UqO1U?si=zrLtwsddV3i1syp6)
-&gt; - **Project Website:** [https://rockslop.jayd.ml](https://rockslop.jayd.ml)
-&gt; - **Porting Toolkit:** [auto-rockbox on GitHub](https://github.com/jaydens-tasty-slop/auto-rockbox)
-
----
-
-## 登场：神秘的 YP3 播放器
-
-&gt; ## Enter: The YP3
-
-![listing from aliexpress](./images/274098369b87.png)
-
-这是一款典型的白牌播放器，在 Amazon 和 AliExpress 上以各种如同乱码辅音拼凑出的山寨品牌名进行销售。如果你从 Alibaba 上大批量批发，单个进货价甚至还不到 7 美元。
-
-&gt; This is an unbranded player sold under a variety of fake consonant-soup brands on Amazon as well as AliExpress. You can order them wholesale from Alibaba for less than $7 each.
-
-在系统内置的“关于”菜单里，它将自己标识为 `yp3_2.0.43`。[这里似乎是 YP3 的一个购买链接](https://www.aliexpress.us/item/3256807764385286.html)（我当初买的原始商品页面已经下架了；我买的时候包邮花了 9.71 美元）。
-
-&gt; It identifies itself as `yp3_2.0.43` in the "About" menu. [This appears to be a listing for a YP3](https://www.aliexpress.us/item/3256807764385286.html) (the original listing is gone; I paid $9.71 shipped for mine).
-
-&gt; 💬 [原文提示 / Original Note]:
-&gt; **注意**：在大家急着跑去下单之前提醒一下，我还有另一款设备的 Rockbox 移植工作大概再过一两周就能完工——目前已经能够稳定开机，只需进行更多验收测试。那台设备非常相似，但配备了 4 MiB 的伪静态随机存取内存 (PSRAM)，因此做出的功能妥协要少得多。[打折促销时只需 20 美元](https://www.tengsen.vip/pages/mp3-player-w1.html)。
-&gt;
-&gt; 我手头还堆了一大堆各种随手买来的杂牌 MP3 播放器，打算后续挨个复现这个移植流程。详情可以查看项目主页：[https://rockslop.jayd.ml](https://rockslop.jayd.ml)。
-
-&gt; 💬 [原文引用 / Original Quote]:
-&gt; &gt; **Note:** Before you run off and buy one, I have another Rockbox port that is probably a week or two out—it is booting and stable, and just needs more acceptance testing. That device is extremely similar but has 4 MiB PSRAM, so it has fewer compromises. [It was $20 on sale](https://www.tengsen.vip/pages/mp3-player-w1.html).
-&gt; &gt;
-&gt; &gt; I also have a stack of other random MP3 players I intend to repeat this with. See the project website: [https://rockslop.jayd.ml](https://rockslop.jayd.ml).</description>
-    </item>
-    <item>
-      <title>在编程语言中实现全自动形式化证明</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-17/在编程语言中实现全自动形式化证明/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-17/在编程语言中实现全自动形式化证明/</guid>
-      <pubDate>Tue, 17 Nov 2026 00:00:00 GMT</pubDate>
-      <description>长期以来，软件工程领域一直梦想能像证明数学定理一样，从数学上彻底证明代码绝对没有漏洞，但传统形式化验证繁琐的手工证明过程往往让工程师望而却步。本文探讨了一种将前沿证明自动化与现代编程语言深度融合的新范式：通过巧妙融合可变值语义 (Mutable Value Semantics, MVS)、契约式设计 (Design by Contract) 与细化类型 (Refinement Types)，并交由 SMT 求解器与交互式定理证明器 Lean 自动推理验证。该方案巧妙绕开了传统堆内存别名带来的复杂分离逻辑，在编译期便将整数溢出、缓冲区越界等经典漏洞一网打尽。尽管这带来了更高的编译期算力开销，却为安全至上的系统级软件开辟了一条从“事后修补漏洞”迈向“数学级别零缺陷”的全新演进之路。
-
----
-
-## 核心概述
-
-&gt; ## Summary
-
-近年来，全自动形式化证明技术的突破性进展为我们打开了一扇通往新世界的大门，也提出了一个关键问题：我们该如何利用自动化推理，从根本上大幅跃升软件的可靠质量与可读性？
-
-&gt; Recent breakthroughs in proof automation have opened the door to a critical question: how can we use automated reasoning to dramatically improve software quality and understandability?
-
-与其从零开始发明轮子，我们不如站在数十年编程语言设计的深厚积淀之上，将历经验证的成熟理念——例如 **可变值语义 (Mutable Value Semantics, MVS)**、**契约式设计 (Design by Contract)** 和 **细化类型 (Refinement Types)**——与现代 SMT 求解器 (SMT Solver) 以及定理证明助手 (Proof Assistant，如 Lean) 强强联合。尽管这种方案在代码编译期会消耗不菲的算力，但它能从数学根源上直接消灭一整类臭名昭著的软件缺陷（例如整数溢出与缓冲区越界），巧妙绕开复杂繁琐的分离逻辑 (Separation Logic)，从而在无需繁复人工证明的前提下，确保高复杂度代码的行为分毫不差地契合其形式化规范 (Formal Specification)。
-
-&gt; Rather than starting from scratch, we can look at decades of programming language design and combine proven concepts—such as **Mutable Value Semantics**, **design by contract**, and **refinement types**—with modern SMT solvers and proof assistants (like Lean). While this approach demands significant computational power during compilation, it eliminates entire classes of bugs (like integer overflows and buffer overruns), simplifies verification by sidestepping separation logic, and ensures that complex code behaves exactly according to its formal specification.
-
----
-
-## 现代可验证语言的核心要素
-
-&gt; ## Ingredients of a Modern Verifiable Language</description>
-    </item>
-    <item>
-      <title>在 TPU 上实现位级零误差的同策略强化学习</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-17/在-TPU-上实现位级零误差的同策略强化学习/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-17/在-TPU-上实现位级零误差的同策略强化学习/</guid>
-      <pubDate>Tue, 17 Nov 2026 00:00:00 GMT</pubDate>
-      <description>大语言模型 (Large Language Model, LLM) 的强化学习训练对数值精度极其敏感，微小的计算误差即可导致训练严重失稳。然而在工业生产实践中，为了兼顾高吞吐与高算力，采样推理与梯度训练往往被切分在两条独立的计算流水线上；浮点运算在多轮长对话轨迹中累积的舍入偏差，悄然引入了隐秘的“异策略漂移”。为了攻克这一系统难题，Google Tunix 团队在 64 块 TPU v5p 集群拓扑上构建并验证了 Zero-TIM 架构，通过对分片内算子内核的精确固化、跨卡规约通信的严格时序重组以及自动微分与推理算子的解耦复用，首次实现了推理与训练在位级别 (Bitwise) 完全零误差的一致性。这项突破彻底消除了困扰分布式大模型强化学习的数值漂移，为业界在大规模 TPU 集群上稳定训练前沿推理模型树立了全新的技术标杆。
-
----
-
-## 内容提要
-
-&gt; ## Summary
-
-大语言模型 (Large Language Model, LLM) 的强化学习 (Reinforcement Learning, RL) 训练对数值不稳定性极其敏感。在轨迹采样生成 (rollout generation) 与梯度更新之间，哪怕产生极其微小的数值出入，都可能导致训练失稳甚至收敛停滞。在工业界实际的生产级强化学习系统中，采样与训练通常分别运行在独立的专用执行路径上；浮点数舍入误差随着多轮交互轨迹层层累加，无意间引入了隐秘的异策略 (off-policy) 偏差。
-
-&gt; Reinforcement learning (RL) for large language models is notoriously sensitive to numerical instabilities. Even tiny discrepancies between rollout generation and gradient updates can destabilize training or stall convergence. Production RL stacks typically run sampling and training through separate execution paths, inadvertently introducing a hidden off-policy gap that compounds over multi-turn trajectories due to floating-point rounding errors.
-
-本文向大家介绍 **训练-推理位级零误差 (Zero Train–Inference Mismatch, Zero-TIM)**——该方案在开源库 [Tunix](https://github.com/google/tunix) 中构建，并在由 64 块 TPU v5p 芯片 (`DP8×TP8`) 组成的多主机集群规模下完成了验证。Zero-TIM 能够确保在模型权重完全相同的前提下，采样器与训练器针对完全一致的动作与 Token 历史，计算出在位级别 (Bitwise) 分毫不差的对数概率 (logprobs)，为 TPU 上的强化学习训练带来真正坚固的同策略稳定性。
-
-&gt; This post introduces **Zero Train–Inference Mismatch (Zero-TIM)**—developed in [Tunix](https://github.com/google/tunix) and verified at multi-host scale across 64 TPU v5p chips (`DP8×TP8`). Zero-TIM ensures that the sampler and trainer assign bitwise-identical logprobs to the same action and token history under identical weights, bringing true on-policy stability to TPU RL training.
-
----
-
-![zero_tim_tpu_blog_header_1600x900](./images/b7cd9f1dbad1.png)
-
----
-
-## 问题的根源：隐秘的异策略偏差
-
-&gt; ## The Problem
-
-在基于大语言模型的强化学习中，模型本身充当策略函数 $\pi(\text{action} \mid \text{previous tokens})$，而纯粹的同策略学习要求每次参数更新中的每一个动作，都必须由该策略本身生成并以完全一致的逻辑进行评估。尽管同步训练循环能够确保用于打分的模型权重与生成采样数据时的权重完全一致，但背后还有一个至关重要的数值计算前提：采样器与训练器对该策略的数值计算结果必须完全一致。
-
-&gt; In LLM RL, the model serves as the policy $\pi(\text{action} \mid \text{previous tokens})$, and true on-policy learning requires every action in an update to be generated and evaluated by that exact same policy. While a synchronous loop ensures each rollout batch is scored using the same weights that generated it, a critical numerical requirement remains: the sampler and trainer must evaluate that policy identically.
-
-在实际生产实践中，强化学习架构通常将采样推理与模型训练划分到两条不同且高度优化的执行路径中：
-
-* **采样器 (Sampler)**：在自回归增量解码 (incremental decoding) 期间逐一选择每个动作 Token，并记录其行为对数概率；
-* **训练器 (Trainer)**：在批量前向和反向传播计算中评估相同的 Token，从而计算其当前对数概率以及梯度。
-
-&gt; In practice, production RL stacks run sampling and training through separate, specialized execution paths:
-&gt; * **The sampler** chooses each action token during incremental decoding and records its behavior logprob.
-&gt; * **The trainer** evaluates the same token in batched forward-backward passes to compute its current logprob and gradients.
-
-即便在模型权重毫无二致的情况下，这两条截然不同的执行路径依然可能针对同一个上下文和相同的 Token，计算出存在细微差异的对数概率。从算法调度逻辑来看，整个训练流程虽然名义上是同策略的，但在底层数值计算层面，却悄然潜入了隐秘的异策略偏差，并在多轮交互的长轨迹中如滚雪球般累积放大。
-
-&gt; Under the same weights, these differing execution paths can still assign different logprobs to the same token and context. The training schedule is on-policy, but the numerical execution has introduced a hidden off-policy gap that compounds over multi-turn trajectories.
-
----
-
-## 偏差由何而来：浮点运算的非结合律
-
-&gt; ## Why It Happens
-
-计算机中的规约 (reduction) 运算本质上是由浮点数加法构建的计算树。由于浮点加法并不满足数学上的结合律，计算树的结构一旦改变，舍入发生的位置也会随之改变。这种效应在精度低于 float32 的 **bfloat16** 格式下尤其容易暴露。
-
-&gt; A reduction is a tree of floating-point additions. Floating-point addition is not associative, so changing the tree changes where rounding occurs. The effect is easier to expose in **bfloat16**, which retains less precision than float32.
-
-下面这个 bfloat16 示例清晰地展示了规约加法顺序带来的影响：
-
-&gt; The following bfloat16 example isolates the effect of reduction order:
-
-![figure-1-reduction-trees](./images/4a452048f8a3.png)
-图 1: 在数值 2.0 附近，每个 0.0078125 输入刚好是到达下一个可表示 bfloat16 数值距离的一半。“舍入到最近的偶数”规则在单独相加时会丢弃每个输入；而先将相同的小输入合并相加，则能顺利进位到下一个数值。
-
-&gt; **Figure 1.** Near 2.0, each 0.0078125 input is half the distance to the next representable bfloat16 value. Round-to-nearest-even discards each input when added separately; grouping the same inputs first reaches the next value.
-
-同样的问题也会在深度学习模型的规约计算中频繁出现：矩阵乘法需要累加部分和 (partial sums)，归一化层需要计算统计量，张量并行 (tensor-parallel) 的不同分片需要汇总合并各自分片的部分输出。在我们早期的系统实现中，采样器的解码过程与训练器的前向传播采用了不同的 Token 数组形状以及不同的前向计算实现方式。JAX 会根据输入张量的形状专门特化编译计算图，而且训练时的前向传播是在自动微分程序内部运行的。
-
-&gt; The same issue appears in model reductions: matrix products accumulate partial sums, normalization computes statistics, and tensor-parallel shards combine partial outputs. In our original stack, sampler decode and trainer forward used different token-array shapes and forward implementations. JAX specializes computations to their input shapes, and the training forward also runs inside a differentiated program.
-
-在这些不同的执行路径之间，规约加法的顺序以及中间计算精度未能保持严格一致。微小的浮点舍入差异最终转化为对数概率在二进制位层面的不同。模型权重和数学公式虽然完全一样，但底层的实际算术计算过程却各不相同。
-
-&gt; Across these paths, reduction order and intermediate precision were not consistently aligned. Floating-point rounding turned those arithmetic differences into different logprob bits. The weights and model equations were identical; the arithmetic was not.
-
----
-
-## 对齐约定：三方一致性校验契约
-
-&gt; ## The Alignment Contract
-
-这项对齐约定十分明确：在采样解码 (sampler decode)、推理预填充 (serving prefill) 以及训练前向传播 (trainer forward) 这三条路径之间，对于每一个被采样的动作，都必须产生位级完全一致的对数概率——在相同的采样权重、Token 历史和采样配置下，直接对比底层原始的浮点字节，允许的舍入误差或公差为绝对的零。
-
-&gt; The contract is simple: across sampler decode, serving prefill, and trainer forward, all three paths must produce bitwise-identical logprobs for every sampled action—comparing raw floating-point bytes under the same rollout weights, token history, and sampling settings, with zero rounding or tolerance.
-
-为什么是三条路径而不是两条？在一个解耦的强化学习系统栈中，如果直接发现采样器与训练器存在数值分歧，我们只能确认存在数值偏差，却无法定位偏差究竟是在哪个环节产生的。通过引入推理预填充作为中间检查点，数值对齐转变成了一套**任何强化学习架构均可采用的系统化两步诊断机制**：
-
-&gt; Why three paths instead of two? In a decoupled RL stack, a direct sampler–trainer disagreement shows that a numerical gap exists, but not where it enters. Introducing serving prefill as a middle checkpoint turns alignment into a **systematic two-step diagnostic that any RL stack can adopt**:
-
-* **采样解码 vs. 推理预填充**：验证推理服务引擎在自回归增量 Token 生成与全序列重新打分之间，自身内部是否完全一致。
-* **推理预填充 vs. 训练器**：验证推理服务引擎与训练引擎在跨越不同编译优化与自动微分边界时，是否保持完全一致。
-
-&gt; * **Sampler decode vs. prefill** verifies that the serving engine agrees with itself between incremental token generation and full-sequence re-scoring.
-&gt; * **Prefill vs. trainer** verifies that the serving and training engines agree across compilation and differentiation boundaries.
-
-![figure-2-policy-contract](./images/ec9f4e9ddd92.png)
-图 2: 在完全相同的采样权重下，对推理引擎内部以及推理与训练边界之间的采样动作对数概率进行位级比对。
-
-&gt; **Figure 2.** Bitwise comparisons of sampled-action logprobs within the serving engine and across the serving–training boundary, evaluated at the same rollout weights.
-
----
-
-## 我们如何在 TPU 上构建 Zero-TIM
-
-&gt; ## How We Built Zero-TIM on TPU
-
-实现 Zero-TIM 并不需要把采样器和训练器强行合并为一个臃肿的单体引擎。相反，我们采用了一套**极具通用性的四步工程方案**，在跨多主机 TPU 网格拓扑上无缝衔接独立的推理与训练流水线：锁定分片内的算子内核累加过程、规范跨分片的规约顺序、标准化动作对数概率评分尾部，以及为推理内核封装自定义微分求导规则。
-
-&gt; Achieving Zero-TIM does not require merging the sampler and trainer into a single monolithic engine. Instead, we use a **generalizable four-part recipe** that bridges separate serving and training pipelines across multi-host TPU meshes: locking within-shard kernel accumulation, ordering cross-shard reductions, standardizing the logprob scoring tail, and wrapping serving kernels with custom differentiation rules.</description>
-    </item>
-    <item>
-      <title>Hegel-clj 发布：面向 Clojure 的下一代生成式测试库</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-16/Hegel-clj-发布-面向-Clojure-的下一代生成式测试库/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-16/Hegel-clj-发布-面向-Clojure-的下一代生成式测试库/</guid>
-      <pubDate>Mon, 16 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在现代软件工程中，生成式测试 (Generative Testing) 能够自动产生海量随机输入，是挖掘系统隐蔽漏洞的利器。然而，Clojure 社区长期依赖的主力库 `test.check` 基于“缩减树 (Shrink Trees) ”机制，在面对由 `bind` 组合的复杂生成器时，缩减算法经常陷入僵局，留下充斥着无用零值的庞大失败样例，给排查问题带来极大困扰。Python 生态著名的 Hypothesis 库开创了“内部测试用例缩减 (Internal Test-Case Reduction) ”范式，通过在测试失败时让生成器重新生成更小、更相似的输入，彻底解决了该难题。著名分布式系统专家 aphyr 结合这一最新理念，将新一代跨平台测试引擎 Hegel 引入 Clojure 生态并发布了 Hegel-clj，为开发者带来了兼具确定性随机数、极致缩减与原生 `clojure.test` 协同的现代化生成式测试体验。
-
----
-
-我刚刚发布了 [hegel-clj](https://github.com/aphyr/hegel-clj)，这是面向 [Hegel](https://hegel.dev) 生成式测试 (Generative Testing) 库的 Clojure 接口。你可以直接跳到 [官方文档](https://cljdoc.org/d/com.aphyr/hegel-clj/0.1.1/doc/readme) 阅读上手指南，不过我想聊聊为什么我们还需要一个新的测试库，这背后的技术思考或许会更有趣。
-
-&gt; I’ve just released [hegel-clj](https://github.com/aphyr/hegel-clj), a Clojure interface for the [Hegel](https://hegel.dev) generative testing library. You can jump right to [the docs](https://cljdoc.org/d/com.aphyr/hegel-clj/0.1.1/doc/readme), but I thought it might be interesting to explain why I want another testing library.
-
----
-
-## 内容概要
-
-&gt; ## Summary
-
-* **`test.check` 的固有缺陷**：像 `test.check` 这样复杂的生成式测试库依赖缩减树 (Shrink Trees) 。当使用通过 `bind` 组合的生成器时，测试用例的缩减过程经常会卡死，导致吐出庞大得有些滑稽的失败样例 (例如：一个仅仅因为缩减算法无法有效缩减绑定参数，而充斥着大量无用零值的超长向量) 。
-* **Hypothesis 开创的全新思路**：[Hypothesis](https://hypothesis.works/) 开创了“内部测试用例缩减 (Internal Test-Case Reduction) ”技术。生成器先产生单一值，并在测试失败时重新运行生成器，寻找更小但相似的变体。这一机制正是 **Hegel** 的基石。
-* **全新亮相的 Hegel-clj**：为 Hegel 打造的简洁、跨平台 Clojure 包装层，提供了极其稳健的用例缩减能力、可预测的生成器组合机制、强大的宏 (`let`、`composite`) ，以及与 `clojure.test` 的无缝集成。
-
-&gt; * **The Problem with `test.check`:** Complex generative testing libraries like `test.check` rely on shrink trees. When using generators combined via `bind`, shrinking can frequently get stuck, yielding comically oversized failure cases (e.g., a massive vector padded with zeroes simply because the shrinking algorithm couldn't efficiently reduce the bound parameters).
-&gt; * **The Hypothesis Approach:** [Hypothesis](https://hypothesis.works/) pioneered *internal test-case-reduction*, where generators produce a single value and re-run to find smaller variations if a test fails. This is the foundation of **Hegel**.
-&gt; * **Introducing Hegel-clj:** A clean, cross-platform Clojure wrapper for Hegel that provides robust shrinking, predictable composition, powerful macros (`let`, `composite`), and a smooth `clojure.test` integration.
-
----
-
-## 为什么 `test.check` 会在缩减时陷入僵局
-
-&gt; ## Why `test.check` Gets Stuck
-
-在 Clojure 开发中，我经常使用优秀的 [test.check](https://github.com/clojure/test.check) 库来进行生成式测试。然而，使用 `test.check` 的过程有时令人相当抓狂！尤其是那些复杂的生成器，在用例缩减 (Shrinking) 阶段很容易卡死，结果往往只能靠人工手动去一点点裁剪复杂的失败数据结构。
-
-&gt; I do a lot of generative testing in Clojure with the excellent [test.check](https://github.com/clojure/test.check). However, using `test.check` can be frustrating! In particular, complex generators can get stuck during shrinking, leaving me trying to prune down a complex data structure by hand. 
-
-导致这种窘境的罪魁祸首通常是 `bind`。如果你还不熟悉 `test.check`、Quickcheck 或该家族中的其他测试库，简单来说，`bind` 是这样一种生成器：它首先抽取一个随机值，接着以该值为基础构建一个**全新的**生成器，再由后者去抽取另一个值。
-
-&gt; The culprit is usually `bind`. If you’re not familiar with `test.check`, Quickcheck, or other libraries in this family, `bind` is a generator which draws some random value, then uses that to construct a *new* generator, which in turn is used to draw some other value.
-
-```clojure
-(require '[clojure.test.check :as tc]
-         '[clojure.test.check.generators :as tcg]
-         '[clojure.test.check.properties :as tcp])
-
-(tcg/bind ; Take a number from `nat`, a generator of small positive
-          ; integers.
-          tcg/nat
-          ; Now with that number, construct a generator of vectors, each
-          ; with that many elements.
-          (fn [size]
-            (tcg/vector tcg/large-integer size)))
-```
-
-我们也可以用 `test.check` 的 `let` 宏来编写相同的逻辑，它在底层会被展开为一系列相互嵌套的 `bind` 调用。
-
-&gt; We can also write this using `test.check`’s `let` macro, which expands to a series of nested `bind`s under the hood.
-
-```clojure
-(tcg/let [size tcg/nat]
-  (tcg/vector tcg/large-integer size))
-```</description>
     </item>
   </channel>
 </rss>
