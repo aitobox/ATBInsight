@@ -278,6 +278,7 @@ title: 标签浏览
 - [人人可用的 Harness 适配器现已全面到来](blog/posts/2026-12-08-人人可用的-Harness-适配器现已全面到来.md)
 - [你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval](blog/posts/2026-12-10-你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval.md)
 - [动态奇异机编程：用推理模型实时驱动堆破坏漏洞利用](blog/posts/2026-12-16-动态奇异机编程-用推理模型实时驱动堆破坏漏洞利用.md)
+- [重塑 Claude Code 最佳实践](blog/posts/2026-12-17-重塑-Claude-Code-最佳实践.md)
 
 ## AI 智能体安全
 
@@ -1385,6 +1386,7 @@ title: 标签浏览
 - [揭秘 Claude Code 自动模式：在跳过权限审批的同时保障系统安全](blog/posts/2026-10-08-揭秘-Claude-Code-自动模式-在跳过权限审批的同时保障系统安全.md)
 - [Claude Code 团队如何进行代码审查：应对 AI 生成代码爆发式增长](blog/posts/2026-10-17-Claude-Code-团队如何进行代码审查.md)
 - [PR 数量每 45 天翻一倍：Anthropic 如何让代码审查跟上脚步](blog/posts/2026-12-10-PR-数量每-45-天翻一倍-Anthropic-如何让代码审查跟上脚步.md)
+- [重塑 Claude Code 最佳实践](blog/posts/2026-12-17-重塑-Claude-Code-最佳实践.md)
 
 ## Clef-omni
 
@@ -1520,6 +1522,7 @@ title: 标签浏览
 - [周末趣谈：你的进程内存其实就是一个文件](blog/posts/2026-08-21-周末趣谈：你的进程内存其实就是一个文件.md)
 - [C 与 C++ 的抉择：为何编译器优先选择极致性能而非程序正确性](blog/posts/2026-11-06-C-与-Cpp-的抉择-为何编译器优先选择极致性能而非程序正确性.md)
 - [Libghostty 1.0 正式发布：面向终端仿真的高性能可移植 C 语言核心库](blog/posts/2026-11-08-Libghostty-1.0-正式发布-面向终端仿真的高性能可移植-C-语言核心库.md)
+- [编写 Varnish Director：自定义负载均衡器与后端开发指南](blog/posts/2026-12-17-编写-Varnish-Director-自定义负载均衡器与后端开发指南.md)
 
 ## D3-Omni
 
@@ -2454,6 +2457,11 @@ title: 标签浏览
 
 - [PHP 验证 ActivityPub 的 RFC 9421 HTTP 签名实用指南](blog/posts/2026-09-04-PHP 验证 ActivityPub 的 RFC 9421 HTTP 签名实用指南.md)
 
+## HTTP/2
+
+- [Varnish 7.5 版本变更详解：HTTP/2 安全加固与 VCL 全面增强](blog/posts/2026-12-17-Varnish-7.5-版本变更详解-HTTP-2-安全加固与-VCL-全面增强.md)
+- [Varnish 5.0 版本变更详解：多 VCL 路由、实验性 HTTP/2 与缓存机制革新](blog/posts/2026-12-17-Varnish-5.0-版本变更详解-多-VCL-路由-实验性-HTTP-2-与缓存机制革新.md)
+
 ## Hacker News
 
 - [Hacker News 上有多少内容是 AI 生成的？](blog/posts/2026-08-21-Hacker News 上有多少内容是 AI 生成的？.md)
@@ -2540,6 +2548,7 @@ title: 标签浏览
 - [集群、鸟群与协作组：如何构建、训练与评估多智能体系统](blog/posts/2026-11-27-集群-鸟群与协作组-如何构建-训练与评估多智能体系统.md)
 - [在 Hub 上评测 AI 智能体：无需自有机器的基准测试实践](blog/posts/2026-12-04-在-Hub-上评测-AI-智能体-无需自有机器的基准测试实践.md)
 - [你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval](blog/posts/2026-12-10-你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval.md)
+- [tokenizers v1.0.0 正式发布：提速高达 50 倍、高精度对齐且随处可部署](blog/posts/2026-12-17-tokenizers-v1.0.0-正式发布-提速高达-50-倍-高精度对齐且随处可部署.md)
 
 ## Humanize
 
@@ -4045,6 +4054,10 @@ title: 标签浏览
 
 - [自我进化的算法设计智能体：基于种群筛选策略优化打破上下文进化停滞](blog/posts/2026-10-02-自我进化的算法设计智能体-基于种群筛选策略优化打破上下文进化停滞.md)
 
+## PCRE2
+
+- [Varnish 7.0 升级指南：PCRE2 迁移、内存调优与开发者接口变更](blog/posts/2026-12-17-Varnish-7.0-升级指南-PCRE2-迁移-内存调优与开发者接口变更.md)
+
 ## PDDL
 
 - [一种用于智能洪水响应的时间规划方法](blog/posts/2026-08-25-一种用于智能洪水响应的时间规划方法.md)
@@ -4905,6 +4918,7 @@ title: 标签浏览
 ## SIMD
 
 - [Hugging Face 发布 Tokenizers v1 重构：SIMD 位运算与零内存分配带来 3~30 倍加速](blog/posts/2026-09-22-Hugging-Face-发布-Tokenizers-v1-重构-SIMD-位运算与零内存分配带来3-30倍加速.md)
+- [tokenizers v1.0.0 正式发布：提速高达 50 倍、高精度对齐且随处可部署](blog/posts/2026-12-17-tokenizers-v1.0.0-正式发布-提速高达-50-倍-高精度对齐且随处可部署.md)
 
 ## SKILL.md
 
@@ -5742,6 +5756,12 @@ title: 标签浏览
 
 - [百度开源 Unlimited OCR 2：支持百页超长文档端到端解析](blog/posts/2026-10-28-百度开源-Unlimited-OCR-2-支持百页超长文档端到端解析.md)
 
+## VCL
+
+- [Varnish 7.5 版本变更详解：HTTP/2 安全加固与 VCL 全面增强](blog/posts/2026-12-17-Varnish-7.5-版本变更详解-HTTP-2-安全加固与-VCL-全面增强.md)
+- [Varnish 7.1 版本变更详解：废弃别名机制、实验性开关与平台支持升级](blog/posts/2026-12-17-Varnish-7.1-版本变更详解-废弃别名机制-实验性开关与平台支持升级.md)
+- [Varnish 5.0 版本变更详解：多 VCL 路由、实验性 HTTP/2 与缓存机制革新](blog/posts/2026-12-17-Varnish-5.0-版本变更详解-多-VCL-路由-实验性-HTTP-2-与缓存机制革新.md)
+
 ## VERS
 
 - [PURL 与 VERS 实战中的现实挑战](blog/posts/2026-12-04-PURL-与-VERS-实战中的现实挑战.md)
@@ -5770,6 +5790,12 @@ title: 标签浏览
 
 - [PACE：用于快速 VLM 推理的统一压缩与提取范式](blog/posts/2026-08-29-PACE：用于快速 VLM 推理的统一压缩与提取范式.md)
 
+## VMOD
+
+- [Varnish 7.1 版本变更详解：废弃别名机制、实验性开关与平台支持升级](blog/posts/2026-12-17-Varnish-7.1-版本变更详解-废弃别名机制-实验性开关与平台支持升级.md)
+- [编写 Varnish Director：自定义负载均衡器与后端开发指南](blog/posts/2026-12-17-编写-Varnish-Director-自定义负载均衡器与后端开发指南.md)
+- [Varnish 7.0 升级指南：PCRE2 迁移、内存调优与开发者接口变更](blog/posts/2026-12-17-Varnish-7.0-升级指南-PCRE2-迁移-内存调优与开发者接口变更.md)
+
 ## VQ-Bench
 
 - [迷失在发声中：将声音质量变异作为语音基础模型评估维度](blog/posts/2026-08-18-迷失在发声中：将声音质量变异作为语音基础模型评估维度.md)
@@ -5781,6 +5807,10 @@ title: 标签浏览
 ## VQ-bench
 
 - [VQ-bench：可组合式矢量量化框架与评测基准](blog/posts/2026-09-18-VQ-bench-可组合式矢量量化框架与评测基准.md)
+
+## VSM
+
+- [VSM 深度解析：Varnish 共享内存日志与统计机制](blog/posts/2026-12-17-VSM-深度解析-Varnish-共享内存日志与统计机制.md)
 
 ## VTC-Bench
 
@@ -5797,6 +5827,15 @@ title: 标签浏览
 ## Vamana
 
 - [伪装成对数的幂律：探究基于图的向量搜索的可扩展性](blog/posts/2026-09-04-伪装成对数的幂律：探究基于图的向量搜索的可扩展性.md)
+
+## Varnish
+
+- [Varnish 7.5 版本变更详解：HTTP/2 安全加固与 VCL 全面增强](blog/posts/2026-12-17-Varnish-7.5-版本变更详解-HTTP-2-安全加固与-VCL-全面增强.md)
+- [Varnish 7.1 版本变更详解：废弃别名机制、实验性开关与平台支持升级](blog/posts/2026-12-17-Varnish-7.1-版本变更详解-废弃别名机制-实验性开关与平台支持升级.md)
+- [编写 Varnish Director：自定义负载均衡器与后端开发指南](blog/posts/2026-12-17-编写-Varnish-Director-自定义负载均衡器与后端开发指南.md)
+- [VSM 深度解析：Varnish 共享内存日志与统计机制](blog/posts/2026-12-17-VSM-深度解析-Varnish-共享内存日志与统计机制.md)
+- [Varnish 7.0 升级指南：PCRE2 迁移、内存调优与开发者接口变更](blog/posts/2026-12-17-Varnish-7.0-升级指南-PCRE2-迁移-内存调优与开发者接口变更.md)
+- [Varnish 5.0 版本变更详解：多 VCL 路由、实验性 HTTP/2 与缓存机制革新](blog/posts/2026-12-17-Varnish-5.0-版本变更详解-多-VCL-路由-实验性-HTTP-2-与缓存机制革新.md)
 
 ## Vera CPU
 
@@ -6221,10 +6260,15 @@ title: 标签浏览
 - [冷门但强大的 systemd 黑科技：专为自主 AI 智能体与脚本设计的进程管理指南](blog/posts/2026-10-25-冷门但强大的-systemd-黑科技-专为自主-AI-智能体与脚本设计的进程管理指南.md)
 - [Ubuntu 26.04 将 /tmp 默认挂载为 tmpfs 带来的困扰与解析](blog/posts/2026-10-31-Ubuntu-2604-将-tmp-默认挂载为-tmpfs-带来的困扰与解析.md)
 - [“霸凌”真管用：用 systemd slices 管住 Chrome 和 VS Code 的内存狂飙](blog/posts/2026-12-15-霸凌真管用-用-systemd-slices-管住-Chrome-和-VS-Code-的内存狂飙.md)
+- [Varnish 7.1 版本变更详解：废弃别名机制、实验性开关与平台支持升级](blog/posts/2026-12-17-Varnish-7.1-版本变更详解-废弃别名机制-实验性开关与平台支持升级.md)
 
 ## terms.txt
 
 - [terms.txt：面向智能体网络访问的知情同意与补偿协议](blog/posts/2026-09-13-terms-txt-面向智能体网络访问的知情同意与补偿协议.md)
+
+## tokenizers
+
+- [tokenizers v1.0.0 正式发布：提速高达 50 倍、高精度对齐且随处可部署](blog/posts/2026-12-17-tokenizers-v1.0.0-正式发布-提速高达-50-倍-高精度对齐且随处可部署.md)
 
 ## torch.compile
 
@@ -6274,6 +6318,10 @@ title: 标签浏览
 ## 一致性协议
 
 - [FIDES：大模型生成交易策略的一致性协议](blog/posts/2026-08-26-FIDES：大模型生成交易策略的一致性协议.md)
+
+## 一致性哈希
+
+- [Varnish 5.0 版本变更详解：多 VCL 路由、实验性 HTTP/2 与缓存机制革新](blog/posts/2026-12-17-Varnish-5.0-版本变更详解-多-VCL-路由-实验性-HTTP-2-与缓存机制革新.md)
 
 ## 一阶逻辑
 
@@ -8282,6 +8330,10 @@ title: 标签浏览
 
 - [能力不等于倾向：测量公民大模型智能体中抗压协作行为](blog/posts/2026-08-12-能力不等于倾向：测量公民大模型智能体中抗压协作行为.md)
 
+## 共享内存
+
+- [VSM 深度解析：Varnish 共享内存日志与统计机制](blog/posts/2026-12-17-VSM-深度解析-Varnish-共享内存日志与统计机制.md)
+
 ## 共同演化
 
 - [CoMAP：用于大语言模型智能体的世界模型与智能体策略共同演化框架](blog/posts/2026-09-05-CoMAP：用于大语言模型智能体的世界模型与智能体策略共同演化框架.md)
@@ -8857,6 +8909,7 @@ title: 标签浏览
 ## 分词器
 
 - [超越每字母两字节：西里尔文 AI 系统中的分词开销](blog/posts/2026-08-26-超越每字母两字节：西里尔文 AI 系统中的分词开销.md)
+- [tokenizers v1.0.0 正式发布：提速高达 50 倍、高精度对齐且随处可部署](blog/posts/2026-12-17-tokenizers-v1.0.0-正式发布-提速高达-50-倍-高精度对齐且随处可部署.md)
 
 ## 分词算法
 
@@ -9306,6 +9359,10 @@ title: 标签浏览
 ## 医疗诊断
 
 - [MACD：面向大语言模型的自学习知识多智能体临床诊断框架](blog/posts/2026-08-26-MACD：面向大语言模型的自学习知识多智能体临床诊断框架.md)
+
+## 升级指南
+
+- [Varnish 7.0 升级指南：PCRE2 迁移、内存调优与开发者接口变更](blog/posts/2026-12-17-Varnish-7.0-升级指南-PCRE2-迁移-内存调优与开发者接口变更.md)
 
 ## 半导体制造
 
@@ -9995,6 +10052,7 @@ title: 标签浏览
 ## 后端开发
 
 - [Supabase Edge Functions 重磅更新：引入后台任务、临时存储与 WebSocket 支持](blog/posts/2026-08-13-Supabase Edge Functions 重磅更新：引入后台任务、临时存储与 WebSocket 支持.md)
+- [编写 Varnish Director：自定义负载均衡器与后端开发指南](blog/posts/2026-12-17-编写-Varnish-Director-自定义负载均衡器与后端开发指南.md)
 
 ## 后端架构
 
@@ -12985,6 +13043,10 @@ title: 标签浏览
 
 - [用于家禽养殖福利约束控制的混合边缘云数字孪生系统](blog/posts/2026-08-25-用于家禽养殖福利约束控制的混合边缘云数字孪生系统.md)
 
+## 容器化
+
+- [VSM 深度解析：Varnish 共享内存日志与统计机制](blog/posts/2026-12-17-VSM-深度解析-Varnish-共享内存日志与统计机制.md)
+
 ## 容器安全
 
 - [你应该使用无根容器（Rootless Containers）](blog/posts/2026-09-04-你应该使用无根容器（Rootless Containers）.md)
@@ -13589,6 +13651,7 @@ title: 标签浏览
 ## 工程实践
 
 - [PR 数量每 45 天翻一倍：Anthropic 如何让代码审查跟上脚步](blog/posts/2026-12-10-PR-数量每-45-天翻一倍-Anthropic-如何让代码审查跟上脚步.md)
+- [重塑 Claude Code 最佳实践](blog/posts/2026-12-17-重塑-Claude-Code-最佳实践.md)
 
 ## 工艺工程
 
@@ -14764,6 +14827,8 @@ title: 标签浏览
 - [浮点数打印与解析亦可兼得极简与极致速度](blog/posts/2026-11-06-浮点数打印与解析亦可兼得极简与极致速度.md)
 - [Opus 5.5 与 Fable 5.2 实战：借助 AI 智能体将过度优化的 Rust 代码推向硬件极限](blog/posts/2026-11-28-Opus-5.5-与-Fable-5.2-极致优化-Rust-代码实战.md)
 - [在 Transformers.js 中体验提议中的跨域存储 API](blog/posts/2026-08-07-在 Transformers.js 中体验提议中的跨域存储 API.md)
+- [tokenizers v1.0.0 正式发布：提速高达 50 倍、高精度对齐且随处可部署](blog/posts/2026-12-17-tokenizers-v1.0.0-正式发布-提速高达-50-倍-高精度对齐且随处可部署.md)
+- [Varnish 7.0 升级指南：PCRE2 迁移、内存调优与开发者接口变更](blog/posts/2026-12-17-Varnish-7.0-升级指南-PCRE2-迁移-内存调优与开发者接口变更.md)
 
 ## 性能分析
 
@@ -19405,6 +19470,7 @@ title: 标签浏览
 ## 沙盒安全
 
 - [扩展托管智能体：解耦大脑与双手的操作系统级架构演进](blog/posts/2026-10-08-扩展托管智能体-解耦大脑与双手的操作系统级架构演进.md)
+- [重塑 Claude Code 最佳实践](blog/posts/2026-12-17-重塑-Claude-Code-最佳实践.md)
 
 ## 沙盒机制
 
@@ -22946,6 +23012,7 @@ title: 标签浏览
 - [构建全天候 AI 智能体：驱动持久自主运行的五大核心原语](blog/posts/2026-11-15-构建全天候-AI-智能体-驱动持久自主运行的五大核心原语.md)
 - [废除 Lock Poisoning：Rust 并发编程的反思与演进](blog/posts/2026-11-26-废除-Lock-Poisoning-锁中毒机制-Rust-并发编程的反思.md)
 - [始终温热：彻底消除冷启动的磁盘缓存机制](blog/posts/2026-12-16-始终温热-彻底消除冷启动的磁盘缓存机制.md)
+- [VSM 深度解析：Varnish 共享内存日志与统计机制](blog/posts/2026-12-17-VSM-深度解析-Varnish-共享内存日志与统计机制.md)
 
 ## 系统演示
 
@@ -23457,9 +23524,18 @@ title: 标签浏览
 
 - [当智能体上下文过时失效：易变环境下的上下文不连贯性与 Concord 同步框架](blog/posts/2026-10-08-当智能体上下文过时失效-易变环境下的上下文不连贯性与-Concord-同步框架.md)
 
+## 缓存服务器
+
+- [Varnish 7.5 版本变更详解：HTTP/2 安全加固与 VCL 全面增强](blog/posts/2026-12-17-Varnish-7.5-版本变更详解-HTTP-2-安全加固与-VCL-全面增强.md)
+- [Varnish 7.1 版本变更详解：废弃别名机制、实验性开关与平台支持升级](blog/posts/2026-12-17-Varnish-7.1-版本变更详解-废弃别名机制-实验性开关与平台支持升级.md)
+
 ## 缓存机制
 
 - [CacheSpec：在大语言模型中为小模型寻找最佳平衡点](blog/posts/2026-08-26-CacheSpec：在大语言模型中为小模型寻找最佳平衡点.md)
+
+## 缓存架构
+
+- [Varnish 5.0 版本变更详解：多 VCL 路由、实验性 HTTP/2 与缓存机制革新](blog/posts/2026-12-17-Varnish-5.0-版本变更详解-多-VCL-路由-实验性-HTTP-2-与缓存机制革新.md)
 
 ## 缓存编排
 
@@ -23638,6 +23714,7 @@ title: 标签浏览
 - [SENTINEL-RL：将拓扑推理从安全运营中心（SOC）的LLM智能体中剥离](blog/posts/2026-09-05-SENTINEL-RL：将拓扑推理从安全运营中心（SOC）的LLM智能体中剥离.md)
 - [我早已拥有 OpenSSH：不用交互式终端的十种硬核玩法](blog/posts/2026-12-15-我早已拥有-OpenSSH-不用交互式终端的十种硬核玩法.md)
 - [动态奇异机编程：用推理模型实时驱动堆破坏漏洞利用](blog/posts/2026-12-16-动态奇异机编程-用推理模型实时驱动堆破坏漏洞利用.md)
+- [Varnish 7.5 版本变更详解：HTTP/2 安全加固与 VCL 全面增强](blog/posts/2026-12-17-Varnish-7.5-版本变更详解-HTTP-2-安全加固与-VCL-全面增强.md)
 
 ## 网络排查
 
@@ -23985,6 +24062,7 @@ title: 标签浏览
 - [GUIDE：企业级文档到工件生成的受控统一智能框架](blog/posts/2026-08-14-GUIDE：企业级文档到工件生成的受控统一智能框架.md)
 - [AutoLR：实现工业级推荐系统中从研究到上线评审的自动化](blog/posts/2026-09-08-AutoLR：实现工业级推荐系统中从研究到上线评审的自动化.md)
 - [为每项任务量身定制 Harness：Claude Code 中的动态工作流实战](blog/posts/2026-10-08-为每项任务量身定制-Harness-Claude-Code-中的动态工作流实战.md)
+- [重塑 Claude Code 最佳实践](blog/posts/2026-12-17-重塑-Claude-Code-最佳实践.md)
 
 ## 自动化工程
 
@@ -26556,6 +26634,7 @@ title: 标签浏览
 - [TEMPO：面向内存与计算受限场景的专家并行负载均衡调度器](blog/posts/2026-08-18-TEMPO：面向内存与计算受限场景的专家并行负载均衡调度器.md)
 - [负载均衡走向极端：过度离散混合专家模型中的专家剪枝专家洞察](blog/posts/2026-09-08-负载均衡走向极端：过度离散混合专家模型中的专家剪枝专家洞察.md)
 - [路由器先验偏置：在 MoE 后训练中保持基础路由结构](blog/posts/2026-09-10-路由器先验偏置：在 MoE 后训练中保持基础路由结构.md)
+- [编写 Varnish Director：自定义负载均衡器与后端开发指南](blog/posts/2026-12-17-编写-Varnish-Director-自定义负载均衡器与后端开发指南.md)
 
 ## 负阻现象
 
