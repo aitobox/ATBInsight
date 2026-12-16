@@ -1,0 +1,913 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-17-Varnish-7.5-%E7%89%88%E6%9C%AC%E5%8F%98%E6%9B%B4%E8%AF%A6%E8%A7%A3-HTTP-2-%E5%AE%89%E5%85%A8%E5%8A%A0%E5%9B%BA%E4%B8%8E-VCL-%E5%85%A8%E9%9D%A2%E5%A2%9E%E5%BC%BA/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>Varnish 7.5 版本变更详解：HTTP/2 安全加固与 VCL 全面增强 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#varnish-75-http2-vcl" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Varnish 7.5 版本变更详解：HTTP/2 安全加固与 VCL 全面增强
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="varnish-75-http2-vcl">Varnish 7.5 版本变更详解：HTTP/2 安全加固与 VCL 全面增强</h1>
+<blockquote>
+<h1 id="changes-in-varnish-75">Changes in Varnish 7.5</h1>
+</blockquote>
+<h3 id="_1">文章背景与核心概要</h3>
+<p>作为互联网高并发架构中最核心的 HTTP 反向代理与缓存加速器之一，Varnish Cache 的每一次大版本迭代都直接关系到大规模 Web 服务的稳定性与安全防线。面对近年来席卷全球的 HTTP/2 协议级拒绝服务攻击，Varnish 7.5 不仅系统性地落地了针对两大高危漏洞的防御机制，还让超时配置全面支持“永不超时 (never)”语义，并理顺了位参数的 JSON 序列化输出。同时，本次更新对边缘端包含 (Edge Side Includes, ESI) 的错误处理策略进行了关键回调，并在 VCL 配置语言、日志观测、统计指标及自动化测试工具链上带来了一系列实用增强。</p>
+<hr />
+<p>Varnish 7.5 针对 HTTP/2 漏洞 (CVE-2023-44487 和 CVE-2024-30156) 引入了关键的安全缓解措施，新增了将超时时间设为 <code>never</code> (永不超时) 的能力，改进了位参数 (Bits Parameter) 在一致性检查中的处理方式，调整了 ESI 边缘端包含的错误处理行为，并在 Varnish 配置语言 (Varnish Configuration Language, VCL) 变量、日志记录、统计指标以及测试工具等方面带来了大量增强。</p>
+<blockquote>
+<p>💬 [原文引用 / Original Quote]:
+<strong>Summary:</strong> Varnish 7.5 introduces crucial security mitigations for HTTP/2 vulnerabilities (CVE-2023-44487 and CVE-2024-30156), adds the ability to set timeouts to "never", improves bit parameter handling for consistency checks, updates ESI error handling behavior, and brings numerous enhancements across VCL variables, logging, stats, and testing tools.</p>
+</blockquote>
+<p>如需了解如何将现有的 Varnish 部署升级至新版本，请参阅 <a href="/docs/_index/upgrading-7.5/#whatsnew-upgrading-7-5">Upgrading to Varnish 7.5</a>。</p>
+<blockquote>
+<p>For information about updating your current Varnish deployment to the new version, see <a href="/docs/_index/upgrading-7.5/#whatsnew-upgrading-7-5">Upgrading to Varnish 7.5</a>.</p>
+</blockquote>
+<p>关于 Varnish 变更的更详细技术说明，以及已修复问题和已合并拉取请求 (Pull Request) 的链接，可查阅完整的 <a href="https://github.com/varnish/varnish/blob/main/doc/changes.rst">change log</a>。</p>
+<blockquote>
+<p>A more detailed and technical account of changes in Varnish, with links to fixed issues and merged pull requests, can be found in the <a href="https://github.com/varnish/varnish/blob/main/doc/changes.rst">change log</a>.</p>
+</blockquote>
+<hr />
+<h2 id="_2">安全更新</h2>
+<blockquote>
+<h2 id="security">Security</h2>
+</blockquote>
+<h3 id="cve-2023-44487">CVE-2023-44487</h3>
+<blockquote>
+<h3 id="cve-2023-44487_1">CVE-2023-44487</h3>
+</blockquote>
+<p>该漏洞也被称为 HTTP/2 快速重置攻击 (HTTP/2 Rapid Reset Attack)，或 <a href="https://varnish-cache.org/security/VSV00013.html">VSV 13</a>。自 Varnish Cache 7.4.0 起，官方引入了两项缓解措施来应对这一漏洞：第一项用于检测并阻断快速重置攻击，第二项则会在 HTTP/2 请求不再处于打开状态 (例如流被重置、客户端断开连接等情况) 时，立即中断该请求的处理流程。</p>
+<blockquote>
+<p>Also known as the HTTP/2 Rapid Reset Attack, or <a href="https://varnish-cache.org/security/VSV00013.html">VSV 13</a>, this vulnerability is addressed with two mitigations introduced since Varnish Cache 7.4.0. The first detects and stops Rapid Reset attacks, and the second interrupts the processing of HTTP/2 requests that are no longer open (stream reset, client disconnected, etc.).</p>
+</blockquote>
+<h3 id="cve-2024-30156">CVE-2024-30156</h3>
+<blockquote>
+<h3 id="cve-2024-30156_1">CVE-2024-30156</h3>
+</blockquote>
+<p>在“快速重置”风波余波未平之际，另一种拒绝服务攻击 (Denial of Service, DoS) 向量也获得了 CVE 编号。<a href="https://varnish-cache.org/security/VSV00014.html">VSV 14</a> 被称为 HTTP/2 破窗攻击 (HTTP/2 Broke Window Attack)，攻击者可以通过不向 HTTP/2 流 (Stream) 的流控窗口补充信用额度，迫使服务器陷入停滞状态。</p>
+<blockquote>
+<p>Another denial of service attack vector received a CVE number in the aftermath of the Rapid Reset debacle. <a href="https://varnish-cache.org/security/VSV00014.html">VSV 14</a>, called the HTTP/2 Broke Window attack, gives clients the ability to stall a server by not crediting the control flow window of HTTP/2 streams.</p>
+</blockquote>
+<hr />
+<h2 id="varnishd">核心守护进程 varnishd</h2>
+<blockquote>
+<h2 id="varnishd_1">varnishd</h2>
+</blockquote>
+<h3 id="_3">参数调整</h3>
+<blockquote>
+<h3 id="parameters">Parameters</h3>
+</blockquote>
+<ul>
+<li><code>cli_limit</code> 的默认值从 48KB 提高至 64KB，以避免在常规使用场景下 <code>param.show -j</code> 的输出结果被截断。</li>
+<li>新增 <code>pipe_task_deadline</code> 参数，用于指定管道传输 (Pipe) 事务的最大持续时间。其默认值为特殊值 <code>never</code>，以便与此前没有该项超时限制的行为保持一致：</li>
+</ul>
+<blockquote>
+<ul>
+<li>The default value of <code>cli_limit</code> has been increased from 48KB to 64KB to avoid truncating the <code>param.show -j</code> output for common use cases.</li>
+<li>A new <code>pipe_task_deadline</code> parameter specifies the maximum duration of a pipe transaction. Its default value is the special value “never” to align with the former lack of such a timeout:</li>
+</ul>
+</blockquote>
+<div class="highlight"><pre><span></span><code># both equivalent for now
+param.set pipe_task_deadline never
+param.reset pipe_task_deadline
+</code></pre></div>
+<ul>
+<li>所有可禁用的超时参数现在均支持设为 <code>never</code>：</li>
+<li><code>between_bytes_timeout</code></li>
+<li><code>cli_timeout</code></li>
+<li><code>connect_timeout</code></li>
+<li><code>first_byte_timeout</code></li>
+<li><code>idle_send_timeout</code></li>
+<li><code>pipe_task_deadline</code></li>
+<li><code>pipe_timeout</code></li>
+<li><code>send_timeout</code></li>
+<li><code>startup_timeout</code></li>
+<li><a href="/docs/_index/varnishd/#varnishd-1">varnishd</a> 手册已为这些参数标明了 <code>timeout</code> 标识。</li>
+<li>新增以下参数用于应对 HTTP/2 快速重置攻击：</li>
+<li><code>h2_rapid_reset</code> (判定重置行为属于“快速”的时间阈值)</li>
+<li><code>h2_rapid_reset_limit</code> (每个周期内允许的最大快速重置次数)</li>
+<li><code>h2_rapid_reset_period</code> (用于追踪快速重置的滑动时间窗口周期)</li>
+<li>新增的 <code>h2_window_timeout</code> 参数定义了 HTTP/2 流在等待流控窗口更新时允许停滞发送的最长时间。没有任何可用窗口额度的流会被视为“破产 (broke)”；如果在新的超时时间触发时，所有流都处于耗尽状态，则整条连接将被判定为彻底破产 (bankrupt)。</li>
+<li>为 <code>feature</code> 参数新增了 <code>vcl_req_reset</code> 位标志。当 HTTP/2 流不再处于打开状态时，它会在 VCL 状态转换期间中断客户端请求任务。该操作的效果等同于执行 <code>return (fail);</code> 语句，能够显著节省服务器资源，但对于那些预期请求必须始终完整执行完毕的配置来说，可能会带来兼容性破坏。</li>
+</ul>
+<blockquote>
+<ul>
+<li>All timeout parameters that can be disabled now accept the “never” value:</li>
+<li><code>between_bytes_timeout</code></li>
+<li><code>cli_timeout</code></li>
+<li><code>connect_timeout</code></li>
+<li><code>first_byte_timeout</code></li>
+<li><code>idle_send_timeout</code></li>
+<li><code>pipe_task_deadline</code></li>
+<li><code>pipe_timeout</code></li>
+<li><code>send_timeout</code></li>
+<li><code>startup_timeout</code></li>
+<li>The <a href="/docs/_index/varnishd/#varnishd-1">varnishd</a> manual advertises the <code>timeout</code> flag for these parameters.</li>
+<li>The following parameters address the HTTP/2 Rapid Reset attack:</li>
+<li><code>h2_rapid_reset</code> (duration below which a reset is considered rapid)</li>
+<li><code>h2_rapid_reset_limit</code> (maximum number of rapid resets per period)</li>
+<li><code>h2_rapid_reset_period</code> (the sliding period to track rapid resets)</li>
+<li>The new <code>h2_window_timeout</code> parameter defines how long an HTTP/2 stream can stall its delivery waiting for a control flow window update. A stream without any credits is considered broke; if all streams are broke when the new timeout triggers, the entire connection is considered bankrupt.</li>
+<li>A new bit flag <code>vcl_req_reset</code> for the <code>feature</code> parameter interrupts client request tasks during VCL transitions when an HTTP/2 stream is no longer open. The result is equivalent to a <code>return (fail);</code> statement and can save significant server resources, though it may break setups expecting requests to always be fully processed.</li>
+</ul>
+</blockquote>
+<h3 id="_4">位参数处理</h3>
+<blockquote>
+<h3 id="bits-parameters">Bits Parameters</h3>
+</blockquote>
+<p>在 Varnish 7.1.0 中，<code>param.set</code> 命令新增了 <code>-j</code> 选项，以便为更新后的参数输出与 <code>param.show -j</code> 一致的 JSON 格式结果。这一特性保障了一致性检查，并能准确捕获诸如浮点数或单位等格式细节。</p>
+<blockquote>
+<p>In Varnish 7.1.0, the <code>param.set</code> command gained a <code>-j</code> option to display the same JSON output as <code>param.show -j</code> for updated parameters. This ensures consistency checks and captures formats like floating-point values or units.</p>
+</blockquote>
+<p>然而，此前该机制在面对位参数时无法可靠工作：</p>
+<blockquote>
+<p>However, this previously did not work reliably with bits parameters:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code>$ varnishadm param.set -j feature +http2 | jq -r &#39;.[3].value&#39;
++http2,+validate_headers
+</code></pre></div>
+<p>为了弥补这一缺陷，位参数现在会以相对于“未设置任何位 (以 <code>none</code> 开头)”的绝对值形式展示：</p>
+<blockquote>
+<p>To fix this gap, bits parameters are now displayed as absolute values relative to no bits being set (starting with <code>none</code>):</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code># atomically update and capture feature flags
+$ varnishadm param.set -j feature +http2 | jq -r &#39;.[3].value&#39;
+none,+http2,+validate_headers
+
+# successful attempt at restoring the captured value
+$ varnishadm param.set -j feature none,+http2,+validate_headers | jq -r &#39;.[3].value&#39;
+none,+http2,+validate_headers
+</code></pre></div>
+<ul>
+<li><code>vsl_mask</code> 是唯一的例外情况，它表示为相对于 <code>all</code> 值的清除位掩码：</li>
+</ul>
+<blockquote>
+<ul>
+<li><code>vsl_mask</code> is the notable exception, expressed as bits cleared relative to an <code>all</code> value:</li>
+</ul>
+</blockquote>
+<div class="highlight"><pre><span></span><code>$ varnishadm param.set -j vsl_mask all,-Debug | jq -r &#39;.[3].value&#39;
+all,-Debug
+</code></pre></div>
+<ul>
+<li>位参数的特殊值 <code>default</code> 已被弃用，请改用 <code>param.reset</code>。</li>
+</ul>
+<blockquote>
+<ul>
+<li>The special value <code>default</code> for bits parameters is deprecated in favor of <code>param.reset</code>.</li>
+</ul>
+</blockquote>
+<h3 id="varnishd_2">varnishd 的其他变更</h3>
+<blockquote>
+<h3 id="other-changes-in-varnishd">Other Changes in varnishd</h3>
+</blockquote>
+<ul>
+<li>通过 <code>-I</code> 选项指定的命令行接口 (Command Line Interface, CLI) 脚本现在必须以换行符结尾，否则 <code>varnishd</code> 将启动失败。</li>
+</ul>
+<blockquote>
+<ul>
+<li>The CLI script specified with the <code>-I</code> option must now end with a newline character, or <code>varnishd</code> will fail to start.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="vcl">VCL 变更</h2>
+<blockquote>
+<h2 id="changes-to-vcl">Changes to VCL</h2>
+</blockquote>
+<h3 id="vcl_1">VCL 变量</h3>
+<blockquote>
+<h3 id="vcl-variables">VCL Variables</h3>
+</blockquote>
+<ul>
+<li>在 <code>vcl_pipe</code> 子例程中新增了 <code>bereq.task_deadline</code> 变量，用于覆盖 <code>pipe_task_deadline</code> 参数。</li>
+<li>所有可在 VCL 中覆盖的超时变量现在也都支持取消设置 (unset)：</li>
+<li><code>bereq.between_bytes_timeout</code></li>
+<li><code>bereq.connect_timeout</code></li>
+<li><code>bereq.first_byte_timeout</code></li>
+<li><code>bereq.task_deadline</code></li>
+<li><code>sess.idle_send_timeout</code></li>
+<li><code>sess.send_timeout</code></li>
+<li><code>sess.timeout_idle</code></li>
+<li><code>sess.timeout_linger</code></li>
+<li>取消设置的超时变量将回退并返回其底层的参数值。如果某个超时参数被设置为 <code>never</code>，那么它在 VCL 中会被上限封顶为最大十进制数值 (<code>999999999999.999</code>)。</li>
+</ul>
+<blockquote>
+<ul>
+<li>A new <code>bereq.task_deadline</code> variable is available in <code>vcl_pipe</code> to override the <code>pipe_task_deadline</code> parameter.</li>
+<li>All timeouts that can be overridden in VCL can now also be unset:</li>
+<li><code>bereq.between_bytes_timeout</code></li>
+<li><code>bereq.connect_timeout</code></li>
+<li><code>bereq.first_byte_timeout</code></li>
+<li><code>bereq.task_deadline</code></li>
+<li><code>sess.idle_send_timeout</code></li>
+<li><code>sess.send_timeout</code></li>
+<li><code>sess.timeout_idle</code></li>
+<li><code>sess.timeout_linger</code></li>
+<li>Unset timeouts return the underlying parameter value. If a timeout parameter was set to “never”, it is capped in VCL to the maximum decimal number (<code>999999999999.999</code>).</li>
+</ul>
+</blockquote>
+<h3 id="esi">ESI 边缘端包含</h3>
+<blockquote>
+<h3 id="esi_1">ESI</h3>
+</blockquote>
+<ul>
+<li>7.3.0 版本引入的 ESI 错误处理行为 (即仅当状态码为 200 和 204 时才视片段有效) 现已回退至 Varnish 传统的处理方式，同时进一步明确了 <code>esi_include_onerror</code> 特性标志的语义：</li>
+<li>默认情况下，无论是否发生错误，系统始终会包含 ESI 片段。</li>
+<li>启用 <code>esi_include_onerror</code> 特性标志后，将开始解析 <code>&lt;esi:include&gt;</code> 标签中的 <code>onerror</code> 属性。</li>
+<li>设置 <code>onerror="continue"</code> 可以让父请求在子请求失败后继续完成内容交付。</li>
+<li>当子请求禁用了流式传输 (Streaming) 时，系统将遵循 ESI 规范的要求直接忽略该片段。</li>
+</ul>
+<blockquote>
+<ul>
+<li>The ESI error handling behavior introduced in 7.3.0 (where fragments were only valid for 200 and 204 status codes) has been reverted to traditional Varnish handling, and the <code>esi_include_onerror</code> feature flag has been clarified:</li>
+<li>By default, fragments are always included, even errors.</li>
+<li>The <code>esi_include_onerror</code> feature flag enables processing of the <code>onerror</code> attribute of the <code>&lt;esi:include&gt;</code> tag.</li>
+<li><code>onerror="continue"</code> allows a parent request to resume delivery after a sub-request fails.</li>
+<li>When streaming is disabled for the sub-request, the ESI fragment is omitted as mandated by the ESI specification.</li>
+</ul>
+</blockquote>
+<p>详情请参阅 <a href="../../users-guide/esi/#users-guide-esi">Content composition with Edge Side Includes</a>。</p>
+<blockquote>
+<p>See <a href="../../users-guide/esi/#users-guide-esi">Content composition with Edge Side Includes</a> for details.</p>
+</blockquote>
+<h3 id="vcl_2">VCL 的其他变更</h3>
+<blockquote>
+<h3 id="other-changes-to-vcl">Other Changes to VCL</h3>
+</blockquote>
+<ul>
+<li>为访问控制列表 (Access Control List, ACL) 新增的 <code>+fold</code> 标志能够将相邻子网合并，并自动优化剔除被更大网段完全包含的冗余子网。</li>
+</ul>
+<blockquote>
+<ul>
+<li>The new <code>+fold</code> flag for ACLs merges adjacent subnets together and optimizes out redundant all-encompassing subnets.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="vmod">VMOD 模块</h2>
+<blockquote>
+<h2 id="vmods">VMODs</h2>
+</blockquote>
+<ul>
+<li>新增的 <a href="/docs/_index/vmod_h2/#vmod-h2-3">VMOD h2 - Module to control the built-in HTTP2 transport</a> 支持按会话粒度覆盖 <code>h2_rapid_reset*</code> 系列参数。</li>
+</ul>
+<blockquote>
+<ul>
+<li>A new <a href="/docs/_index/vmod_h2/#vmod-h2-3">VMOD h2 - Module to control the built-in HTTP2 transport</a> can override <code>h2_rapid_reset*</code> parameters on a per-session basis.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="varnishlog">varnishlog 日志工具</h2>
+<blockquote>
+<h2 id="varnishlog_1">varnishlog</h2>
+</blockquote>
+<ul>
+<li><code>SessClose</code> 日志记录现在可能包含 <code>RAPID_RESET</code> 关闭原因。</li>
+<li>当启用 <code>vcl_req_reset</code> 特性标志时，被中断的客户端请求会记录一条 <code>Reset</code> 时间戳及 408 响应状态码。</li>
+<li><code>BackendClose</code> 的原因字段现在直接显示原因标签 (例如 <code>RX_TIMEOUT</code>)，而不再显示冗长的描述文本。</li>
+<li>由于输出过于繁琐，<code>ExpKill</code> 标签现在默认处于屏蔽状态。</li>
+<li>新增 <code>EXP_Removed</code>、<code>EXP_Inspect</code> (由原 <code>EXP_expire</code> 更名而来) 以及 <code>VBF_Superseded</code> 日志条目，以提升缓存状态排查与对象替换波动分析的效率。</li>
+</ul>
+<blockquote>
+<ul>
+<li>The <code>SessClose</code> record may contain the <code>RAPID_RESET</code> reason.</li>
+<li>When the <code>feature</code> flag <code>vcl_req_reset</code> is raised, an interrupted client logs a <code>Reset</code> timestamp and a 408 response status code.</li>
+<li><code>BackendClose</code> reason fields now show the reason tag (e.g., <code>RX_TIMEOUT</code>) instead of its description.</li>
+<li>The <code>ExpKill</code> tag is now masked by default due to its verbosity.</li>
+<li>Added <code>EXP_Removed</code>, <code>EXP_Inspect</code> (renamed from <code>EXP_expire</code>), and <code>VBF_Superseded</code> log entries to improve cache inspection and churn analysis.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="varnishncsa">varnishncsa 日志格式化工具</h2>
+<blockquote>
+<h2 id="varnishncsa_1">varnishncsa</h2>
+</blockquote>
+<ul>
+<li>新增自定义格式占位符 <code>%{Varnish:default_format}x</code>，它会直接展开为默认输出格式，从而简化日志格式扩展：</li>
+</ul>
+<blockquote>
+<ul>
+<li>A new custom format <code>%{Varnish:default_format}x</code> expands to the default output format, simplifying enhancements:</li>
+</ul>
+</blockquote>
+<div class="highlight"><pre><span></span><code>varnishncsa -F &quot;%{Varnish:default_format}x %{Varnish:handling}x&quot;
+</code></pre></div>
+<hr />
+<h2 id="varnishstat">varnishstat 统计工具</h2>
+<blockquote>
+<h2 id="varnishstat_1">varnishstat</h2>
+</blockquote>
+<ul>
+<li><code>MAIN.sc_rapid_reset</code>：统计因超出快速重置限制而被关闭的 HTTP/2 连接数。</li>
+<li><code>MAIN.sc_bankrupt</code>：统计因所有流耗尽窗口额度且触发 <code>h2_window_timeout</code> 而被关闭的 HTTP/2 连接数。</li>
+<li><code>MAIN.req_reset</code>：统计在 <code>vcl_req_reset</code> 标志下因 HTTP/2 流关闭而提前失败的客户端任务数。</li>
+<li><code>MAIN.n_superseded</code>：追踪作为现有缓存对象替代品而被插入的新对象数量。</li>
+</ul>
+<blockquote>
+<ul>
+<li><code>MAIN.sc_rapid_reset</code>: Counts HTTP/2 connections closed due to exceeding the rapid reset limit.</li>
+<li><code>MAIN.sc_bankrupt</code>: Counts HTTP/2 connections closed because all streams ran out of credits and <code>h2_window_timeout</code> triggered.</li>
+<li><code>MAIN.req_reset</code>: Counts client tasks prematurely failed due to closed HTTP/2 streams under the <code>vcl_req_reset</code> flag.</li>
+<li><code>MAIN.n_superseded</code>: Tracks how many objects are inserted as replacements for existing cache objects.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="varnishtest">varnishtest 测试工具</h2>
+<blockquote>
+<h2 id="varnishtest_1">varnishtest</h2>
+</blockquote>
+<ul>
+<li>当流编号无关紧要时，HTTP/2 流测试现在可以使用自动递增的 <code>next</code> 标识符：</li>
+</ul>
+<blockquote>
+<ul>
+<li>The automatic <code>next</code> identifier can be used for HTTP/2 streams when the stream number doesn't matter:</li>
+</ul>
+</blockquote>
+<div class="highlight"><pre><span></span><code>server s1 {
+       stream next {
+               rxreq
+               txresp
+       } -run
+} -start
+</code></pre></div>
+<ul>
+<li>VTC 测试脚本片段现在支持使用 <code>include</code> 命令引入其他文件：</li>
+</ul>
+<blockquote>
+<ul>
+<li>VTC fragments can now include other files using the <code>include</code> command:</li>
+</ul>
+</blockquote>
+<div class="highlight"><pre><span></span><code>include common-server.vtc common-varnish.vtc
+</code></pre></div>
+<hr />
+<h2 id="vmod_1">面向开发者与 VMOD 作者的变更</h2>
+<blockquote>
+<h2 id="changes-for-developers-and-vmod-authors">Changes for Developers and VMOD Authors</h2>
+</blockquote>
+<ul>
+<li><code>VSB_tofile()</code> 现已支持大于 <code>INT_MAX</code> 的 VSB 缓冲区，并具备容忍部分写入 (Partial Writes) 的能力。</li>
+<li><code>vtim_dur</code> 的语义发生了调整：<code>INFINITY</code> 表示永不超时，零值表示非阻塞 (或向上取整至 1 毫秒)，而负值则表示期限已过。</li>
+<li>新增用于转换 <code>vtim_dur</code> 的辅助函数：<code>VTIM_poll_tmo()</code> 和 <code>VTIM_timeval_sock()</code>。</li>
+<li><strong>API 破坏性变更：</strong> <code>struct vrt_backend</code> 结构体与 VMOD 锁类 (<code>Lck_CreateClass()</code>) 更新了超时与零值语义 (现在使用负值来代表未设置的参数)。</li>
+</ul>
+<blockquote>
+<ul>
+<li><code>VSB_tofile()</code> now supports VSBs larger than <code>INT_MAX</code> and tolerates partial writes.</li>
+<li>The semantics for <code>vtim_dur</code> changed: <code>INFINITY</code> means never timing out, zero indicates non-blocking (or rounds up to one millisecond), and negative values indicate an expired deadline.</li>
+<li>New helper functions convert <code>vtim_dur</code>: <code>VTIM_poll_tmo()</code> and <code>VTIM_timeval_sock()</code>.</li>
+<li><strong>API Breakage:</strong> <code>struct vrt_backend</code> and VMOD lock classes (<code>Lck_CreateClass()</code>) have updated timeout/zero-value semantics (negative values now represent unset parameters).</li>
+</ul>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">Varnish</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">HTTP/2</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">VCL</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">缓存服务器</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">网络安全</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>

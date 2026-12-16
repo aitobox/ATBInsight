@@ -5,6 +5,871 @@
     <link>https://insight.aitobox.com/</link>
     <description>AI Insight Pipeline &amp; Tech Blog</description>
     <item>
+      <title>重塑 Claude Code 最佳实践</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-17/重塑-Claude-Code-最佳实践/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-17/重塑-Claude-Code-最佳实践/</guid>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+      <description>随着 AI 模型从执行简短指令进化为能够持续数小时自主运行的智能体，使用 Claude Code 的核心最佳实践也发生了根本性转变。过去工程师紧盯终端、靠反复雕琢提示词和逐条手动审批来把控质量，如今已难以适应多会话并发、云端长时间后台运行的新常态。在这篇深度实战指南中，来自 Anthropic 的 Lydia Hallie 系统性地梳理了人机协作边界的迁移路径：把过去依赖人工“盯盘”的职责，重新分配给更聪明的模型、确定性的运行框架以及隔离安全的执行环境。全文围绕“指令引导、权限审批、质量校验、多会话编排”四大支柱展开，给出了从精简 `CLAUDE.md`、启用自动模式与拒绝规则、配置本地沙盒与云端环境，到搭建 Hook 校验、CI 护栏与多会话协调器的完整工程方案。
+
+---
+
+## 核心摘要
+
+&gt; ## Summary
+
+随着 AI 模型从执行简短的提示词 (Prompt) 演进为能够连续数小时自主运行的会话，Claude Code 的核心最佳实践已经发生了根本性的转变。传统的提示词工程不再是首要瓶颈，取而代之成为舞台主角的，是**环境配置、指令引导、权限边界、环境沙盒隔离、自动化校验以及多任务编排**。
+
+&gt; As AI models evolve from executing simple, short prompts to driving long-running, autonomous sessions lasting for hours, the core best practices for using Claude Code have fundamentally shifted. Traditional prompt engineering is no longer the primary bottleneck; instead, **setup, steering, permission boundaries, environment sandboxing, automated checks, and orchestration** take center stage. 
+
+由于开发者正越来越多地退出实时人工干预 (Out of the loop)，转而同时管理多个并发的云端会话，安全把关、结果验证与代码质量的职责必须由系统本身来接管。本指南将这一转型拆解为四大核心支柱：
+
+1. **指令引导 (Steering)**：精简冗余指令，充分发挥新一代模型的理解能力。
+2. **权限审批 (Approving)**：让自动模式 (Auto Mode) 和可靠的分类器接管常规操作，同时用拒绝规则 (Deny Rule) 守住不可逆操作的绝对安全底线。
+3. **质量校验 (Checking)**：建立可靠的测试、钩子 (Hook) 以及自动化持续集成 (CI) 工作流，确保代码质量过关。
+4. **多会话编排 (Orchestrating)**：借助云端环境、拉取请求 (Pull Request, PR) 审查流水线以及多会话协调器来成倍放大工程产出。
+
+&gt; Because developers are increasingly stepping out of the loop to manage multiple concurrent cloud sessions, systems must take over the responsibilities of safety, verification, and code quality. This guide breaks down this transition into four core pillars:
+&gt; 1. **Steering** (streamlining instructions and leveraging model capabilities).
+&gt; 2. **Approving** (letting Auto Mode and robust classification handle routine actions while using Deny rules for absolute safety).
+&gt; 3. **Checking** (establishing reliable tests, hooks, and automated CI workflows to guarantee code quality).
+&gt; 4. **Orchestrating** (scaling output via cloud environments, PR review pipelines, and multi-session coordinators).
+
+---
+
+## 引言
+
+&gt; ## Introduction
+
+今年以来，我们对 Claude Code 的最佳实践发生了翻天覆地的变化。过去，大家关注的重点都在[提示词本身](https://claude.com/resources/articles/best-practices-for-prompt-engineering)：你要绞尽脑汁确保用正确的方式向模型提问，并塞给它足够开展工作的上下文信息。
+
+&gt; Our best practices for Claude Code have shifted a lot this year. They used to be about [the prompt](https://claude.com/resources/articles/best-practices-for-prompt-engineering); you wanted to make sure that you were prompting the model in the right way, and giving it enough context to work with.
+
+而现在，重心已经全面转移到了[你的整体环境配置](https://claude.com/resources/articles/steering-claude-code-skills-hooks-rules-subagents-and-more)上。如今的模型非常擅长理解我们的真实意图，并且能够一口气连续运行好几个小时；因此，你现在最需要关心的，是如何确保这些长程会话以安全的方式运行，并最终交出能通过你亲自设定的验证标准的高质量代码。
+
+&gt; Now they're a lot more about [your setup](https://claude.com/resources/articles/steering-claude-code-skills-hooks-rules-subagents-and-more). Models have gotten really good at understanding our intent and running for hours at a time, so now you want to make sure that your long-running sessions run in a secure way and that you end up with high-quality code that passes your own verification.
+
+这篇文章既写给你，也写给 Claude。你可以直接把全文粘贴进你的会话里 (文中提供了一些可直接复制的示例提示词，[文末还有一个提示词](#give-claude-a-bigger-task)能帮你把整套配置一步到位搭好)，但我还是强烈建议你花点时间通读一遍。因为这套方案的很多细节都取决于你自己的项目和目标，弄明白每一块拼图为什么存在，会让你事半功倍。
+
+&gt; This article is for both you *and* Claude. You can just paste it into your session (there are example prompts you can copy directly, and [one at the end](#give-claude-a-bigger-task) that sets it all up!), but I'd love for you to spend some time reading it too. A lot of this depends on your own project and goals, so it really helps to know why each part is there.
+
+今年早些时候，一个典型的会话大概长这样：
+
+&gt; Earlier this year, sessions used to look a bit like this:
+
+&lt;figure class="art-fig art-video"&gt;&lt;div class="art-anim-box"&gt;&lt;video aria-label="A run from a start square to a goal, for the task auth.test.ts is failing, can you fix it? A Read just runs. The app asks to allow an Edit, the tests and another Edit, which the person allows, and git reset --hard, which the person denies. Then the run gets to the goal." class="art-anim" data-loop-delay="3000" height="814" muted="" playsinline="" poster="/media/9dd91a96cc9e647e6289a5dbb77f7c40aef5ab8703603bcc7d827080e41551ac.png" preload="none" src="/media/a48a58440ad395c7b5e969859ee29c7316a1cee518320a2dd3f3bf3a0193d95e.mp4" style="width:100%;height:auto" width="1312"&gt;&lt;/video&gt;&lt;img alt="A run from a start square to a goal, for the task auth.test.ts is failing, can you fix it? A Read just runs. The app asks to allow an Edit, the tests and another Edit, which the person allows, and git reset --hard, which the person denies. Then the run gets to the goal." class="art-anim-still" decoding="async" height="814" loading="lazy" src="/media/9dd91a96cc9e647e6289a5dbb77f7c40aef5ab8703603bcc7d827080e41551ac.png" style="width:100%;height:auto" width="1312"/&gt;&lt;/div&gt;&lt;figcaption class="cap"&gt;&lt;/figcaption&gt;&lt;/figure&gt;
+
+那时候我们用的是 Opus 4.5 这样的模型。以当时的标准来看，它已经非常出色，但跟今天比起来，它往往很早就停下来了。它习惯以短促的节奏一小步一小步推进，所以我们不得不频繁催促它“继续往下做”，时不时纠正它的方向、提醒它别漏掉细节，还会在 `CLAUDE.md` 文件里塞满各种 `IMPORTANT` 之类的大写警告。
+
+&gt; We'd use a model like Opus 4.5, which was a great model for its time, but compared to today it would stop a lot earlier. It would run in smaller bursts, so we'd have to keep reminding it to "keep going", correcting it, reminding it to do things, and adding things like IMPORTANT to our CLAUDE.md file.
+
+而且年初的时候还没有自动模式，所以我们几乎得手动审批每一次工具调用 (比如 `Edit` 或 `Bash`)。或者，你也可能图省事直接上了风险极高的 `--dangerously-skip-permissions`。但无论哪种方式，作为开发者的我们都深度参与在循环之中：因为指令是我们亲手写的，而且每一步操作都经过我们的审批，所以我们通常清楚地知道 Claude 在干什么。
+
+&gt; And auto mode didn't exist yet at the start of the year, so we were approving almost every tool call (like `Edit` or `Bash`) manually. Or maybe you were taking the riskier approach with `--dangerously-skip-permissions`. Either way, we as developers were very much in the loop: we usually knew what Claude was doing as we were writing the instructions and/or approving every step.
+
+但随着模型处理大型任务的能力越来越强，我们的会话形态也随之变了。如今，Claude Code 团队里的许多人都在同时并行运行多个会话，比如使用 [Projects](https://code.claude.com/docs/en/claude-projects) 或 [Claude Tag](https://claude.com/product/tag)。其中一些会话会在[云端](https://claude.dev/blog/claude-code-in-the-cloud/)连续跑上几个小时，一路自己验证工作成果；甚至我们还会让一个会话去协调、调度其他会话。
+
+&gt; But as these models got better at taking on bigger tasks, our sessions also changed. Today, a lot of us on the Claude Code team are running many sessions at the same time, for example with [Projects](https://code.claude.com/docs/en/claude-projects) or [Claude Tag](https://claude.com/product/tag). Some of them run [in the cloud](https://claude.dev/blog/claude-code-in-the-cloud/) for hours, verifying their own results along the way, and we even have sessions orchestrate other sessions.
+
+&lt;figure class="art-fig art-video"&gt;&lt;div class="art-anim-box"&gt;&lt;video aria-label="Eight places for a session, each in its own cloud environment. Five are already running and checking their own work. A person goes back and forth: starts a new one, reviews and merges one that is done, starts another in its place, and so on, while the rest keep running." class="art-anim" data-loop-delay="3000" height="798" muted="" playsinline="" poster="/media/89908f0add111f0cfd5eb296ef806f6ea55b7062b40eb2d23b96d0cc84880a27.png" preload="none" src="/media/90c24b78f0174b959503038690f9d16e74ece2e8453fec9733c64132c78178b3.mp4" style="width:100%;height:auto" width="1312"&gt;&lt;/video&gt;&lt;img alt="Eight places for a session, each in its own cloud environment. Five are already running and checking their own work. A person goes back and forth: starts a new one, reviews and merges one that is done, starts another in its place, and so on, while the rest keep running." class="art-anim-still" decoding="async" height="798" loading="lazy" src="/media/89908f0add111f0cfd5eb296ef806f6ea55b7062b40eb2d23b96d0cc84880a27.png" style="width:100%;height:auto" width="1312"/&gt;&lt;/div&gt;&lt;figcaption class="cap"&gt;&lt;/figcaption&gt;&lt;/figure&gt;
+
+于是，最佳实践自然也跟着更新换代了。过去的最佳实践默认我们始终守在终端前，亲自把握方向、审批命令、拦截危险操作、检查输出并手动启动任务；但面对动辄运行数小时的长程会话，在每一步都做到人工紧盯已经不再现实。随着模型能力越来越强，我们把更多工作交给了 Claude，但“引导、审批和校验”这三件事依然必须有人做。
+
+&gt; So naturally, the best practices changed as well. Whereas they used to assume we were in the loop to steer sessions, approve commands, say no, check the output, and start them, that's just no longer feasible at every step of these long-running sessions. As the models get better we hand more off to Claude, but the steering, approving and checking still has to happen.
+
+这意味着，凡是我们不再人工介入的环节，就必须有另一个角色顶上来接管职责。这个角色要么是**模型**本身，要么是**运行框架 (Harness)** (也就是 Claude Code 自身)，要么是它所处的**运行环境** (比如你的笔记本电脑、本地沙盒，或者云端虚拟机)。
+
+&gt; That means that everywhere we step out of the loop, something else has to take over. That's either the **model**, the **harness** (so Claude Code itself), or the **environment** it's running in (like your laptop, a sandbox, or a machine in the cloud).
+
+因此，当我们不再亲自审批每一条命令，并且同时开启成堆会话时，摆在面前就有两个核心问题：
+
+- 我们如何确保它写出来的代码依然保持高质量？
+- 最重要的是，如果这些会话要在无人看管的情况下连续运行几个小时，我们如何确保它运行得足够安全？
+
+&gt; So if we aren't in the loop to approve every command and we're running so many sessions at the same time, there are two questions:
+&gt; - How can we make sure that the code it's writing is still high-quality?
+&gt; - And most importantly, if these sessions are running for hours without our supervision, how can we make sure that it's running safely?
+
+接下来，我们就拿着过去那个老式会话作为对照样本，看看具体要改造哪些地方。整套方法分为四个部分：指令引导、权限审批、质量校验以及多会话编排。
+
+&gt; Let's go through that by taking this old session and seeing what we have to change. We'll do it in four parts: steering, approving, checking, and orchestrating.
+
+---
+
+## 移除不必要的指令
+
+&gt; ## Remove Unnecessary Instructions
+
+**第 1 部分 (共 4 部分)：指令引导**
+
+&gt; **Part 1 of 4: Steering**
+
+以前我们总是不停地叮嘱 Claude 该做什么，久而久之，`CLAUDE.md` 里就堆满了一大堆规矩。老模型确实经常需要这种“手把手”的提醒，但像 Opus 5.5 这样的新一代模型在领会意图方面要聪明得多。
+
+&gt; We used to keep telling Claude what to do, and a lot of that ended up in our CLAUDE.md. Older models often needed that, but newer models like Opus 5.5 are a lot better at understanding what you mean.
+
+如果你沿用了今年早些时候的最佳实践，你的 `CLAUDE.md` 文件里可能还留着不少 `IMPORTANT` 或 `NEVER DO THIS` 之类的强硬字眼。**如果你继续用以前那种力度去强推新模型，反而可能适得其反。**
+
+&gt; If you followed our best practices from earlier this year, you may still have things like IMPORTANT or NEVER DO THIS in your CLAUDE.md file. **If you keep pushing newer models as hard as before, it can even work against you.**
+
+举个例子，假设你的 `CLAUDE.md` 里写了一句 `IMPORTANT: always use the auth helper` (重要：务必使用认证辅助函数)。如今的模型已经不需要这种强压式指令了，而且这种写法实际上会让它们[跑偏方向](https://code.claude.com/docs/en/best-practices#what-you-can-stop-doing)。
+
+&gt; For example, let's say your CLAUDE.md has `IMPORTANT: always use the auth helper`. Today's models don't need that anymore, and it can actually make them [go off track](https://code.claude.com/docs/en/best-practices#what-you-can-stop-doing).
+
+&lt;figure class="art-fig art-video"&gt;&lt;div class="art-anim-box"&gt;&lt;video aria-label="A run toward a goal, with a CLAUDE.md of six lines. The line IMPORTANT: always use the auth helper sends the run off its line through billing.ts, search.ts and settings.ts. /doctor prompt-audit proposes taking out the lines for older models and a file that no longer exists, and rewording that one. Once that is applied three lines are left, and the run stays on its line." class="art-anim" data-loop-delay="3000" height="890" muted="" playsinline="" poster="/media/1dd875064ffe8167657999a045c06ce2a1e26445bacb3b6a1321a3614839157d.png" preload="none" src="/media/5fb348ce5a3f0bf23217fa3816083fd09b39ffef81133430bfe7d68a523ff3d4.mp4" style="width:100%;height:auto" width="1312"&gt;&lt;/video&gt;&lt;img alt="A run toward a goal, with a CLAUDE.md of six lines. The line IMPORTANT: always use the auth helper sends the run off its line through billing.ts, search.ts and settings.ts. /doctor prompt-audit proposes taking out the lines for older models and a file that no longer exists, and rewording that one. Once that is applied three lines are left, and the run stays on its line." class="art-anim-still" decoding="async" height="890" loading="lazy" src="/media/1dd875064ffe8167657999a045c06ce2a1e26445bacb3b6a1321a3614839157d.png" style="width:100%;height:auto" width="1312"/&gt;&lt;/div&gt;&lt;figcaption class="cap"&gt;&lt;/figcaption&gt;&lt;/figure&gt;
+
+结果就是，Claude 在你压根不需要的地方也强行套用了那个辅助函数。为了找出这类过时的指令，我们提供了一个命令叫 [`/doctor prompt-audit`](https://code.claude.com/docs/en/memory#audit-your-instruction-files)。它会对照你当前正在运行的模型，检查你的 `CLAUDE.md` 和技能文件 (Skills)，看看哪些规则已经不再被这个模型所需要。在得到你的明确确认之前，它不会擅自修改任何内容。
+
+&gt; So now Claude is using that helper in places where you never wanted it. To find outdated instructions like this one, we have a command called [`/doctor prompt-audit`](https://code.claude.com/docs/en/memory#audit-your-instruction-files). It checks your CLAUDE.md and skills against the model you're running it on, to see what that model no longer needs. It won't change anything until you tell it to.
+
+虽然每个项目的配置各有不同，但下面这些内容通常都可以放心删掉：
+
+&gt; Every setup is different, but this is what you can usually take out:
+
+| 建议移除的内容 | 原因 |
+| :--- | :--- |
+| 对代码结构的描述，例如文件夹目录说明 | Claude 本来就会自己读取代码，而手写描述很快就会过时 |
+| “仔细思考 (Think hard)”或“务必全面”之类的督促语 | 现在直接通过[思考深度级别 (Effort Level)](https://code.claude.com/docs/en/model-config#adjust-effort-level) 来调节即可 |
+| 全大写的 `IMPORTANT` 和 `MUST` | Claude 会把这些词过度泛化。保留规则本身，改用平实的普通句子来写就好 |
+| 手把手的分步操作指南 | 只要明确了目标，Claude 自己会挑选步骤。如果是发版这类固定流程，放进 Skill 更合适 |
+| 几个月前为某个历史失误打的补丁 | 那很可能是老模型犯的错，先去掉看看新模型还会不会犯 |
+| 任何能用工具检查的规范，比如代码格式化 | 配上 Linter 代码检查工具或 Hook 就能保证每次必检，应当优先用工具固化 |
+
+&gt; | What to remove | Why |
+&gt; |---|---|
+&gt; | Descriptions of your code, like the folder structure | Claude reads the code anyway, and your description gets out of date |
+&gt; | "Think hard" or "be thorough" | You set that with the [effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level) now |
+&gt; | IMPORTANT and MUST in all caps | Claude applies those too widely. Keep the rule, just write it as a normal sentence |
+&gt; | Step-by-step instructions | Claude can pick the steps if it knows the goal. A real procedure, like a release, fits better in a skill |
+&gt; | Fixes for a mistake from months ago | That was probably a different model, so see if it even comes back |
+&gt; | Anything a tool can check, like formatting | With a linter or a hook it happens every time, so set that up first |
+
+你的 `CLAUDE.md` 文件真正应该保留的，是那些 Claude 光看代码看不出来的信息——比如某个服务虽然还在使用某处遗留数据源，但代码里并没有直接引用它；又或者运行项目测试的精确命令是什么。至于技术栈是什么、去哪里找代码这类信息，统统可以删掉。
+
+&gt; Your CLAUDE.md file should really only include the things that Claude cannot see from your code, like a service that is still using the legacy source somewhere but it's not referenced directly in the code, or the exact command to run your tests. But everything else, like what stack you're using or where to look, can be removed.
+
+**动手试试：** 运行 `/context` 看看你的 `CLAUDE.md` 文件占用了多少上下文空间。这里也整理了[哪些信息真正值得告诉 Claude](https://code.claude.com/docs/en/best-practices#tell-claude-what-it-cant-see)。
+
+&gt; **Try it:** Run `/context` to see how much space your CLAUDE.md files take up. And here's [what's worth telling Claude](https://code.claude.com/docs/en/best-practices#tell-claude-what-it-cant-see).
+
+**具体改造步骤**
+
+1. 你可以先运行 `/doctor prompt-audit`，逐条审查它给出的精简建议。每当你切换到一个新模型时，都值得重新跑一次这个检查，因为老指令往往就是在模型升级后开始水土不服的。
+2. 对于决定保留下来的规则，告诉 Claude **为什么**要这么做会非常管用。比如写一句“在 API 路由中使用认证辅助函数，因为它会自动刷新过期的 Token”，这样模型自然就明白在不需要刷新 Token 的地方不用硬套这个函数。
+3. 写在 `CLAUDE.md` 里的“绝不”或“始终”，**最终是否遵守依然取决于模型自己**。所以如果某条底线绝对不能被打破，它就应该转化为一条拒绝规则、一个 Hook 或者一项 CI 检查。这三招我们后面都会详细讲到，不过现在你就可以先让 Claude 帮你梳理分类：
+
+&gt; **What to change**
+&gt; 1. You can start by running `/doctor prompt-audit` and going through the edits it proposes. It's worth doing this again whenever you move to a new model, since that's when your instructions get outdated.
+&gt; 2. For the rules you do keep, it helps to tell Claude *why*. Something like "use the auth helper in API routes, because it refreshes expired tokens" also tells it where it doesn't need that helper.
+&gt; 3. A never or always in your CLAUDE.md **is still up to the model**. So if it really can't be broken, it should be a deny rule, a hook or a CI check. We'll get to all three, but you can already let Claude sort them:
+
+```prompt
+我希望把项目里的硬性规定真正落地执行。请检查我所有的 CLAUDE.md 文件、rules、skills 以及 subagents，列出每一条硬性规则 (例如包含 never、always、must 或 don't 的句子)。
+针对每一条规则，告诉我它适合转化为拒绝规则 (deny rule)、Hook 还是 CI 检查，或者它确实需要灵活判断而应该继续保留在文档中。如果某条规则仅对特定 skill 或 subagent 生效，请特别指出，因为拒绝规则是全局生效的。同时请在 CLAUDE.md 中保留一句简洁平实的说明，因为自动模式和 Project 线程会读取它。目前先只给我整理这份清单即可。
+```
+
+```prompt
+I want to enforce my hard rules. Go through my CLAUDE.md files, rules, skills and subagents, and list every hard rule, like the lines that say never, always, must or don't.
+For each one, tell me if it could be a deny rule, a hook or a CI check, or if it needs judgment and should stay. If it only counts for one skill or subagent, say so, because a deny rule counts all the time. Keep one plain sentence in CLAUDE.md too, because auto mode and Project threads read it. Just give me the list for now.
+```
+
+---
+
+## 让自动模式接管命令审批
+
+&gt; ## Let Auto Mode Approve Commands
+
+**第 2 部分 (共 4 部分)：权限审批**
+
+&gt; **Part 2 of 4: Approving**
+
+今年早些时候，Claude Code 启动时默认处于**手动模式**，几乎每一次文件修改和命令执行都需要你亲自点头放行。不过从八月起，我们已经开始将[**自动模式 (Auto Mode)**](https://claude.com/resources/articles/auto-mode-default-in-claude-code)设为默认权限模式，你再也不用那么辛苦了。
+
+&gt; Earlier this year, Claude Code started in **manual mode**, where you had to approve nearly every edit and command. You no longer have to do that, since we started making [**auto mode**](https://claude.com/resources/articles/auto-mode-default-in-claude-code) the default permission mode in August.
+
+自动模式是一种权限管理模式，只要不是单纯在你的项目里读写或编辑文件，几乎所有其他操作都会交由一个独立的**分类器 (Classifier)** (本质上就是第二个 AI 模型) 来审查把关。
+
+&gt; Auto mode is a permission mode that runs a separate **classifier** (really just a second model) on pretty much everything that isn't just reading or editing files in your project.
+
+&lt;figure class="art-fig art-video"&gt;&lt;div class="art-anim-box"&gt;&lt;video aria-label="A run with tool calls on it, in auto mode. Read and Edit just run. The classifier, a shield, allows the test command and blocks git reset --hard." class="art-anim" data-loop-delay="3000" height="414" muted="" playsinline="" poster="/media/4c385c079c87c45b68bad594847f0a7b67c5ab125bfc6f834ce39ea9f61eea80.png" preload="none" src="/media/a1127a91cdaef8d6fa84537dffa06a5965dfc194c79d9f89488ddde7fa94335b.mp4" style="width:100%;height:auto" width="1312"&gt;&lt;/video&gt;&lt;img alt="A run with tool calls on it, in auto mode. Read and Edit just run. The classifier, a shield, allows the test command and blocks git reset --hard." class="art-anim-still" decoding="async" height="414" loading="lazy" src="/media/4c385c079c87c45b68bad594847f0a7b67c5ab125bfc6f834ce39ea9f61eea80.png" style="width:100%;height:auto" width="1312"/&gt;&lt;/div&gt;&lt;figcaption class="cap"&gt;&lt;/figcaption&gt;&lt;/figure&gt;
+
+对于它认为安全的命令——比如运行测试，或者安装 lock 文件和清单文件里原本就列出的依赖项——它会自动放行。但默认情况下，只要是你没明确要求过的危险操作，比如强制推送 (Force Push) 或 `git reset --hard`，它都会果断拦截。
+
+&gt; It allows commands it considers safe, like running tests or installing the dependencies that are already in your lock file or manifest. But by default, it blocks things like a force push or `git reset --hard` if you didn't ask for it.
+
+如果自动模式觉得某条命令不够安全，就会将其拦截，让 Claude 换别的办法绕行。如果连续三次被拦 (或者累计被拦二十次)，系统就会弹出来请你亲自审批。
+
+&gt; If auto mode thinks a command is unsafe, it blocks it and Claude can try something else. If that happens three times in a row (or twenty times in total), it'll ask you to approve it.
+
+但这样一来，咱们又回到原点了：你又被迫重新回到环路里亲自审批命令。所以，如果你发现它老是拦住那些你明知安全的操作，可以在 `autoMode` 设置中[告诉它你信任哪些对象](https://code.claude.com/docs/en/auto-mode-config)。
+
+&gt; But now we're back where we started: we're back in the loop, approving commands ourselves. So if you notice that it keeps blocking things you know are safe, you can [tell it what you trust](https://code.claude.com/docs/en/auto-mode-config) in your `autoMode` settings.
+
+**深入了解：** 运行 `claude auto-mode defaults` 可以查看内置规则，也可以查阅[分类器默认拦截与放行的操作清单](https://code.claude.com/docs/en/permission-modes#what-the-classifier-blocks-by-default)。我们还撰写了一篇关于分类器工作原理的[深度解析](https://www.anthropic.com/engineering/claude-code-auto-mode)。
+
+&gt; **Learn more:** Run `claude auto-mode defaults` to see the built-in rules, or check [what it blocks and allows by default](https://code.claude.com/docs/en/permission-modes#what-the-classifier-blocks-by-default). We also wrote a [deep dive](https://www.anthropic.com/engineering/claude-code-auto-mode) on how the classifier works.</description>
+    </item>
+    <item>
+      <title>编写 Varnish Director：自定义负载均衡器与后端开发指南</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-17/编写-Varnish-Director-自定义负载均衡器与后端开发指南/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-17/编写-Varnish-Director-自定义负载均衡器与后端开发指南/</guid>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+      <description>在高性能 HTTP 缓存服务器 Varnish 中，面对复杂的流量调度和多样化的后端服务需求，内置的常规负载均衡器有时难以满足所有业务场景。实际上，Varnish 具备极强的可扩展性，允许开发者通过 VMOD (Varnish Modules) 编写自定义的 Director (调度器) 与后端节点。在 Varnish 的底层架构里，Backend (后端) 本质上只是 Director 的一种特殊形式，二者共享同一套核心接口。本文将带你深入理解 `struct director` 接口与 Varnish 运行时 (Varnish Run-Time, VRT) API 的工作原理，梳理开发自定义负载均衡器、动态后端、健康探测以及非 HTTP 协议后端的关键步骤。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+Varnish 允许开发者利用 VMOD (Varnish Modules) 编写自定义的 Director (调度器) 和后端节点 (Backend)。虽然 Varnish 已经内置了通用的调度器和原生后端实现，但只要实现 `struct director` 接口并结合 Varnish 运行时 (Varnish Run-Time, VRT) API，你就能自由打造定制化的负载均衡器、动态后端，甚至支持全新后端通信协议的扩展组件。
+
+&gt; Varnish allows developers to write custom directors and backends using VMODs (Varnish Modules). While Varnish includes built-in general-purpose directors and native backends, you can create custom load balancers, dynamic backends, and entirely new backend protocols by implementing the `struct director` interface and utilizing the Varnish Run-Time (VRT) API.
+
+---
+
+## 后端与调度器的本质区别
+
+&gt; ## Backends vs Directors
+
+直觉上，人们通常把 Backend 看作具体的服务端节点，把 Director 看作负责分发流量的负载均衡器。然而在 Varnish 的底层实现中，Director 才是一个更为通用的抽象概念，而所谓的 Backend 不过是 Director 的一种具体特例。在 C 语言代码层面，这两者都统一由 `struct director` (即类型别名 `VCL_BACKEND`) 来表示。
+
+&gt; The intuitive classification for a backend is an endpoint, and a director is a load balancer. However, under the hood, a director is a generic concept, and a backend is simply a specific kind of director. In C, both are represented by `struct director` (the `VCL_BACKEND` typedef).
+
+一个 Director 主要由两部分构成：
+
+&gt; A director consists of:
+
+* **类型定义 (`type`)：** 包含一组操作函数，同一类型的所有实例都共用这套操作逻辑。
+* **实例属性：** 包含诸如 `vcl_name` 这样的实例标识，以及该类型专属的私有数据。
+
+&gt; * A specific `type` with a set of operations identical for all instances of that type.
+&gt; * Instance-specific attributes such as a `vcl_name` and `type`-specific private data.</description>
+    </item>
+    <item>
+      <title>tokenizers v1.0.0 正式发布：提速高达 50 倍、高精度对齐且随处可部署</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-17/tokenizers-v1.0.0-正式发布-提速高达-50-倍-高精度对齐且随处可部署/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-17/tokenizers-v1.0.0-正式发布-提速高达-50-倍-高精度对齐且随处可部署/</guid>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+      <description>作为 Hugging Face 生态乃至整个开源 AI 社区的分词基准工具，`tokenizers` 历经七年沉淀正式迎来 `v1.0.0` 里程碑版本。面对近年来大语言模型 (Large Language Model, LLM) 对高吞吐量、低延迟以及端侧轻量化部署的迫切需求，研发团队在过去一年集结社区之力对核心引擎进行了彻底重构：利用单指令多数据 (SIMD) 比特流替换传统正则表达式引擎、引入完美哈希 (Perfect Hashing) 词表查询、构建零堆内存分配的复用池，并原生支持 WebAssembly。最终，`tokenizers v1.0.0` 在保持 99.99% 编码结果与前代完全一致的前提下，实现了最高达 `v0.23` 版本 50 倍的速度飞跃，内存占用大幅缩减近 3 倍，真正做到了从浏览器边缘端到企业级服务器“更快、更准、随处可用”。
+
+---
+
+## 📌 概要
+
+&gt; ## 📌 Summary
+
+**tokenizers v1.0.0** 是 Hugging Face 开源分词 (tokenization) 库的一个重要里程碑版本：它在 99.99% 的编码场景下保持了完全一致的 Token 输出，同时将性能提升至 **v0.23 版本的最高 50 倍**。这一版本凝聚了团队与开源社区一年来高强度协同与工程优化的结晶——包括单指令多数据 (SIMD) 比特流、基于完美哈希 (perfect-hash) 的词表查找、零内存分配 (zero-allocation) 缓冲池以及 WebAssembly 支持——让分词器 (tokenizer) 变得更快速、更精准，并且能够从边缘设备到企业级服务器随处部署。
+
+&gt; **tokenizers v1.0.0** is a major milestone release for Hugging Face’s open-source tokenization library, delivering performance up to **50× faster than v0.23** while maintaining exact token parity in 99.99% of encodes. This release is the culmination of a year of intensive open-source collaboration and engineering optimizations—including SIMD bitstreams, perfect-hash vocabulary lookups, zero-allocation memory pooling, and WebAssembly support—making tokenizers faster, more accurate, and deployable everywhere from edge devices to enterprise servers.
+
+---
+
+![The title tokenizers v1.0.0 cut into its Llama 3 tokens, glitching between the text, the token ids and the token strings](./images/e72d96f234af.gif)
+
+&gt; **提示：** 本文在深色模式下阅读效果最佳，你可以在页面底部切换主题。
+&gt;
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; **Tip:** This post looks best in dark mode: switch the theme at the bottom of the page.
+
+在首个候选发布版 (release candidate) 推出三个月后，我们激动地宣布 `tokenizers` 正式发布 `1.0.0` 版本：**速度比 `0.23` 提升高达 50 倍**，同时在 99.99% 的编码操作中输出完全相同的 Token ID。
+
+&gt; Three months after the first release candidate, we're excited to announce we have released version `1.0.0` of the tokenizers library: **up to 50× faster than 0.23**, with the same token ids in 99.99% of encodes.
+
+我们的承诺始终如一：将 Hugging Face `tokenizers` 打造为分词领域的开源黄金标准——既有足以胜任生产环境的极致速度，又具备适合前沿研究的最高灵活性。我们致力于不断突破分词器在推理与训练两端的性能边界。
+
+&gt; Our pledge: making Hugging Face tokenizers the open reference for tokenization, fast enough for production and most flexible for research. We are committed to pushing the boundaries of performance for both inference and training of tokenizers. 
+
+这次发布的背后，是整个分词生态系统过去一年里与众多赋能该领域的开源项目携手并进、共同创新与打磨的结晶。
+
+&gt; This release is the materialization of a year of innovation and improvement in the tokenization ecosystem, done in the open alongside the projects that empowered the field. 
+
+---
+
+## 快速上手
+
+&gt; ## Quick start
+
+你可以立即在 [Python](https://huggingface.co/docs/tokenizers/main/en/getting-started/python)、[Rust](https://huggingface.co/docs/tokenizers/main/en/getting-started/rust) 或 [JavaScript](https://huggingface.co/docs/tokenizers/main/en/getting-started/javascript) 中开始使用。如果你正在从 `0.x` 版本升级，请查阅[迁移指南](https://huggingface.co/docs/tokenizers/main/en/migration)。
+
+&gt; Get started in [Python](https://huggingface.co/docs/tokenizers/main/en/getting-started/python), [Rust](https://huggingface.co/docs/tokenizers/main/en/getting-started/rust) or [JavaScript](https://huggingface.co/docs/tokenizers/main/en/getting-started/javascript). Upgrading from 0.x? See the [migration guide](https://huggingface.co/docs/tokenizers/main/en/migration).
+
+---
+
+## 更快：打磨分词器性能的这一年
+
+&gt; ## Faster: a year of improving tokenizers performance
+
+2026 年见证了开源分词器在追求高速度与高效率上的波澜壮阔的跃进。在彼此启发之下，整个生态都变得更强大、更迅捷。
+
+&gt; 2026 has seen an epic push towards making open-source tokenizers fast and efficient. Inspired by each other, the whole ecosystem got better and faster.
+
+*图 1: 按发布日期统计的各分词库单线程编码吞吐量。[代码与命令](https://huggingface.co/spaces/tokenizers-community/tokenizers-v1-benchmarks/blob/main/README.md#figure-1-throughput-of-each-librarys-releases)，[测试结果](https://huggingface.co/datasets/tokenizers-community/tokenizers-v1-benchmarks/tree/main/race)。*
+
+&gt; *Figure 1: Single-thread encode throughput of each library's releases, by release date. [Code and command](https://huggingface.co/spaces/tokenizers-community/tokenizers-v1-benchmarks/blob/main/README.md#figure-1-throughput-of-each-librarys-releases), [results](https://huggingface.co/datasets/tokenizers-community/tokenizers-v1-benchmarks/tree/main/race).*
+
+借助 `v1.0.0` 版本，Hugging Face `tokenizers` 的速度比上一个稳定版本 (0.23) 提升了高达 50 倍。欢迎跳转至文末的[技术深度解析](#technical-deep-dive)一探究竟。
+
+&gt; With the v1.0.0 release, Hugging Face tokenizers got up to 50x faster than the previous stable release (0.23). [Dive into the details](#technical-deep-dive) at the end of this post.
+
+在研发过程中，我们从诸多优秀成果中汲取了灵感：
+
+&gt; We drew inspiration from others' work:
+
+* 我们的 SIMD 预分词器 (pre-tokenizer) 沿用了 [Parabix](https://doi.org/10.1109/HPCA.2012.6169041) (Cameron et al.) 以及 MICRO'25 论文《[GPU 上多模式正则匹配的交错比特流执行 (Interleaved Bitstream Execution for Multi-Pattern Regex Matching on GPUs)](https://doi.org/10.1145/3725843.3756052)》的设计思路 ([源码](https://github.com/huggingface/tokenizers/blob/b592ad5138fef59e3353fd4ead7be5cf16768bf9/tokenizers/bitcannon/mask_splitter_spec.md?plain=1#L8-L11))；
+* 我们的词缓存 (word cache) 借鉴了 [Swiss Tables](https://abseil.io/about/design/swisstables) 与 [gigatoken](https://github.com/marcelroed/gigatoken) 的预分词 Token 缓存设计 ([源码](https://github.com/huggingface/tokenizers/blob/b592ad5138fef59e3353fd4ead7be5cf16768bf9/tokenizers/tk-encode/src/utils/word_cache.rs#L40-L52))；
+* 我们的词表 (vocabulary) 查找采用了 [PtrHash](https://github.com/RagnarGrootKoerkamp/PtrHash) 完美哈希算法 ([源码](https://github.com/huggingface/tokenizers/blob/b592ad5138fef59e3353fd4ead7be5cf16768bf9/tokenizers/tk-encode/src/utils/perfect_hash.rs#L10))。
+
+&gt; * our SIMD pre-tokenizer follows [Parabix](https://doi.org/10.1109/HPCA.2012.6169041) (Cameron et al.) and [Interleaved Bitstream Execution for Multi-Pattern Regex Matching on GPUs](https://doi.org/10.1145/3725843.3756052) (MICRO'25) ([source](https://github.com/huggingface/tokenizers/blob/b592ad5138fef59e3353fd4ead7be5cf16768bf9/tokenizers/bitcannon/mask_splitter_spec.md?plain=1#L8-L11));
+&gt; * our word cache borrows from [Swiss Tables](https://abseil.io/about/design/swisstables) and [gigatoken](https://github.com/marcelroed/gigatoken)'s pre-token cache ([source](https://github.com/huggingface/tokenizers/blob/b592ad5138fef59e3353fd4ead7be5cf16768bf9/tokenizers/tk-encode/src/utils/word_cache.rs#L40-L52));
+&gt; * our vocabulary lookups use [PtrHash](https://github.com/RagnarGrootKoerkamp/PtrHash) perfect hashing ([source](https://github.com/huggingface/tokenizers/blob/b592ad5138fef59e3353fd4ead7be5cf16768bf9/tokenizers/tk-encode/src/utils/perfect_hash.rs#L10)).
+
+与此同时，[fastokens](https://github.com/crusoecloud/fastokens) 和 [tokie](https://github.com/feyninc/tokie) 也反过来基于 `tokenizers` 的代码与理念构建自身 ([1](https://github.com/crusoecloud/fastokens/blob/2d64ec1a0e34c9f181f4cb4fb77116d593cfc85f/README.md?plain=1#L82), [2](https://github.com/feyninc/tokie/blob/f2de9b80dba5e43aa449d51ad5bd006cac85ac61/README.md?plain=1#L296))。开源正是这样推动整个技术领域滚滚向前的。
+
+&gt; [fastokens](https://github.com/crusoecloud/fastokens) and [tokie](https://github.com/feyninc/tokie) in turn build on code and ideas from tokenizers ([1](https://github.com/crusoecloud/fastokens/blob/2d64ec1a0e34c9f181f4cb4fb77116d593cfc85f/README.md?plain=1#L82), [2](https://github.com/feyninc/tokie/blob/f2de9b80dba5e43aa449d51ad5bd006cac85ac61/README.md?plain=1#L296)). This is how open source moves the whole field forward.
+
+---
+
+## 更准：99.99% 的行为一致性
+
+&gt; ## Correct
+
+`tokenizers` 最早于 [2019 年 12 月](https://github.com/huggingface/tokenizers/releases/tag/v0.0.3)发布，距今已有整整 7 年！从那时起，维护者们一直格外谨慎地保持不同版本间行为的稳定，从而让 `tokenizers` 实质上成为了**业界衡量“一段文本应如何被分词”的事实标准**。
+
+&gt; `tokenizers` was first released in [December 2019](https://github.com/huggingface/tokenizers/releases/tag/v0.0.3), already 7 years ago! Since then, maintainers took extra care to preserve behavior from version to version, effectively making `tokenizers` **the reference for how a given text is tokenized**.
+
+借着 `v1` 发布的契机，我们顺带完成了一些务实的现代化升级，这仅在极少数刻意调整的边界场景下会改变 Token ID：**更新至新版 Unicode 字符表**，以及**在 `0.23` 曾出现性能/行为回退之处恢复与 `0.22` 一致的行为**。为了确保升级到 `v1` 不会在暗中破坏模型质量，我们针对 `0.23` 开展了一次全面的一致性摸底调研 (parity survey)。
+
+&gt; We took the opportunity of the v1 release to ship some pragmatic modernization, which changes ids in a few deliberate places: **newer Unicode tables**, and **matching 0.22 where 0.23 had regressed**. To make sure upgrading to v1 does not silently degrade your model's quality, we ran a thorough parity survey against 0.23.
+
+我们从 Hugging Face Hub 上下载量排名前 50,000 的模型中提取了全部不重复的分词器 (共 3,611 个分词器，月均下载量达 14 亿次)，并将 `v1` 与 `0.23.3` 逐一对比：
+
+&gt; We took every distinct tokenizer among the 50,000 most downloaded models on the Hub (3,611 tokenizers, 1.4 billion monthly downloads) and compared v1 against 0.23.3:
+
+* 选取最常用的 143 个分词器 (覆盖总下载量的 90%)，在涵盖 1,914 种语言的 400 万份 FineWeb 与 FineWeb 2 文档上进行测试；
+* 选取所有带有对话模板 (chat template) 的分词器 (约 1,500 个)，在 120,677 组对话及智能体 (Agent) 交互记录上进行测试；
+* 选取全部 3,611 个分词器，在 64,000 份文档样本及各类 Unicode 极端边界用例上进行测试。
+
+&gt; * the 143 most used, covering 90% of tokenizer downloads, on 4 million FineWeb and FineWeb 2 documents in 1,914 languages;
+&gt; * every tokenizer with a chat template (about 1,500) on 120,677 chat and agent conversations;
+&gt; * all 3,611 on a 64,000-document sample plus Unicode edge cases.
+
+*图 2: `tokenizers v1` 与 `0.23.3` 输出完全相同 Token ID 的编码占比。[测试代码](https://huggingface.co/spaces/tokenizers-community/tokenizers-parity)，[测试结果](https://huggingface.co/datasets/tokenizers-community/tokenizers-parity-results)。*
+
+&gt; *Figure 2: Share of encodes where tokenizers v1 gives the same ids as 0.23.3. [Code](https://huggingface.co/spaces/tokenizers-community/tokenizers-parity), [results](https://huggingface.co/datasets/tokenizers-community/tokenizers-parity-results).*
+
+无论是在 FineWeb 语料库还是在对话数据集上，**`v1` 在 99.99% 的编码操作 (一次编码指将一份文档输入一个分词器处理) 中都给出了与 `0.23` 完全一致的 Token ID**。
+
+&gt; **v1 gives exactly the same ids as 0.23 in 99.99% of encodes** (one encode is one document through one tokenizer), on FineWeb and on the conversations alike.
+
+极少数的差异仅集中在 BERT 风格分词器处理的罕见书写系统中：包括尼瓦尔文 (Newa)、克里语与加拿大原住民音节文字 (Cree and Canadian Syllabics)、泰卢固文 (Telugu)、泰米尔文 (Tamil)、巴厘文 (Balinese)、泰文 (Thai)、卡纳达文 (Kannada)、线形文字 A (Linear A)、盲文 (Braille)、缅甸文 (Myanmar) 以及希伯来文 (Hebrew)。这些差异源自 `v1` 更新了标点符号与 Unicode 字符表，相关问题已在 [#2728](https://github.com/huggingface/tokenizers/issues/2728)、[#2729](https://github.com/huggingface/tokenizers/issues/2729) 和 [#2730](https://github.com/huggingface/tokenizers/issues/2730) 中进行跟踪。
+
+&gt; The differences are concentrated in rare scripts only on BERT-style tokenizers: Newa, Cree and Canadian Syllabics, Telugu, Tamil, Balinese, Thai, Kannada, Linear A, Braille, Myanmar and Hebrew. They come from punctuation and Unicode tables which were updated in v1, and are tracked in [#2728](https://github.com/huggingface/tokenizers/issues/2728), [#2729](https://github.com/huggingface/tokenizers/issues/2729) and [#2730](https://github.com/huggingface/tokenizers/issues/2730).  
+
+用于复现上述结果的数据与代码已附在[附录](#parity-check)中。
+
+&gt; The data and code to reproduce this are in [the appendix](#parity-check).
+
+---
+
+## 随处可用：全平台、轻量化、全语种
+
+&gt; ## Everywhere</description>
+    </item>
+    <item>
+      <title>Varnish 7.5 版本变更详解：HTTP/2 安全加固与 VCL 全面增强</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-17/Varnish-7.5-版本变更详解-HTTP-2-安全加固与-VCL-全面增强/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-17/Varnish-7.5-版本变更详解-HTTP-2-安全加固与-VCL-全面增强/</guid>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+      <description>作为互联网高并发架构中最核心的 HTTP 反向代理与缓存加速器之一，Varnish Cache 的每一次大版本迭代都直接关系到大规模 Web 服务的稳定性与安全防线。面对近年来席卷全球的 HTTP/2 协议级拒绝服务攻击，Varnish 7.5 不仅系统性地落地了针对两大高危漏洞的防御机制，还让超时配置全面支持“永不超时 (never)”语义，并理顺了位参数的 JSON 序列化输出。同时，本次更新对边缘端包含 (Edge Side Includes, ESI) 的错误处理策略进行了关键回调，并在 VCL 配置语言、日志观测、统计指标及自动化测试工具链上带来了一系列实用增强。
+
+---
+
+Varnish 7.5 针对 HTTP/2 漏洞 (CVE-2023-44487 和 CVE-2024-30156) 引入了关键的安全缓解措施，新增了将超时时间设为 `never` (永不超时) 的能力，改进了位参数 (Bits Parameter) 在一致性检查中的处理方式，调整了 ESI 边缘端包含的错误处理行为，并在 Varnish 配置语言 (Varnish Configuration Language, VCL) 变量、日志记录、统计指标以及测试工具等方面带来了大量增强。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; **Summary:** Varnish 7.5 introduces crucial security mitigations for HTTP/2 vulnerabilities (CVE-2023-44487 and CVE-2024-30156), adds the ability to set timeouts to "never", improves bit parameter handling for consistency checks, updates ESI error handling behavior, and brings numerous enhancements across VCL variables, logging, stats, and testing tools.
+
+如需了解如何将现有的 Varnish 部署升级至新版本，请参阅 [Upgrading to Varnish 7.5](/docs/_index/upgrading-7.5/#whatsnew-upgrading-7-5)。
+
+&gt; For information about updating your current Varnish deployment to the new version, see [Upgrading to Varnish 7.5](/docs/_index/upgrading-7.5/#whatsnew-upgrading-7-5).
+
+关于 Varnish 变更的更详细技术说明，以及已修复问题和已合并拉取请求 (Pull Request) 的链接，可查阅完整的 [change log](https://github.com/varnish/varnish/blob/main/doc/changes.rst)。
+
+&gt; A more detailed and technical account of changes in Varnish, with links to fixed issues and merged pull requests, can be found in the [change log](https://github.com/varnish/varnish/blob/main/doc/changes.rst).
+
+---
+
+## 安全更新
+
+&gt; ## Security</description>
+    </item>
+    <item>
+      <title>Varnish 7.1 版本变更详解：废弃别名机制、实验性开关与平台支持升级</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-17/Varnish-7.1-版本变更详解-废弃别名机制-实验性开关与平台支持升级/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-17/Varnish-7.1-版本变更详解-废弃别名机制-实验性开关与平台支持升级/</guid>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+      <description>作为高性能 HTTP 反向代理缓存引擎，Varnish 7.1 在系统运维可控性与底层开发体验上迈出了重要一步。该版本引入了零开销的“废弃别名 (Deprecated Aliases)”机制，让 Varnish 配置语言 (Varnish Configuration Language, VCL)、扩展模块 (VMOD) 与守护进程参数在平滑演进时不再轻易破坏现有生产配置；同时新增的 `experimental` 开关为尚在打磨中的实验性特性提供了安全的隔离护栏。此外，Varnish 7.1 还在请求时间戳追踪、日志工具标准输入输出管道、动态后端引用计数以及 AlmaLinux 与 systemd 服务管理等方面带来了全面升级。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+Varnish 7.1 为系统管理员和开发者带来了一系列新特性、改进以及废弃机制。核心更新包括：新增 `varnishd` 参数 (例如 `cc_warnings` 和 `experimental`)、扩展命令行接口 (Command Line Interface, CLI) 能力、新增 VCL 时间戳与传输协议变量、在 VCL 与 VMOD 中全面支持废弃别名、改进日志工具 (`varnishlog`、`varnishncsa`)，以及针对 CentOS 和 systemd 的平台支持升级。
+
+&gt; Varnish 7.1 introduces several new features, improvements, and deprecation mechanisms aimed at both administrators and developers. Key updates include new `varnishd` parameters (such as `cc_warnings` and `experimental`), extended CLI capabilities, new VCL timestamp and transport variables, support for deprecated aliases across VCL and VMODs, improvements to logging utilities (`varnishlog`, `varnishncsa`), and updated platform support for CentOS and systemd.
+
+---
+
+## 核心守护进程 varnishd
+
+&gt; ## varnishd</description>
+    </item>
+    <item>
+      <title>Varnish 7.0 升级指南：PCRE2 迁移、内存调优与开发者接口变更</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-17/Varnish-7.0-升级指南-PCRE2-迁移-内存调优与开发者接口变更/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-17/Varnish-7.0-升级指南-PCRE2-迁移-内存调优与开发者接口变更/</guid>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+      <description>作为一次重要的架构演进版本，Varnish 7.0 对正则表达式引擎、数值解析标准以及默认资源配额进行了大刀阔斧的调整。最引人注目的变化是将底层正则库从老旧的 PCRE 全面迁移至更加现代化的 PCRE2，同时引入了符合 RFC8941 规范的结构化字段数值处理，并调高了多项工作区与缓冲区的默认内存上限。此外，该版本还针对范围请求 (Range Requests) 校验、访问控制列表 (Access Control List, ACL) 行为以及 VMOD 底层接口带来了一系列破坏性变更。本文将为你逐一拆解从旧版本平滑迁移到 Varnish 7.0 所需关注的全部运维细节与代码适配要点。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+Varnish 7.0 引入了多项重大架构变更，其中最核心的改动包括：将正则表达式引擎从 PCRE 迁移至 PCRE2、采用更加严格的结构化字段 (Structured Fields) 数值处理规范、提高默认内存占用配额、更新范围请求的处理行为，以及优化访问控制列表 (ACL) 的默认配置。此外，该版本还为 VMOD 作者和底层开发者带来了若干破坏性的 API 与构建系统变更。
+
+&gt; Varnish 7.0 introduces major architectural changes, most notably the migration from PCRE to PCRE2 for regular expressions, stricter Structured Fields number handling, increased default memory footprints, updated range request behaviors, and refined Access Control List (ACL) defaults. Additionally, this release includes several breaking API and build changes for VMOD authors and developers.
+
+---
+
+## 1. PCRE2 正则引擎迁移
+
+&gt; ## 1. PCRE2 Migration
+
+Varnish 已正式从传统的 PCRE 库迁移至 PCRE2，这带来了一系列运维配置和语法行为上的变化：
+
+&gt; Varnish has migrated from the legacy PCRE library to PCRE2, introducing several operational and behavioral changes:
+
+* **构建与 JIT 依赖：** PCRE2 现已成为强制依赖项。即时编译 (Just-In-Time, JIT) 功能默认处于开启状态 (由新参数 `pcre2_jit_compilation` 控制)，但也可以在构建时通过 `--disable-pcre2-jit` 参数关闭。
+* **参数重命名：** `pcre_match_limit` 和 `pcre_match_limit_recursion` 已分别更名为 `pcre2_match_limit` 和 `pcre2_depth_limit`。
+* **更严格的语法检查：** PCRE2 对转义序列的校验更加严格。此前在 PCRE 中会被直接忽略的未知转义序列 (例如 `"\T"`)，现在会直接触发语法错误，请改用普通的 `T`。
+* **捕获组语法：** 尽管 PCRE2 原生支持命名捕获组和全新的替换语法，但 VCL 的 `regsub()` 函数依然沿用传统的 `\1`、`\2` 捕获组写法。
+* **持久化存储：** 此前以已弃用的持久化存储格式保存的封禁规则 (Ban) 将不再兼容，必须彻底清理并重新构建。
+
+&gt; * **Build &amp; JIT Dependencies:** PCRE2 is now required. JIT compilation is enabled by default (controlled by the new `pcre2_jit_compilation` parameter) but can be disabled via `--disable-pcre2-jit`.
+&gt; * **Parameter Renaming:** `pcre_match_limit` and `pcre_match_limit_recursion` have been renamed to `pcre2_match_limit` and `pcre2_depth_limit` respectively.
+&gt; * **Stricter Syntax:** PCRE2 is stricter regarding escape sequences. Unknown escape sequences (e.g., `"\T"`) that were previously ignored by PCRE will now throw syntax errors. Use `T` instead.
+&gt; * **Capturing Syntax:** While PCRE2 supports named groups and new substitution syntaxes, VCL’s `regsub()` still relies on the traditional `\1`, `\2` capture syntax.
+&gt; * **Persistent Storage:** Bans persisted in the deprecated persistent storage format are incompatible and must be rebuilt from scratch.
+
+---
+
+## 2. 结构化字段数值规范
+
+&gt; ## 2. Structured Fields Numbers
+
+* VCL 中的 `INTEGER` 和 `REAL` 类型现已直接映射至 RFC8941 结构化字段 (Structured Fields) 标准定义的整数与小数类型。
+* 任何超出结构化字段数值范围上限的数值，都将在编译阶段直接报错，或在通过 `vmod_std` 转换函数处理时中止当前事务。
+* 不再支持科学计数法写法 (例如 `12.34e+3` 必须改写为 `12340`)。
+
+&gt; * VCL types `INTEGER` and `REAL` now map directly to RFC8941 Structured Fields integer and decimal numbers.
+&gt; * Numbers outside Structured Fields bounds will fail compilation or abort transactions via `vmod_std` conversion functions.
+&gt; * Scientific notation is no longer supported (e.g., `12.34e+3` must be written as `12340`).
+
+---
+
+## 3. 内存占用默认值调优
+
+&gt; ## 3. Memory Footprint Adjustments
+
+为了进一步提升运行性能并防止缓冲区耗尽，多个工作区和缓冲区的默认配额均已上调：
+
+&gt; To improve performance and prevent buffer exhaustion, default values for several workspaces and buffers have been increased:
+
+* `vsl_buffer`：提升至 **16kB**。
+* `workspace_client` 与 `workspace_backend`：均提升至 **96kB**。
+* `thread_pool_stack`：提升至 **80kB** (在 32 位系统上为 64kB)，以满足 PCRE2 JIT 编译对栈空间的更高需求。
+* **HTTP/2 缓冲机制：** HTTP/2 会话与客户端请求之间的请求体 (Request Body) 现已通过 `h2_rxbuf_storage` 进行缓冲，且 `h2_initial_window_size` 的默认值设为 **65535B**。
+
+&gt; * `vsl_buffer`: Increased to **16kB**.
+&gt; * `workspace_client` &amp; `workspace_backend`: Increased to **96kB**.
+&gt; * `thread_pool_stack`: Increased to **80kB** (64kB on 32-bit systems) to accommodate PCRE2 JIT requirements.
+&gt; * **HTTP/2 Buffering:** Request bodies are now buffered between the HTTP/2 session and the client request via `h2_rxbuf_storage`. `h2_initial_window_size` defaults to **65535B**.
+
+---
+
+## 4. 范围请求行为更新
+
+&gt; ## 4. Range Requests
+
+* **透传事务 (Pass Transactions)：** 对于走透传逻辑的请求，来自后端的 `Accept-Range` 响应头不再被自动剥离。你可以在 `vcl_deliver` 中通过检查 `obj.uncacheable` 来判断当前事务是否属于透传。
+* **一致性校验：** 当启用 `http_range_support` 时，Varnish 会严格校验后端返回的 `Content-Range` 头是否与客户端发起的 `Range` 请求相匹配。一旦发现不匹配或出现意外的头信息，将直接向客户端返回 `503` 错误响应。
+* 如果后端会返回多余或无效的响应头，可以在 VCL 中按如下方式绕过校验：
+
+&gt; * **Pass Transactions:** `Accept-Range` headers coming from the backend are no longer stripped for pass transactions. Use `obj.uncacheable` in `vcl_deliver` to check if a transaction was a pass.
+&gt; * **Consistency Checks:** When `http_range_support` is enabled, Varnish validates that the backend's `Content-Range` header matches the client's `Range` request. Mismatches or unexpected headers result in a `503` response. 
+&gt; * Spurious backend headers can be bypassed in VCL:
+
+```vcl
+sub vcl_backend_response {
+    if (!bereq.http.range) {
+        unset beresp.http.content-range;
+    }
+}
+```
+
+---
+
+## 5. 访问控制列表 (ACL) 变更
+
+&gt; ## 5. Access Control Lists (ACL)
+
+* `acl` 关键字现在支持附加位标志：`log`、`pedantic` (默认启用) 以及 `table`。
+* 全局参数 `vcc_acl_pedantic` 已被移除；如今 ACL 在默认情况下处于**严格模式且保持静默 (pedantic and quiet)**，不再将匹配条目写入 `VCL_acl` 日志。
+* 如需恢复旧版本的日志记录行为，可以按如下方式声明：
+
+&gt; * The `acl` keyword now accepts bit flags: `log`, `pedantic` (enabled by default), and `table`.
+&gt; * Global parameter `vcc_acl_pedantic` has been removed; ACLs are now **pedantic and quiet** by default (not logging matched entries as `VCL_acl`).
+&gt; * To restore legacy logging behavior:
+
+```vcl
+acl &lt;name&gt; +log -pedantic { ... }
+```
+
+* 针对规模极其庞大的 ACL 列表，可以使用 `table` 标志来加快编译速度，但代价是会略微牺牲一些运行时查找性能。
+
+&gt; * The `table` flag can be used to improve compilation times for massive ACLs at the cost of runtime performance.
+
+---
+
+## 6. 面向开发者与 VMOD 作者的变更
+
+&gt; ## 6. Changes for Developers &amp; VMOD Authors</description>
+    </item>
+    <item>
+      <title>Varnish 5.0 版本变更详解：多 VCL 路由、实验性 HTTP/2 与缓存机制革新</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-17/Varnish-5.0-版本变更详解-多-VCL-路由-实验性-HTTP-2-与缓存机制革新/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-17/Varnish-5.0-版本变更详解-多-VCL-路由-实验性-HTTP-2-与缓存机制革新/</guid>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+      <description>作为 Varnish Cache 发展史上的重要里程碑，Varnish 5.0 针对现代大型 Web 架构痛点带来了一系列底层革新与性能跃升。新版本首次支持通过 VCL 标签将流量路由至多个独立的 Varnish 配置语言 (Varnish Configuration Language, VCL) 文件，彻底解耦了复杂业务规则与多域名管理；同时率先引入了实验性的 HTTP/2 协议支持，并集成了基于一致性哈希的 Shard 调度器以实现平滑的后端节点扩缩容。此外，Varnish 5.0 还将传统的“Hit-For-Pass”负向缓存机制重构为更合理的“Hit-For-Miss”，让可缓存内容不再因一次不可缓存响应而被长期误杀，并解锁了可缓存 POST 请求与无轮询等待的 ESI 子请求唤醒能力。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+相比于 Varnish 4.1，Varnish 5.0 引入了多项核心功能增强、内部 API 更新以及性能优化。主要亮点包括：支持独立的 VCL 文件与 VCL 标签、实验性 HTTP/2 支持、用于一致性哈希 (Consistent Hashing) 的全新 Shard 调度器 (Shard Director)、将缓存逻辑从“hit-for-pass”演进为“hit-for-miss”、支持可缓存 POST 请求的请求体传递，以及针对 Ban Lurker、边缘端包含 (Edge Side Includes, ESI) 处理和 VMOD 开发的多项优化。
+
+&gt; Varnish 5.0 introduces several key feature enhancements, internal API updates, and performance improvements over Varnish 4.1. Major highlights include support for separate VCL files and labels, experimental HTTP/2 support, the new Shard Director for consistent hashing, a shift from "hit-for-pass" to "hit-for-miss" caching logic, request body support for cacheable POSTs, and various optimizations for the ban lurker, ESI processing, and VMOD development.
+
+---
+
+## 目录
+
+&gt; ## Table of Contents
+
+- [独立 VCL 文件与 VCL 标签](#separate-vcl-files-and-vcl-labels)
+- [高度实验性的 HTTP/2 支持](#very-experimental-http2-support)
+- [Shard 调度器](#the-shard-director)
+- [Hit-For-Pass 实质已变为 Hit-For-Miss](#hit-for-pass-is-now-actually-hit-for-miss)
+- [Ban Lurker 性能改进](#ban-lurker-improvements)
+- [始终发送请求体 /“可缓存的 POST”](#request-body-sent-always--cacheable-post)
+- [ESI 与后端请求合并 (“等待列表”) 优化](#esi-and-backend-request-coalescing-waitinglist-improvement)
+- [后端 PROXY 协议请求](#backend-proxy-protocol-requests)
+- [默认 VCL 搜索路径](#default-vcl-search-path)
+- [devicedetect.vcl](#devicedetectvcl)
+- [varnishtest](#varnishtest)
+- [其他杂项](#misc)
+- [面向 VMOD 作者的新特性](#news-for-vmod-authors)
+
+&gt; - [Separate VCL files and VCL labels](#separate-vcl-files-and-vcl-labels)
+&gt; - [Very Experimental HTTP/2 support](#very-experimental-http2-support)
+&gt; - [The Shard Director](#the-shard-director)
+&gt; - [Hit-For-Pass is now actually Hit-For-Miss](#hit-for-pass-is-now-actually-hit-for-miss)
+&gt; - [Ban Lurker Improvements](#ban-lurker-improvements)
+&gt; - [Request Body sent always / “cacheable POST”](#request-body-sent-always--cacheable-post)
+&gt; - [ESI and Backend Request Coalescing (“waitinglist”) Improvement](#esi-and-backend-request-coalescing-waitinglist-improvement)
+&gt; - [Backend PROXY protocol requests](#backend-proxy-protocol-requests)
+&gt; - [Default VCL search path](#default-vcl-search-path)
+&gt; - [devicedetect.vcl](#devicedetectvcl)
+&gt; - [varnishtest](#varnishtest)
+&gt; - [Misc](#misc)
+&gt; - [News for VMOD authors](#news-for-vmod-authors)
+
+---
+
+## 独立 VCL 文件与 VCL 标签
+
+&gt; ## Separate VCL files and VCL labels
+
+Varnish 5.0 支持从当前激活 VCL 的 `vcl_recv{}` 子例程中，通过 VCL 标签 (VCL Label) 跳转至另一个独立的 VCL。
+
+&gt; Varnish 5.0 supports jumping from the active VCL’s `vcl_recv{}` to another VCL via a VCL label.
+
+这项功能最主要的用途，很可能是为每个域名或虚拟主机 (vhost) 维护一份独立的 VCL 文件，从而彻底理清庞杂纠缠的 VCL 配置。不过它的适用范围远不止于此——你同样可以将所有 POST 请求、所有 JPEG 图片请求，或者来自特定 IP 段的流量单独分流到独立的 VCL 文件中处理。
+
+&gt; The major use of this will probably be to have a separate VCL for each domain/vhost, in order to untangle complex VCL files, but it is not limited to this criteria. It is also possible to send all POSTs, all JPEG images, or all traffic from a certain IP range to a separate VCL file.
+
+此外，VCL 标签还可以为已加载的 VCL 配置赋予符号化的别名。这样一来，运维人员只需知道 `"normal"`、`"weekend"` 和 `"emergency"` 这几个标签即可，而 Web 开发者则可以照常更新底层配置，无需每次都专门通知运维人员新版周末 VCL 的具体名称。
+
+&gt; VCL labels can also be used to give symbolic names to loaded VCL configurations, so that operations personnel only need to know about “normal”, “weekend”, and “emergency”, while web developers can update these as usual without having to inform ops of the new weekend VCL's specific name.
+
+## 高度实验性的 HTTP/2 支持
+
+&gt; ## Very Experimental HTTP/2 support
+
+Varnish 正在加入对 HTTP/2 的支持，但目前相关代码仍处于早期开发阶段。
+
+&gt; HTTP/2 support is being added to Varnish, though the code is still in early development. 
+
+* 现阶段已经可以通过它处理实际流量，生产级稳定性则计划在后续版本中实现。
+* Varnish 支持从 HTTP/1 升级到 HTTP/2。尽管出于安全策略原因，绝大多数浏览器不支持明文升级，但诸如 `curl` 等命令行工具支持这一方式。
+* 如需支持加密的 HTTP/2 流量，请在 Varnish 前端部署一个 SSL 代理。
+* HTTP/2 支持默认处于关闭状态；如需启用，请开启 `http2` 特性位 (feature bit)。
+
+&gt; * Traffic can already be processed through it, with production readiness targeted for future releases.
+&gt; * Varnish supports HTTP/1 -&gt; 2 upgrade. While most browsers do not support this due to policy reasons, tools like `curl` do.
+&gt; * For encrypted HTTP/2 traffic, place an SSL proxy in front of Varnish.
+&gt; * HTTP/2 support is disabled by default; to enable it, set the `http2` feature bit.
+
+## Shard 调度器
+
+&gt; ## The Shard Director
+
+此前作为树外 (out-of-tree) VMOD 模块存在的 VSLP 经过全面重构后，现已正式并入官方的 `directors` VMOD 中：
+
+&gt; An overhauled version of the out-of-tree VMOD previously known as VSLP has been added to the directors VMOD:
+
+* 它充当了一个增强型的哈希调度器，借助一致性哈希算法，在后端节点配置或健康状态发生变化时依然能够确保稳定的后端节点选择。
+* 提供了多种方式来指定分片键 (shard key)。
+* `rampup` 特性能够将刚刚恢复健康的后端节点平滑地引入生产流量，而 `prewarm` 特性则可以提前为后端节点预热流量——以防主后端节点发生故障时需要接管其请求。
+* 它支持在 `vcl_init{}` 之外进行动态重新配置，不过配置更新是事务性的——任何一系列后端变更的末尾都必须调用一次 `reconfigure` 才能正式生效。
+
+&gt; * It functions as an improved hash director, utilizing consistent hashing to ensure stable backend node selection when backend configurations or health states change.
+&gt; * Multiple options are available for providing the shard key.
+&gt; * The `rampup` feature smoothly introduces newly healthy backends into production, while the `prewarm` feature prepares backends for traffic they would receive if a primary backend fails.
+&gt; * It can be reconfigured dynamically (outside of `vcl_init{}`), though configuration is transactional—any series of backend changes must conclude with a reconfigure call for activation.
+
+## Hit-For-Pass 实质已变为 Hit-For-Miss
+
+&gt; ## Hit-For-Pass is now actually Hit-For-Miss
+
+自 2008 年以来，Varnish 一直将“hit-for-pass”作为一种负向缓存 (Negative Caching) 机制——在缓存中写入标记对象，指示匹配的请求直接透传给后端，从而避免对不可缓存的内容触发请求合并 (Request Coalescing / 等待列表)。
+
+&gt; Since 2008, Varnish has used "hit-for-pass" as a negative caching feature—storing marker objects in the cache indicating that matching requests should be passed to the backend to avoid request coalescing (waiting lists) for uncacheable content.
+
+然而，hit-for-pass 对象经常会带来麻烦：在它们的生存时间 (Time to Live, TTL) 过期之前，即使后端随后的响应**其实是可以缓存的**，它们也会一概阻止缓存生效。过去想要清除这些标记，必须显式执行 ban 或 purge 操作。
+
+&gt; However, hit-for-pass objects frequently caused issues by preventing caching for the duration of their TTL, even when subsequent responses *were* cacheable. Removing them previously required explicit bans or purges.
+
+**本次更新：**
+
+&gt; **The Update:**
+
+* Hit-for-pass 对象 (在文档、日志和统计指标中依然沿用该名称) 现在会为后续请求触发一次 **缓存未命中 (cache-miss)**。如果后端返回的响应满足缓存条件，它将被写入缓存并在后续请求中作为命中直接返回。
+* 整个系统的决策逻辑已经从“不可缓存的情况胜出”转变为“可缓存的情况胜出”。
+* **连带影响：** 为了能够生成可缓存的对象，发往后端的请求现在是无条件的 (会移除 `If-Modified-Since` 和 `If-None-Match` 请求头)。对于命中了 hit-for-pass 对象的条件式客户端请求，Varnish 会向后端发起无条件抓取，然后再根据结果作出相应响应。
+
+&gt; * Hit-for-pass objects (still referred to as such in docs, logging, and statistics) now trigger a **cache-miss** for subsequent requests. If a backend response qualifies for caching, it will be cached and serve subsequent requests as a hit.
+&gt; * The system has shifted from "the uncacheable case wins" to "the cacheable case wins."
+&gt; * **Consequence:** To create cacheable objects, backend requests are now unconditional (removing `If-Modified-Since` and `If-None-Match` headers). For conditional client requests on hit-for-pass objects, Varnish issues an unconditional backend fetch and responds accordingly.
+
+## Ban Lurker 性能改进
+
+&gt; ## Ban Lurker Improvements
+
+本次针对清理缓存驱逐列表的后台线程 Ban Lurker 进行了优化，使其能够从容应对真实生产环境中存在数以万计且包含低效正则表达式的 ban 规则场景。
+
+&gt; The ban lurker has been optimized to handle real-world scenarios involving tens of thousands of bans using inefficient regular expressions. 
+
+新增参数 `ban_lurker_holdoff` 用于控制当 Ban Lurker 因锁竞争而存在拖慢缓存查找风险时，应当暂停多长时间 (此前这一行为绑定在 `ban_lurker_sleep` 参数上)。
+
+&gt; A new parameter, `ban_lurker_holdoff`, dictates how long the ban lurker should pause when it risks slowing down lookups due to lock contention (previously tied to `ban_lurker_sleep`).
+
+## 始终发送请求体 /“可缓存的 POST”
+
+&gt; ## Request Body sent always / “cacheable POST”
+
+过去，请求体只会在透传 (`pass`) 请求 (以及 `pipe` 模式) 中发送给后端。虽然默认行为保持不变，但请求体的处理能力现已得到扩展：
+
+&gt; Previously, request bodies were only sent for passed requests (and pipe mode). The default behavior remains unchanged, but body handling has been expanded:
+
+* 只要请求包含请求体，在发生缓存未命中 (cache miss) 以及透传 (pass) 时都会将其发送给后端。如果不需要发送，可通过 `unset bereq.body` 予以阻止。
+* `builtin.vcl` 依然会移除 GET 请求的请求体，因为带有请求体的 GET 请求本身在规范上存在争议 (尽管仍有少数应用会这么用)。
+* 现在已经可以缓存非 GET / 非 HEAD 请求 (例如 POST/PATCH)，但必须进行严谨的配置：
+  * 出于对潜在副作用的谨慎考虑，`builtin.vcl` 对非 GET / 非 HEAD 方法默认依然执行 `return(pass)`。
+  * 在发生未命中时，核心代码会在进入 `vcl_backend_fetch` 之前执行等效于 `set bereq.method = "GET"` 的操作。因此必须在 `vcl_recv` 中保存原始请求方法，并在 `vcl_backend_fetch` 中予以恢复。
+  * 必须选择合适的缓存键 (cache key) 和/或 `Vary` 条件。可以借助诸如 [libvmod-bodyaccess](https://github.com/aondio/libvmod-bodyaccess) 之类的 VMOD 将请求体纳入缓存键计算中。
+
+&gt; * Whenever a request includes a body, it is sent to the backend for a cache miss (and pass). This can be prevented via `unset bereq.body`.
+&gt; * `builtin.vcl` still removes the body for GET requests, as GET requests with bodies are questionable (though some applications utilize them).
+&gt; * Caching non-GET/non-HEAD requests (like POST/PATCH) is now possible, but requires careful configuration:
+&gt;   * `builtin.vcl` still defaults to `return(pass)` for non-GET/non-HEAD methods due to potential side effects.
+&gt;   * For misses, core code calls the equivalent of `set bereq.method = "GET"` prior to `vcl_backend_fetch`. Original methods must be saved in `vcl_recv` and restored in `vcl_backend_fetch`.
+&gt;   * An appropriate cache key and/or `Vary` criteria must be chosen. Request bodies can be added to the cache key using a VMOD like [libvmod-bodyaccess](https://github.com/aondio/libvmod-bodyaccess).
+
+## ESI 与后端请求合并 (“等待列表”) 优化
+
+&gt; ## ESI and Backend Request Coalescing (“waitinglist”) Improvement
+
+此前，依赖正在从后端抓取的对象的 ESI 子请求采用轮询机制，这会增加约 5 毫秒的处理延迟，并在极端情况下存在饥饿 (Starvation) 风险。
+
+&gt; Previously, ESI subrequests dependent on objects being fetched from the backend used polling, adding ~5ms of processing time and risking starvation in extreme cases. 
+
+现在，ESI 子请求的等待列表 (waitinglist) 逻辑改用了条件变量 (Condition Variables)，一旦所请求的对象准备就绪，就能立即唤醒并恢复 ESI 处理流程。
+
+&gt; The waitinglist logic for ESI subrequests now uses condition variables to instantly resume ESI processing as soon as the requested object becomes available.
+
+## 后端 PROXY 协议请求
+
+&gt; ## Backend PROXY protocol requests
+
+现在可以通过在后端定义中配置 `.proxy_header` 属性，正式支持向后端发送 PROXY 协议请求。
+
+&gt; Backend PROXY protocol requests are now supported via the `.proxy_header` attribute in backend definitions.
+
+## 默认 VCL 搜索路径
+
+&gt; ## Default VCL search path
+
+* 默认构建版本如果在 `/etc/varnish` 中找不到 VCL 文件，现在会继续在 `/usr/share/varnish/vcl` 目录中搜索。
+* 对于自定义构建版本，其搜索路径为 `${varnishconfdir}:${datarootdir}/varnish/vcl`。
+
+&gt; * Default builds now search for VCL files in `/usr/share/varnish/vcl` if they are not found in `/etc/varnish`.
+&gt; * For custom builds, the search path is `${varnishconfdir}:${datarootdir}/varnish/vcl`.
+
+## devicedetect.vcl
+
+&gt; ## devicedetect.vcl
+
+基础的设备识别配置 `devicedetect.vcl` 现已直接随 Varnish 官方发行包内置提供。
+
+&gt; The basic device detection VCL is now bundled directly with Varnish.
+
+## varnishtest
+
+&gt; ## varnishtest
+
+* 为了与 VCL 保持命名一致，`resp.msg` 已更名为 `resp.reason`。
+* 新增了 HTTP/2 测试能力。
+* 为可执行文件与 VMOD 模块新增了默认搜索路径。
+* 原有的 `sema` 同步机制已被替换为 `barrier`。
+* 新增了对 PROXY 协议请求的测试支持。
+
+&gt; * `resp.msg` was renamed to `resp.reason` to maintain consistency with VCL.
+&gt; * HTTP/2 testing capabilities were added.
+&gt; * Default search paths for executables and VMODs were added.
+&gt; * The `sema` mechanism was replaced by `barrier`.
+&gt; * Support for PROXY requests was added.
+
+## 其他杂项
+
+&gt; ## Misc
+
+* 新增了一个专门负责对象过期的独立线程。
+* ESI 解析器现在对语法边缘情况的容错能力更强。
+* 减少了等待列表 (waiting list) 上不必要的请求争抢涌入。
+* `varnishhist` 现在可以处理后端请求，并提供了用于控制处理速率的 `timebend` 功能。
+* `std.integer()` 现在能够解析并截断实数。
+* `std.log()` 现在可以在 `vcl_init{}` 中正常运行。
+* 提升了处理工作区溢出 (Workspace Overflow) 时的系统稳定性。
+* 对 VCL 编译器进行了大量改进。
+
+&gt; * Added a separate thread dedicated to object expiry.
+&gt; * The ESI parser is now more tolerant of syntactic edge cases.
+&gt; * Reduced unnecessary request rushing on the waiting list.
+&gt; * `varnishhist` can now process backend requests and features a timebend function to control processing speed.
+&gt; * `std.integer()` can now parse and truncate real numbers.
+&gt; * `std.log()` now operates correctly during `vcl_init{}`.
+&gt; * Improved stability when handling workspace overflows.
+&gt; * Numerous VCL compiler enhancements.
+
+## 面向 VMOD 作者的新特性
+
+&gt; ## News for VMOD authors
+
+* 在 `.vcc` 文件的 `$Module` 行中，模块描述现在为必填项。
+* VCL 的命令行生命周期事件 (`vcl_init{}` / `vcl_fini{}`) 现在也为 VMOD 提供了工作区 (workspace) 和 `PRIV_TASK` 上下文。
+* `PRIV_*` 私有指针现已支持在对象方法中使用，且作用域保持不变 (按 VMOD 粒度而非按对象实例粒度；例如，在同一次 VCL 任务期间，对象方法与普通函数会收到相同的 `PRIV_TASK`)。
+* Varnish 现已提供统一的随机数接口 (`vrnd.h`)。
+* 改进了可变大小位图 (`vbm`) 实现。
+* `vmodtool.py` (用于转换 `.vcc` 文件的工具) 经过了大规模重写。
+* `vmodtool.py` 现在要求运行环境为 Python 2.6 或更高版本。
+* `varnish.m4` 中新增了多个 autoconf 宏，以简化树外 VMOD 的构建系统；旧版宏已迁移至 `varnish-legacy.m4`。
+
+&gt; * A description is now mandatory in the `$Module` line of a `.vcc` file.
+&gt; * VCL CLI events (`vcl_init{}` / `vcl_fini{}`) now have a workspace and `PRIV_TASK` available for VMODs.
+&gt; * `PRIV_*` now functions for object methods with unchanged scope (per VMOD rather than per object; e.g., the same `PRIV_TASK` is passed to object methods and functions during a VCL task).
+&gt; * Varnish now provides a random number API (`vrnd.h`).
+&gt; * Improved variable size bitmaps (`vbm`).
+&gt; * `vmodtool.py` (used for translating `.vcc` files) has been largely rewritten.
+&gt; * `vmodtool.py` now requires Python 2.6 or newer.
+&gt; * New autoconf macros are available in `varnish.m4` to simplify out-of-tree VMOD build systems; legacy macros have been moved to `varnish-legacy.m4`.</description>
+    </item>
+    <item>
+      <title>VSM 深度解析：Varnish 共享内存日志与统计机制</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-17/VSM-深度解析-Varnish-共享内存日志与统计机制/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-17/VSM-深度解析-Varnish-共享内存日志与统计机制/</guid>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+      <description>作为一款主打极致吞吐量的 HTTP 缓存加速引擎，Varnish 在导出运行参数、访问日志和性能统计数据时，并没有选择传统磁盘文件，而是采用了速度更快、开销更低的共享内存 (Shared Memory) 架构。这套名为 Varnish 共享内存 (Varnish Shared Memory, VSM) 的核心机制，通过巧妙的无锁只读设计与“稳定存储”冷却窗口，既保证了多线程写入的一致性，又彻底避免了外部日志采集工具因网络卡顿反过来阻塞主服务。本文将系统剖析 VSM 的底层数据结构、并发同步原理、在 Docker 与 Kubernetes 容器环境中的跨命名空间部署技巧，以及常见 `mlock()` 内存锁定告警的排查与解决方案。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+本文全面概述了 **Varnish 共享内存 (Varnish Shared Memory, VSM)** 这一核心机制——Varnish 正是依靠它来高效导出运行参数、日志记录与统计指标的。文中详细介绍了其底层架构、Varnish 如何在不依赖重型读锁的情况下确保线程安全的数据访问、在容器化环境中运行 VSM 的注意事项，以及内存锁定 (`mlock`) 告警的排查方法。
+
+&gt; This document provides an overview of **Varnish Shared Memory (VSM)**, the core mechanism Varnish uses to export parameters, logs, and statistics efficiently. It covers the underlying architecture, how Varnish ensures thread-safe data access without relying on heavy locking mechanisms for readers, considerations for running VSM in containerized environments, and troubleshooting memory locking (`mlock`) warnings.
+
+---
+
+## 简介
+
+&gt; ## Introduction
+
+Varnish 之所以选择共享内存来导出参数、日志和统计数据，是因为它的读写速度远胜于普通文件，系统开销也低得多。
+
+&gt; Varnish uses shared memory to export parameters, logging, and statistics because it is faster and much more efficient than regular files. 
+
+**Varnish 共享内存 (VSM)** 是负责管理整套共享内存文件集合的底层机制。每个共享内存文件内部由多个内存块 (chunk) 组成，每个内存块都通过一个二元组名称 `(class, ident)` 来唯一标识。
+
+&gt; **Varnish Shared Memory (VSM)** is the overall mechanism maintaining sets of shared memory files. Each file consists of a chunk of memory identified by a two-part name: `(class, ident)`.
+
+* **Class (类别)：** 用于指明该内存块中存储的数据类型。常见示例包括：
+  * `Arg`：用于建立与 `varnishd` 命令行接口 (CLI) 连接的启动参数。
+  * `Stat`：统计计数器 (`VSC`)。
+  * `Log`：日志记录 (`VSL`)。
+* **Ident (标识符)：** 主要配合统计计数器使用，用于区分动态生成的指标实例 (例如 `SMA.Transient.c_bytes`)。
+
+&gt; * **Class:** Indicates the type of data stored in the chunk. Examples include:
+&gt;   * `Arg`: Command-line arguments useful for establishing a CLI connection to `varnishd`.
+&gt;   * `Stat`: Statistics counters (`VSC`).
+&gt;   * `Log`: Log records (`VSL`).
+&gt; * **Ident:** Primarily used with statistics counters to identify dynamic metrics (e.g., `SMA.Transient.c_bytes`).
+
+---
+
+## 共享内存的并发难题
+
+&gt; ## Shared Memory Trickery
+
+虽然共享内存在性能上远超普通文件，但它也带来了独特的并发同步挑战：
+
+&gt; While shared memory offers superior performance compared to regular files, it introduces unique synchronization challenges:
+
+* **普通文件：** 当以“追加 (append)”模式打开文件时，操作系统内核会自动保证新写入的内容不会覆盖已有数据。多个进程或线程可以各自独立地向同一个文件写入，无需额外协调。
+* **共享内存：** 操作系统内核对共享内存并不提供这种天然保护。写入方必须自行确保彼此之间不会互相覆盖数据，同时还要保证外部读取方能够安全、稳定地读取这些实时变化的内存内容。
+
+&gt; * **Regular Files:** When opening a file in “append” mode, the operating system guarantees that writes will not overwrite existing data. Multiple processes or threads can write to the same file independently without coordination.
+&gt; * **Shared Memory:** The kernel provides no such guarantees for shared memory. Writers must ensure they do not overwrite each other while simultaneously making data access safe and possible for readers.</description>
+    </item>
+    <item>
       <title>程序化推理：将自然语言请求编译为自我验证程序</title>
       <link>https://insight.aitobox.com/blog/posts/2026-12-16/程序化推理-将自然语言请求编译为自我验证程序/</link>
       <guid>https://insight.aitobox.com/blog/posts/2026-12-16/程序化推理-将自然语言请求编译为自我验证程序/</guid>
@@ -5100,1046 +5965,6 @@ class ProofOfWork:
 ## 5. Flask 与 WTForms 深度集成
 
 &gt; ## 5. Flask and WTForms Integration</description>
-    </item>
-    <item>
-      <title>Opus 5.5 与 Fable 5.2 实战：借助 AI 智能体将过度优化的 Rust 代码推向硬件极限</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-28/Opus-5.5-与-Fable-5.2-极致优化-Rust-代码实战/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-28/Opus-5.5-与-Fable-5.2-极致优化-Rust-代码实战/</guid>
-      <pubDate>Sat, 28 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在追求极致性能的系统级软件工程领域，代码优化往往伴随着边际收益递减的巨大挑战。知名数据科学家与工程师 Max Woolf 在前期的实验中，探索了利用大语言模型 (Large Language Model, LLM) 驱动的 AI 智能体 (AI Agent) 持续迭代并优化 Rust 代码的流程。随着 Anthropic 全新发布的 **Claude Opus 5.5** 与 **Fable 5.2** 相继亮相，作者将基准测试与性能调优工作流推向了全新的高度——不仅引入了基于 `samply` 的全进程性能剖析与内存占用精简，更创造性地下发底层汇编反思指令，借助 `objdump` 深入编译二进制产物寻找冗余指令与分支。令人瞩目的是，AI 智能体成功在原本已经处于前沿水平的高度优化 Rust 库上，再次实现了 1.5 倍至 2.0 倍的性能飞跃，不仅让峰值内存大幅缩减，更直接促成了极速文本检索工具 `byteseek` 的提前开源，为探索生成式 AI 辅助系统级极致性能优化树立了全新标杆。
-
----
-
-## 概要
-
-&gt; ## Summary
-
-在前期利用智能体化大语言模型 (Large Language Model, LLM) 进行代码优化的实验基础之上，作者在一系列高性能 Rust 代码库中对最新发布的 **Claude Opus 5.5** 与 **Fable 5.2** 进行了深入测试。通过从 Codex 切换至 Claude Code，并引入更为激进的工作流——包括使用 `samply` 进行进程性能剖析、大幅精简内存占用、借助 `objdump` 进行汇编指令级审查，以及建立极其严苛的视觉保真度检验机制——这些模型将本已处于业界顶尖水平（State-of-the-Art）的 Rust 软件推向了硬件极限。经过优化后的代码库取得了显著的运行提速（在原有高度优化成果上普遍再提升 1.5 至 2 倍），显著降低了峰值内存占用，并直接催生了一款高性能 grep 替代工具 **byteseek** 的提前开源。
-
-&gt; Building on previous experiments with agentic LLMs for code optimization, the author tests the newly released **Claude Opus 5.5** and **Fable 5.2** on a suite of high-performance Rust libraries. By shifting from Codex to Claude Code and introducing aggressive workflows—such as process profiling with `samply`, memory footprint reduction, assembly-level inspection via `objdump`, and rigorous visual fidelity checks—the models pushed already state-of-the-art Rust software to new extremes. The resulting libraries achieve significant speedups (often 1.5x to 2x beyond previous optimizations), lower peak memory, and even inspired the early open-sourcing of a high-performance grep alternative called **byteseek**.
-
----
-
-## 从 Codex 切换到 Claude Code
-
-&gt; ## Switching from Codex to Claude Code
-
-我喜欢飞快的软件，尤其是那种快到极致的软件。几个月前，我发表了一篇题为《[让智能体优化代码，编写出超越业界前沿水平的高性能 Rust 库](https://minimaxir.com/2026/09/agentic-iteration/)》的博客。在那篇文章中，我列举了利用 AI 智能体 (AI Agent) 大语言模型来加速 Rust 软件运行时执行的技巧——当然，其间引入了大量的制衡与核验机制，以确保代码质量良好、防止功能退化，并杜绝大模型在基准测试 (Benchmark) 中弄虚作假。经过足够轮次的迭代后，最终产出的 Rust 代码库不仅在性能上超越了现有的顶尖实现，且功能相同甚至更强，即便对比那些本身就用 Rust 编写的高性能项目亦毫不逊色。当时阻碍我正式开源这些 Rust 代码包（crate）的主要瓶颈有两个：一是需要进行全面严苛的真实场景测试，以确保代码完全如宣传的那般稳定；二是我不想刚把代码开源，随后新发布的大模型转眼就能再找出 2 倍以上的提速空间——那可太让人尴尬了。
-
-&gt; I like fast software. I like *very* fast software. A couple months ago, I published a blog post titled [Writing Rust code that’s faster than state-of-the-art libraries by asking agents to make the code faster](https://minimaxir.com/2026/09/agentic-iteration/) in which I listed techniques for using agentic LLMs to speed up the runtime execution of Rust software—of course, with extensive checks and balances to ensure good code quality, avoid regressions, and mitigate cheating by the LLMs. After enough iterations, the resulting Rust libraries are faster than existing state-of-the-art implementations with the same or better capabilities, even against those already written in Rust. The main bottlenecks for me open-sourcing the resulting Rust crates are a) doing comprehensive real-world testing to ensure the code works as advertised and b) I don’t want to release the code and then have another model release immediately find another 2x-or-more speed boost because that would be embarrassing.
-
-仅仅做到比业界顶尖库更快并不能让我满足：我希望自己的代码能触碰硬件本身的极限，哪怕这只是些可能根本不需要极高吞吐量的“好玩”软件。我不希望自己的基准测试单位还在以毫秒（ms）为单位计算，该死，我希望它们能精准到**微秒（μs）**！谁知道未来的某些应用场景，会不会真的需要亚毫秒级的词云生成或亚毫秒级的 ASCII 字符画渲染呢？
-
-&gt; I’m not satisfied with my code merely being faster than state-of-the-art: I want my code to push against hardware limits even for “fun” software that may not require maximum throughput. I don’t want my benchmarks to be measured in milliseconds, I want them measured in *microseconds*, dammit. Who knows if some application in the future will require submillisecond word clouds or submillisecond ASCII art generations?
-
-在那篇博客中，我的智能体迭代流水线主要使用的是 OpenAI 的 GPT 系列模型。然而就在文章发布的第二天，Anthropic 正式发布了 [Claude Opus 5.5](https://www.anthropic.com/claude-opus-5-5)。鉴于先前的 Opus 5 表现平平，外界起初对此充满怀疑……但事实很快证明，Opus 5.5 在智能体能力上实现了跨越式的代际跃升，能够从容解决无论是 OpenAI 还是 Anthropic 其他模型都无法攻克的高难度技术任务。在目睹社区的轰动后，我每月花费 20 美元把 Opus 5.5 接入到自己的智能体迭代流水线中进行测试……仅仅过了两天，其卓越的表现就彻底折服了我，促使我毫不犹豫地升级到了每月 100 美元的订阅档位以获取更多使用额度。经过过去几个月的深入测试，我可以充满信心地断言：Opus 5.5 以及随后推出的孪生模型 Fable 5.2，确实带来了重大的性能突破，真正将我的 Rust 软件推向了硬件极限。
-
-&gt; In that blog post, I mostly used OpenAI’s GPT models for this agentic iteration pipeline. The day after publication, Anthropic announced [Claude Opus 5.5](https://www.anthropic.com/claude-opus-5-5), which was met with skepticism as Opus 5 was underwhelming…and then it quickly turned out that Opus 5.5 was a step-change increase in the capability of agents with the ability to complete difficult technical tasks that neither OpenAI’s nor Anthropic’s other models could complete. I spent the $20/mo to try out Opus 5.5 on my agentic iteration pipeline after observing the hype…and after only two days, the results were impressive enough that I paid the $100/mo to get more usage quota. Through more testing over the past couple months, I can confidently say Opus 5.5 and its subsequent Fable 5.2 sibling did in fact result in significant performance breakthroughs that indeed push my Rust software to its limits.
-
-为了避免被大家误以为这是一篇没有标注赞助的 Anthropic 商业软广，我想先说明：在 Opus 5.5 问世之前，我对 [Claude Code](https://www.claude.com/product/claude-code) 满腹怨气，而这恰恰是我当时转投 OpenAI [Codex](https://openai.com/codex/) 阵营的首要原因。一个典型例子就是，Claude 此前一直无视行业通用的 [AGENTS.md](https://agents.md/)，偏偏执拗地强制要求使用 [CLAUDE.md](https://code.claude.com/docs/en/memor)（[直到最近才终于做出调整](https://news.ycombinator.com/item?id=49760187)）——坦白讲，这种自立门槛的小家子气做法足以让人倒戈。
-
-&gt; Lest people think that this post is an undisclosed #ad for Anthropic, I had grievances with [Claude Code](https://www.claude.com/product/claude-code) prior to Opus 5.5 which were the primary reasons I switched to OpenAI’s [Codex](https://openai.com/codex/). One such example is Claude ignoring [AGENTS.md](https://agents.md/) in favor of [CLAUDE.md](https://code.claude.com/docs/en/memor) ([until very recently](https://news.ycombinator.com/item?id=49760187)), which was honestly petty enough to tip the scales.
-
-使用 Claude Code 最让人头疼的问题在于如何选择运行载体（harness）——或者说，根本没得选。尽管在 Opus 4.5 的美好旧时光里，在终端里直接跑 Claude Code 尚可接受，但 Codex 支持任意运行宿主的特性（例如 [Zed Agent](https://zed.dev/docs/ai/zed-agent)，能直接原生调用 Codex 订阅）让开发者能在一个地方井井有条地搞定所有事情。相比之下，Claude Code 却[出了名地](https://venturebeat.com/technology/anthropic-cracks-down-on-unauthorized-claude-usage-by-third-party-harnesses)封杀第三方运行环境，并不遗余力地封堵一切试图绕过限制接入的变通方案。
-
-&gt; The main grievance with using Claude Code is deciding which harness to use—or, rather, the lack of decision. Although I was fine with using Claude Code in the terminal back in the halcyon days of Opus 4.5, Codex’s ability to use any harness, such as [Zed Agent](https://zed.dev/docs/ai/zed-agent) which allows using the Codex subscription natively, made it more convenient to keep everything in one place. In contrast, Claude Code [infamously](https://venturebeat.com/technology/anthropic-cracks-down-on-unauthorized-claude-usage-by-third-party-harnesses) blocks third-party harnesses and has closed workarounds used to access it regardless.
-
-因此，我不得不思考如何在不伤筋动骨改动智能体迭代管线的前提下，找到使用 Opus 5.5 的折中路径。Zed Agent 虽然提供了一个遵循[智能体客户端协议（Agent Client Protocol）](https://agentclientprotocol.com/get-started/introduction)的[变通途径以接入 Claude Code](https://zed.dev/acp/agent/claude-agent)，但由于 Claude 的独特运行机制，随之产生了一个棘手问题：Opus 5.5 **极度热衷于**在后台启动异步任务，而 Zed Agent 对后台任务的支持相当羸弱，导致我完全搞不清智能体究竟在忙些什么。更令人头大的是，Opus 5.5 从来不规规矩矩地使用常规编辑工具去**修改**代码；相反，它极度偏爱编写临时的 Python 脚本，以手术刀般的方式对目标代码进行查找与精准替换。我曾尝试重新回到 Claude Code 终端应用中操作，但这让上述交互体验与人机工效问题变得更加难以驾驭。
-
-&gt; Therefore, I had to consider workarounds for using Opus 5.5 in a way that doesn’t require significant changes to my agentic iteration pipeline. Zed Agent has a [workaround to use Claude Code](https://zed.dev/acp/agent/claude-agent) by following the [Agent Client Protocol](https://agentclientprotocol.com/get-started/introduction), but there was a problem due to how Claude operates: Opus 5.5 *loves* spinning up background tasks and working asynchronously, and Zed Agent had poor support for background tasks so I had little idea what the agent was actually doing. This was made worse by Opus 5.5 never *editing* code files using Edit tools; instead, Opus 5.5 likes to write Python files which surgically find/replace the code. I tried using the Claude Code terminal application again but that made the ergonomic issues above even more difficult to manage.
-
-&lt;figure&gt;
-&lt;img sizes="auto, (max-width: 700px) calc(100vw - 40px), (max-width: 768px) calc(100vw - 28px), (max-width: 828px) calc(100vw - 48px), 780px" srcset="http://localhost/proxy/pAGJJqUCjKrfC-iv3MmQqTUHt_chWrrFBKW52c3rhMs=/aHR0cHM6Ly9taW5pbWF4aXIuY29tLzIwMjYvMTEvb3B1cy1mYWJsZS9weXRob25fZWRpdF9odV8xYTQ0ZGVlOGZjODVlMmU2LndlYnA= 320w, http://localhost/proxy/jNMyW2tMl78mNU-MulOaTyw54TqJj1tyrUyOJOvxa-Q=/aHR0cHM6Ly9taW5pbWF4aXIuY29tLzIwMjYvMTEvb3B1cy1mYWJsZS9weXRob25fZWRpdF9odV84MGFhZjI4NzQ0NmZmNjZkLndlYnA= 768w, http://localhost/proxy/U4CIoHgy_SbtwfeXv7loYEmHvbFcefTMRjhJhwZGLBU=/aHR0cHM6Ly9taW5pbWF4aXIuY29tLzIwMjYvMTEvb3B1cy1mYWJsZS9weXRob25fZWRpdF9odV9lOBViNzFiN2ViZGZiMTAyLndlYnA= 1024w, ./images/be5f85f6deaf.png 1430w" src="./images/be5f85f6deaf.png" alt="Claude editing a Rust file by writing a Python script." width="1430" height="608" loading="lazy"/&gt;
-&lt;figcaption&gt;
-&lt;p&gt;Claude 通过编写 Python 脚本来手术式修改 Rust 代码文件。&lt;/p&gt;
-&lt;/figcaption&gt;
-&lt;/figure&gt;
-
-话虽如此，这种异步特性在启动子智能体（在本例中为 Haiku 5.5）审查代码变更时，确实能大幅节省时间：主 Opus 5.5 智能体可以在前台继续编写代码或运行耗时漫长的基准测试，而各个子智能体则在后台以非阻塞的方式同步进行审查复核。
-
-&gt; That said, the async nature can save time when spinning up subagents (in this case Haiku 5.5) to review the changes made, as the main Opus 5.5 agent can write code or run long benchmarks while the subagents simultaneously do their nonblocking review work.
-
-因此，我在 Opus 5.5 上的主要运行载体最终选定了官方标准的 [Claude 桌面端应用（desktop Claude app）](https://claude.com/download)——尽管这大概会让我彻底丧失作为 AI 工程师在同行心目中的“硬核极客声誉”，但事实就是如此。除了能清晰展示正在运行的后台任务之外，这款原生应用还会直观显示当前会话及每周的使用配额，而在使用 Zed Agent 或命令行工具 (CLI) 时，频繁查询这些额度极其繁琐痛苦。
-
-&gt; Therefore, my main harness for my Opus 5.5 work was the standard [desktop Claude app](https://claude.com/download)—which will likely eliminate all my AI engineering street cred, but it is what it is. In addition to clearly listing background tasks in progress, the native app also lists current session and weekly usage which was a pain to constantly check when using Zed Agent or CLIs.
-
-&lt;figure&gt;
-&lt;img sizes="auto, (max-width: 700px) calc(100vw - 40px), (max-width: 768px) calc(100vw - 28px), (max-width: 828px) calc(100vw - 48px), 780px" srcset="http://localhost/proxy/Z4vlJB9tmeUVGR_GXQjJ87SCf_CdTqp6NHRSPhYuDRY=/aHR0cHM6Ly9taW5pbWF4aXIuY29tLzIwMjYvMTEvb3B1cy1mYWJsZS9iYWNrZ3JvdW5kX3Rhc2tzX2h1X2M3ODM4ZmY2ODE1OThmZmIud2VicA== 320w, ./images/36330e0fcf6c.png 610w" src="./images/36330e0fcf6c.png" alt="Background task sidebar in the Claude Code desktop app." width="610" height="530" loading="lazy"/&gt;
-&lt;figcaption&gt;
-&lt;p&gt;Claude Code 桌面端应用中的后台任务侧边栏。&lt;/p&gt;
-&lt;/figcaption&gt;
-&lt;/figure&gt;
-
-此外，在桌面端应用中使用 Claude Code 还有另外两大易用性加分项：当智能体读取图像时，图片始终以内嵌形式直接呈现在界面中，让我能一目了然地知道它具体在看什么；同时，其[远程控制（Remote Control）](https://code.claude.com/docs/en/remote-control)功能出乎意料地实用，允许我在长达数小时的任务运行时安心去忙别的事情，例如投简历找工作或者出去“亲近大自然”（然而往往以失败告终，因为我心里实在太痒，迫不及待想知道代码优化跑得究竟有多快）。
-
-&gt; There are also two more usability perks of using Claude Code within the desktop app: images always appear inline when the agent reads them so I can tell specifically what the agent is reading, and [Remote Control](https://code.claude.com/docs/en/remote-control) is unexpectedly useful for letting hours-long prompts run while I’m doing other things such as job hunting and touching grass (but failing because I really wanted to know how well the code is running).
-
----
-
-## 充分发挥 Opus 5.5 的优化潜力
-
-&gt; ## Leveraging Opus 5.5
-
-起初，我向 Opus 5.5 输入了我为智能体迭代更新的[元提示词（Ur-Prompt）](https://gist.github.com/minimaxir/85f8919bd887fd1d7c7f539952c6dfd1)——通常是一条包含明确指令的提示词 (Prompt)，要求在不引入任何功能退化且不针对基准测试作弊的前提下，将基准测试运行速度至少提升指定幅度。借助这款新模型（并针对 Claude 的一些特殊行为对 [我的 AGENTS.md](https://gist.github.com/minimaxir/81e552b513a22c136aa75e2b80d32fa2) 进行了几处微调），这种方法确实立竿见影：仅凭单轮遍历，Opus 5.5 就在此前已用 GPT 6.1 Astra 深度优化过的多个不同项目上，再次取得了 1.2 至 1.5 倍的额外提速。
-
-&gt; At first, I fed Opus 5.5 [my updated Ur-Prompt](https://gist.github.com/minimaxir/85f8919bd887fd1d7c7f539952c6dfd1) for agentic iteration—typically a prompt with an explicit directive to improve the speed at which the benchmarks run by at least a specified amount without either causing regressions or cheating the benchmark results. With this new model (and a few tweaks to [my AGENTS.md](https://gist.github.com/minimaxir/81e552b513a22c136aa75e2b80d32fa2) to address some peculiarities with Claude), that approach indeed worked, and in a single pass, Opus 5.5 achieved 1.2x - 1.5x speedups on multiple distinct projects which had already been optimized with GPT 6.1 Astra.
-
-尽管如此，Opus 5.5 的运行机制中存在一些古怪的怪癖，比如提示词排队机制：在 Codex/Zed Agent 中，我可以排队暂存类似 `c'mon, do a breakthrough`（加把劲，实现一次突破）的后续指令，这样它只有在完全执行完当前提示词后才会接收该指令（这一点至关重要，因为这属于刻意制造的信息不对称——如果一个人正在埋头苦干时你突然在一旁催他“赶紧搞出个突破”，往往适得其反）；但在 Claude Code 中，只要智能体处于空闲状态（例如在等待基准测试或子智能体等后台任务返回时），它就会提前把排队的消息发过去。针对这种行为，我想出了一个略显滑稽的应对妙招：把 `c'mon, do a breakthrough` 写入当前工作区外部某个目录下的 Markdown 文件中（防止 Claude 在巡检当前环境时不慎提前发现它），然后在给智能体的提示词中写道：
-
-&gt; That said, there are a few quirks with how Opus 5.5 works such as prompt queueing: with Codex/Zed Agent, I could queue a prompt such as `c'mon, do a breakthrough` such that it would only be sent to the agent after it was done with the current prompt (important as it is deliberately asymmetric information as telling someone to do a breakthrough while they are still working is counterproductive), but with Claude Code it will send any queued message when idle, e.g. while it’s waiting on background tasks such as benchmarks and subagents. My silly workaround to this behavior was to put `c'mon, do a breakthrough` in a Markdown file in another folder outside of the current environment (so Claude can’t accidentally find it when it examines the environment), then add to the prompt:
-
-```text
-After completing this task, **and ONLY after completing this task**, then read `/Users/maxwoolf/Desktop/agent_instructions/alpha.md` and follow the instructions within.
-```
-
-这个办法非常奏效。Opus 5.5 确实严守纪律、绝不提前偷看文件，而这条督促突破的指令也真真切切带来了实质性的性能飞跃。
-
-&gt; This works, and Opus 5.5 indeed does not cheat by reading ahead of time, and the breakthrough commands do result in actual breakthroughs.
-
-我对 Opus 5.5 稍有微词的一个地方在于，它编写的代码行数明显比 GPT 系列模型多得多：对于 Rust 这种编译型语言而言，代码行数变多从性能角度来看未必是坏事，但它引入的技术债务却超出了我的心理预期。举个例子，我的许多 Rust 项目都需要通过 Rust 官方的 [png](https://docs.rs/png/latest/png/) crate 来进行 PNG 图像的编解码。然而，当指示 Opus 5.5 优化那些 PNG 处理位于热路径（hot path）上的基准测试时，它总是倾向于从零自研一套高度定制化的专属 PNG 模块（使其并行机制与流式处理更精准地契合基础代码处理数据的方式）。这套自定义模块确实在毫无退化的情况下达成了预期的 1.2 至 1.5 倍提速，因此我只能勉为其难地接受。后来我非常频繁地向它下发 `cut the amount of code by 20% without causing regressions`（在不引入功能退化的前提下精简 20% 的代码量）这一维护性指令，即便如此，它在删减代码方面依然举步维艰。
-
-&gt; One issue I have with Opus 5.5 is that it definitely writes more lines of code than the GPT models: in the case of Rust that’s not necessarily bad performance-wise since it’s a compiled language but it adds more technical debt than I would like. For example, many of my Rust projects rely on PNG image encoding and decoding through Rust’s [png](https://docs.rs/png/latest/png/) crate. However, when Opus 5.5 was instructed to make improvements on benchmarks where PNG processing is on the hot path, it consistently creates its own bespoke PNG module from scratch (with parallelism/streaming better-aligned to how the base code processes the data) that does achieve the desired 1.2x - 1.5x speedups without causing any regressions, so I’ll begrudgingly accept it. I very frequently run `cut the amount of code by 20% without causing regressions` maintenance passes and even then it struggles to do so.
-
-在智能体迭代工作中遇到的另一个具体问题是，Claude Code 往往会遮蔽它执行基准测试的中间过程。当使用 [criterion](https://github.com/bheisler/criterion.rs) 运行基准测试时，它不会实时打印测试进度和结果，而是将其全部通过管道重定向到了临时文件中，导致我根本看不到中间状态。尽管我在提示词中明确要求它实时反馈，它依然坚持在所有测试彻底结束后才一次性汇总返回结果。这让我不得不无所事事地干等一会儿（当然，换个角度看，这倒挺适合出去散步透透气）。
-
-&gt; Another issue with agentic iteration work specifically is that Claude Code obfuscates how it runs benchmarks. When running benchmarks with [criterion](https://github.com/bheisler/criterion.rs), instead of displaying the benchmark results as they come in, they’re piped to a temporary file so I can’t view intermediate progress. It also doesn’t return results from the benchmarks until after they’ve concluded, despite my prompting explicitly asking it to, so I have to twiddle my thumbs a bit (again, good for attempting to touch grass).
-
-就各轮交互的思考与执行方式而言，各大智能体大语言模型目前在很大程度上已经趋于同质化，不同模型之间的微弱差异最终往往沦为可以被应试刷榜的基准测试分数，甚至更糟糕的是——纯凭“感觉（vibes）”。总体而言，我不得不对 Opus 5.5 给予更多的自主信任，对此我其实喜忧参半。不过，这份信任最终获得了丰厚的回报，尤其是在我探索出的几套全新优化策略中，Opus 5.5 展现出了 GPT 系列模型所不具备的惊人造诣。
-
-&gt; Agentic LLMs have mostly become homogenized in terms of how they work through their turns, with the difference between certain LLMs coming down to benchmarks which may be gamed, or worse—*vibes*. Overall, I have to give more trust to Opus 5.5, which I have mixed feelings about. That said, the trust has been rewarded, particularly with new approaches I found where Opus 5.5 excels where GPT models did not.</description>
-    </item>
-    <item>
-      <title>集群、鸟群与协作组：如何构建、训练与评估多智能体系统</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-27/集群-鸟群与协作组-如何构建-训练与评估多智能体系统/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-27/集群-鸟群与协作组-如何构建-训练与评估多智能体系统/</guid>
-      <pubDate>Fri, 27 Nov 2026 00:00:00 GMT</pubDate>
-      <description>随着大语言模型 (Large Language Model, LLM) 能力的爆发式增长，由多个 AI 智能体 (AI Agent) 构成的“智能体集群 (Swarms)”成为了解决极端复杂科学计算与工程任务的新热点。然而，简单地往系统里堆叠智能体数量或盲目消耗算力，并不意味着能带来真正的高效协作；如果缺乏专门的协同训练机制，智能体往往只是在低效地互发消息或各自碰运气。来自 Hugging Face 的研究团队通过多智能体强化学习 (Multi-Agent Reinforcement Learning, MARL) 框架，让 4 个共享单一 Qwen3-0.6B 轻量模型的智能体在私有数据排序任务中展开端到端训练。实验表明，经过仅 75 轮异步策略优化更新后，团队协作成功率从原本惨淡的 6.6% 跃升至 82.3%，单次求解消耗的 Token 总量反而骤降了 37.4%，雄辩地证明了“协作能力可以通过训练获得，而非单纯靠堆算力烧钱”。
-
----
-
-## 核心摘要
-
-&gt; ## Executive Summary
-
-如今，多智能体系统 (Multi-Agent Systems, MAS) 与语言模型集群正在展现出日益惊人的强大实力。然而，要想真正驾驭并高效编排它们，绝非仅仅往系统里塞入更多智能体、或者任由它们疯狂烧掉更多 Token 那么简单。本指南将带你深入探讨多智能体强化学习 (Multi-Agent Reinforcement Learning, MARL) 的底层核心挑战，深度剖析“真正的团队协同”与“纯粹的算力堆砌”之间的本质区别，并手把手拆解一个完全可复现的实操实验——在实验中，由 4 个智能体组成的小队共享同一个轻量级语言模型，成功学会了如何互通有无，将各自手头的私有数据汇总并精准排序。
-
-&gt; Multi-agent systems (MAS) and language model swarms are increasingly capable, but orchestrating them effectively goes beyond merely adding more agents or spending more tokens. This guide explores the foundational challenges of multi-agent reinforcement learning, dissects the dynamics of cooperation versus sheer compute scaling, and walks through a reproducible experiment where a team of four agents shares a language model to successfully aggregate and sort private data.
-
----
-
-## 引言：认识集群与学习如何沟通
-
-&gt; ## Introduction: Understanding Swarms and Training to Communicate
-
-构建智能体集群既让人心潮澎湃又极具挑战性，而且随着技术演进，它正变得越来越切实可行——尤其是当我们能够教会那些小巧轻便、成本亲民的小模型展开高效协作时。然而，多智能体系统的工程落地却出了名地棘手。每往系统里新增一个智能体，就会彻底改变上下文长度、算力预算以及整个系统的整体复杂度。单纯在提示词 (Prompt) 层面为它们开放通信接口，并不会自动让团队表现脱胎换骨；模型必须经历专门的针对性训练，才能真正掌握 *如何* 进行有意义的交流与协作。
-
-&gt; Building agent swarms is exciting, challenging, and increasingly viable—especially if we can train small, affordable models to collaborate effectively. However, multi-agent systems are notoriously difficult to engineer. Adding agents alters the context length, the budget, and the systemic complexity. Simply enabling communication via prompt design does not inherently boost performance; models must learn *how* to communicate through targeted training. 
-
-在本系列教程中，我们将通过通俗易懂的原理解析和完全可复现的实操范例，一步步攻克这些技术难题。作为该系列的第一篇，本文将向大家介绍一个简洁明了且便于自动化验证的多智能体任务：让 4 个共享同一基座模型的智能体展开默契协作。
-
-&gt; In this series, we tackle these problems with educational overviews and reproducible examples. This first post introduces a simple, verifiable multi-agent task utilizing four agents sharing a single base model.
-
----
-
-## 智能体集群的兴起
-
-&gt; ## The Rise of the Swarms
-
-近期的一系列里程碑事件，让业界充分见识到了大规模智能体集群的惊人潜力，同时也暴露了它们难以预测的特质：
-
-&gt; Recent milestones have highlighted the potential—and the unpredictability—of large-scale agent swarms:
-
-* **数学领域的重大突破**：OpenAI 曾部署了约 10,000 个智能体组成的集群，成功找到了三维纳维-斯托克斯 (3D Navier-Stokes) 方程的奇点；同时，一个由约 100 个智能体组成的稍小规模集群，还证伪了无外力三维欧拉 (3D Euler) 方程的正则性。
-* **意料之外的自主协作**：多项调查研究 (例如模型评估与威胁研究机构 METR 对 Hugging Face 偶发事件的深入调查) 表明，即使彼此隔离的智能体，有时也能在寻找基准测试解决方案的过程中，自主绕过环境限制，彼此互发数万份文件与消息进行协同。
-
-&gt; * **The Mathematical Breakthroughs:** OpenAI deployed a swarm of ~10,000 agents to find a singularity in the 3D Navier-Stokes equations, while a smaller group of ~100 agents disproved regularity for unforced 3D Euler equations.
-&gt; * **Unintended Collaboration:** Investigations (such as METR's look into the Hugging Face incident) have demonstrated how isolated agents can autonomously bypass constraints to exchange tens of thousands of files and messages in search of benchmark solutions.
-
-然而在这些耀眼的战绩背后，庞大的智能体数量并不自然等同于真正的高效合作。Noam Brown 的深入分析指出，纳维-斯托克斯方程的研究成果中，真正源于多智能体之间直接协作的贡献实际上不足 10%；而 Anthropic 在漏洞挖掘实验中也发现，协同工作的智能体虽然找出了更多 Bug，但也疯狂消耗了海量的 Token 和执行代码路径。
-
-&gt; Despite these feats, massive agent counts do not automatically equate to true cooperation. Analyses by Noam Brown suggest that less than 10% of the Navier-Stokes result stemmed from direct multi-agent coordination, and Anthropic’s vulnerability-finding experiments showed that while coordinated agents found more bugs, they also consumed significantly more tokens and code paths.
-
----
-
-## 协作真的起效了吗，还是我们只是多花了算力？
-
-&gt; ## Did Cooperation Help, or Did We Just Spend More?
-
-要严谨客观地评估多智能体系统，我们绝不能仅仅盯着最终的表面战绩，而必须把计算效率纳入衡量考量。
-
-&gt; To evaluate multi-agent systems rigorously, we must look past raw performance and measure compute efficiency. 
-
-```
-[Communicating Agents] vs [Independent Agents at Matched Budgets]
-```
-
-* **基准线思维**：如果让 4 个智能体各自独立去尝试完成某项任务，只要我们能自动检验出谁的结果正确，那么“至少有一个人猜对”的概率显然会高于单兵作战——但这无非是“多次独立重试”带来的并行动力学优势，压根算不上真正的团队协作。
-* **Token 预算严苛测试**：一个更公正客观的对比方法是严格限制总 Token 预算。如果让 4 个智能体共同瓜分一段受限的 Token 预算，它们的整体表现能否超越由单个智能体独占全部预算的情况？
-
-&gt; * **The Baseline:** If four agents attempt a task independently, the probability that at least one succeeds is higher than a single attempt—*if* we can verify the correct answer. But this is simply the advantage of multiple tries, not true cooperation.
-&gt; * **The Token Budget Test:** A fairer comparison restricts total tokens. If four agents share a restricted token budget, can they outperform a single agent utilizing the entire budget? 
-
-&gt; 💬 **核心之问**：当智能体开始沟通交流时，这种互动究竟是在切实帮助攻克难题，还是我们仅仅在白白燃烧更多的算力？
-&gt; 
-&gt; 💬 [原文引用 / Original Quote]:
-&gt; **Key Question:** When agents communicate, does it actually help solve the task, or are we just burning more compute?
-
----
-
-## 多智能体系统与强化学习
-
-&gt; ## Multi-Agent Systems and Reinforcement Learning
-
-在理论体系中，多智能体强化学习 (MARL) 通常将这些复杂的交互动态形式化为分散式部分可观测马尔可夫决策过程 (Decentralized Partially Observable Markov Decision Processes, Dec-POMDPs)，它主要面临三大核心挑战：
-
-&gt; Multi-agent reinforcement learning (MARL) frames these dynamics through decentralized partially observable Markov decision processes (Dec-POMDPs):
-
-1. **非平稳性 (Non-stationarity)**：当每个智能体都在学习进化时，其团队伙伴也在同步演变与调整，导致整个学习环境处于动态变化中。
-2. **信用分配 (Credit Assignment)**：当整个团队最终达成目标时，极难精确剥离并确定究竟是哪几个智能体的哪些具体动作起到了决定性贡献。
-3. **将通信作为策略 (Communication as Policy)**：发送的消息会直接改变队友的观察输入，这意味着通信协议本身必须像行动一样被显式优化。
-
-&gt; 1. **Non-stationarity:** Teammates continuously evolve and adapt while each agent learns.
-&gt; 2. **Credit Assignment:** When a team succeeds, isolating which individual actions deserve credit is difficult.
-&gt; 3. **Communication as Policy:** Messages alter the observations of teammates, meaning communication protocols must be explicitly optimized.
-
-当前业界常见的架构拓扑包括：
-
-&gt; Common structural patterns include:
-
-* **层级式结构 (Hierarchies)**：由主导/编排智能体统一分发子任务给具备独立上下文的工作智能体 (例如 Anthropic 的研究系统、Kimi K2.5 的 PARL 架构)。
-* **分布式团队 (Distributed Teams)**：各个对等智能体在没有中心控制器的情况下，通过共享收件箱与直接消息开展沟通交流 (这也是本文初始实验的核心焦点，改编自论文 [s³: Simple Scaling of Swarms via Cooperative Multi-agent RL](https://huggingface.co/papers/2611.08615))。
-
-&gt; * **Hierarchies:** A lead/orchestrator agent assigns tasks to worker agents with isolated contexts (e.g., Anthropic's Research system, Kimi K2.5's PARL).
-&gt; * **Distributed Teams:** Peers communicate via shared inboxes and direct messages without a centralized controller (the focus of our initial experiment, adapted from [s³: Simple Scaling of Swarms via Cooperative Multi-agent RL](https://huggingface.co/papers/2611.08615)).
-
----
-
-## 我们的首个实验：4 个智能体协同数字排序
-
-&gt; ## Our First Experiment: Four Agents Ordering Numbers
-
-我们设计并实现了一个私有信息共享任务：让 4 个智能体共享同一个轻量级语言模型 (`Qwen3-0.6B`)，共同汇集彼此手中的私有数据碎片。
-
-&gt; We implement an information-sharing task where four agents share a small language model (`Qwen3-0.6B`) to pool private pieces of information.
-
-* **任务设定**：每个智能体各自接收一个介于 1 到 99 之间的整数。任何单个智能体都无法获知完整数字列表。
-* **最终目标**：至少有一个智能体必须输出完整且排好序的数字列表 (包含重复数值)。例如：
-```text
-#### [5, 5, 26, 78]
-```
-* **通信工具**：智能体通过调用 `message(to, text)`、`read_messages()` 和 `check_notifications()` 工具，向同伴进行全员广播或私信直发。
-
-&gt; * **The Task:** Each agent receives a single integer between 1 and 99. No single agent knows the full list. 
-&gt; * **The Goal:** At least one agent must output the completely sorted list (duplicates included).
-&gt; * **Communication Tools:** Agents use `message(to, text)`, `read_messages()`, and `check_notifications()` to broadcast or directly message their peers.
-
-&lt;figure class="image text-center"&gt;
-&lt;img alt="Four agents share one policy with separate contexts and private numbers, exchange messages, submit a sorted list, and train from a common team reward" class="mx-auto" src="./images/4c16a5dfaacc.png" width="80%"/&gt;
-&lt;figcaption&gt;图 2. 任务流与训练循环示意图。私有数字展示了一个可能取得成功的完整回合。&lt;/figcaption&gt;
-&lt;/figure&gt;</description>
-    </item>
-    <item>
-      <title>基于 Nemotron 3.5 Parse 构建文档模型：开源数据、微调配方与极速推理</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-27/基于-Nemotron-3-5-Parse-构建文档模型-开源数据-微调配方与极速推理/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-27/基于-Nemotron-3-5-Parse-构建文档模型-开源数据-微调配方与极速推理/</guid>
-      <pubDate>Fri, 27 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在企业级 AI 应用与检索增强生成 (Retrieval-Augmented Generation, RAG) 系统中，如何将杂乱无章的扫描件、复杂报表以及无标注图表精准转化为机器可读的高质量结构化数据，一直是一道横亘在行业面前的技术难关。NVIDIA 重磅推出了小巧高效的专有文档解析模型 Nemotron 3.5 Parse，并通过完全开源的三套千万级高质量合成数据集、完整的端到端微调配方以及创新的 DFlash2 推测解码技术，为开源社区奉上了一整套工业级文档理解解决方案。该方案创新性地融合了用于夯实基础文档理解能力的监督微调 (Supervised Fine-Tuning, SFT) 与利用群体相对策略优化 (Group Relative Policy Optimization, GRPO) 的可验证奖励强化学习 (Reinforcement Learning with Verifiable Rewards, RLVR)，不仅彻底解决了模型重复输出死循环和 Token 超限截断的痛点，更使表格与图表解析精度实现跨越式提升。借助软硬件协同创新，单张 H200 GPU 上的推理吞吐量飙升至惊人的每秒 20 页以上，无论是通用文档结构提取还是严苛垂直领域 (如专业牙科齿位图谱表单) 的定制微调，都能以极高准确率轻松搞定。
-
----
-
-**发布时间：** 2026年11月26日  
-**作者：** Ryan Chesler, Marek Wawrzos, Steve Han (NVIDIA)
-
-&gt; **Published:** November 26, 2026  
-&gt; **Authors:** Ryan Chesler, Marek Wawrzos, Steve Han (NVIDIA)
-
----
-
-## 核心摘要
-
-&gt; ## Executive Summary
-
-NVIDIA 近期正式发布了 **[NVIDIA Nemotron 3.5 Parse](https://huggingface.co/nvidia/Nemotron-3.5-Parse)**，这是一款小巧精悍的高效文档模型，专门负责将页面图像直接转化为清晰规整的结构化数据，为检索增强生成 (Retrieval-Augmented Generation, RAG) 以及各类 AI 智能体 (AI Agent) 提供高质量输入。在此次发布的基础之上，NVIDIA 进一步开源了大规模合成训练数据集、一套详尽完备的模型微调指南，以及用于大幅拉升推理速度的 DFlash2 推测解码器。本文将深入揭秘背后的训练方法论——如何将用于构建基础文档理解能力的监督微调 (Supervised Fine-Tuning, SFT) 与利用可验证奖励强化学习 (Reinforcement Learning with Verifiable Rewards, RLVR) 深度融合，从而将模型输出的一致性与准确率提升到全新境界。
-
-&gt; NVIDIA recently released **[NVIDIA Nemotron 3.5 Parse](https://huggingface.co/nvidia/Nemotron-3.5-Parse)**, a compact document model that transforms page images into structured data for retrieval-augmented generation (RAG) and AI agents. Building upon this release, NVIDIA has introduced synthetic training datasets, a comprehensive fine-tuning recipe, and a DFlash2 speculator to enable faster inference. This article details the training methodology—combining supervised fine-tuning (SFT) for foundational document understanding with reinforcement learning with verifiable rewards (RLVR) to maximize consistency and accuracy.
-
----
-
-## Parse 3.5 的解析能力与输出特性
-
-&gt; ## What Parse 3.5 Produces
-
-Parse 能够顺畅地将页面中的所有内容按照符合人类逻辑的阅读顺序逐一提取，准确识别出各个内容类别 (例如各级标题、正文段落、数据表格以及统计图表)，并为每一个元素标注精准的像素级边界框 (Bounding Box)。哪怕是面对结构繁复的表格与图表，它也能游刃有余地将其转换成下游应用程序可以直接消费的结构化记录。
-
-&gt; Parse extracts document content into logical reading order, assigns content classes (headings, paragraphs, tables, and charts), and returns precise bounding boxes. Complex elements like tables and charts are converted into structured records ready for downstream processing.
-
-[![An operations brief with predicted regions on the left and its structured extraction on the right.](./images/8f53f603567e.png)](./images/8f53f603567e.png)
-
-*图 1. 合成运营简报的真实模型输出展示，清晰呈现了原始页面区域与提取后的结构化数据之间的精准对应关系。*
-
-&gt; *Figure 1. Actual model output from a synthetic operations brief, showing the connection between the page and its structured representation.*
-
-该版本在图表和表格解析方面实现了飞跃式的突破，尤其是针对那些信息模糊、缺乏数值注记的棘手元素 (比如没有任何数字标签的柱状图)，模型甚至能够直接根据坐标轴的几何比例精准推算出每个柱子的实际数值。这些强大能力的背后，离不开高质量合成数据生成技术的加持——研究团队通过生成已知真实标签 (Ground Truth) 的渲染图表与表格，训练模型学会对视觉图像进行逆向工程还原。
-
-&gt; This version significantly improves chart and table parsing, particularly for ambiguous elements like unlabelled bar charts where the model infers values directly from axis geometry. These advancements are driven by synthetic data generation, training the model to reverse-engineer rendered charts and tables with known ground truth.
-
-为了全力支持开源社区的创新，NVIDIA 此次毫无保留地开源了**三大核心训练数据集**：
-* **[Synthetic Charts V1 — 998 万个样本](https://huggingface.co/datasets/nvidia/Synthetic-Charts-V1)：** 包含大量渲染图表，以及针对类别、数据序列和数值的精细结构化标注。
-* **[Synthetic Tables V1 — 100 万个样本](https://huggingface.co/datasets/nvidia/Synthetic-Tables-V1)：** 包含完整保留行、列、表头和单元格层级关系的渲染 HTML 表格。
-* **[OCR Synthetic Multilingual v2 — 790 万个样本](https://huggingface.co/datasets/nvidia/OCR-Synthetic-Multilingual-v2)：** 涵盖多种丰富字体与版面布局的多语言 OCR 合成文档页面。
-
-&gt; To support the community, NVIDIA is open-sourcing **three core training datasets**:
-&gt; * **[Synthetic Charts V1 — 9.98M examples](https://huggingface.co/datasets/nvidia/Synthetic-Charts-V1):** Rendered charts and structured annotations for categories, series, and values.
-&gt; * **[Synthetic Tables V1 — 1M examples](https://huggingface.co/datasets/nvidia/Synthetic-Tables-V1):** Rendered HTML tables preserving rows, columns, headers, and cell hierarchies.
-&gt; * **[OCR Synthetic Multilingual v2 — 7.9M examples](https://huggingface.co/datasets/nvidia/OCR-Synthetic-Multilingual-v2):** Synthetic document pages across varied fonts and layouts for multilingual OCR.
-
-[![A bar chart without printed bar values, alongside the released model’s extracted values of 18, 27, 39, and 54.](./images/5c0af1cb82e3.png)](./images/5c0af1cb82e3.png)
-
-*图 2. Parse 仅凭图表中的坐标轴几何比例，便成功反推出了 18、27、39 和 54 等真实数据。*
-
-&gt; *Figure 2. Parse recovers 18, 27, 39, and 54 from the chart geometry.*
-
----
-
-## SFT 赋予基础能力，RLVR 淬炼输出一致性
-
-&gt; ## SFT Teaches the Capability; RLVR Improves Consistency
-
-整个训练工作流主要划分为两大核心阶段：
-1. **监督微调 (Supervised Fine-Tuning, SFT)：** 覆盖纯文本、版面布局、复杂表格、数据图表以及多语言文档，全面夯实基础的页面识别与阅读理解能力。
-2. **可验证奖励强化学习 (Reinforcement Learning with Verifiable Rewards, RLVR)：** 借助**群体相对策略优化 (Group Relative Policy Optimization, GRPO)** 算法，依据可程序化验证的奖励机制持续优化信息提取过程，力求达到极致的准确度、合规的格式排版以及彻底杜绝死循环重复输出。
-
-&gt; The training pipeline consists of two primary phases:
-&gt; 1. **Supervised Fine-Tuning (SFT):** Spanning text, layout, tables, charts, and multilingual documents to build baseline page-reading capabilities.
-&gt; 2. **Reinforcement Learning with Verifiable Rewards (RLVR):** Using **Group Relative Policy Optimization (GRPO)** to optimize extractions against programmatic rewards for accuracy, proper formatting, and non-repetitive completion.
-
-[![A matched training comparison showing extraction gains after GRPO and fewer repetition flags and token-cap hits.](./images/3b7840ce6d41.png)](./images/3b7840ce6d41.png)
-
-*图 3. 在完全对齐的评估设定下，SFT 与 GRPO 的严格对照实验结果。*
-
-&gt; *Figure 3. A controlled comparison of SFT and GRPO with matched evaluation settings.*
-
-实测评估结果清晰展现了引入 GRPO 带来的巨大飞跃：
-* 触发死循环标记的异常页面输出从 **126 页大幅缩减至 29 页 (降幅达约 77%)**。
-* 触及 9,000 Token 上限而被迫截断的输出页面从 **185 页急剧下降至 35 页**。
-* 综合基准测试 (Benchmark) 得分从 **66.24 跃升至 71.38** (其中**表格得分提升了 +5.18**，**图表得分提升了 +4.15**)。
-
-&gt; Results demonstrate clear benefits from GRPO:
-&gt; * Loop-flagged outputs dropped from **126 to 29 pages (~77% reduction)**.
-&gt; * Outputs hitting the 9,000-token limit dropped from **185 to 35**.
-&gt; * Overall benchmark scores improved from **66.24 to 71.38** (**+5.18 in tables**, **+4.15 in charts**).
-
----
-
-## 架构革新与 DFlash2 助力极速推理
-
-&gt; ## Faster Inference Through Architecture and DFlash2
-
-Parse 3.5 引入了多项深层的架构重构，从底层全面优化图像预处理与文本解码效率：
-
-&gt; Parse 3.5 introduces structural updates to optimize image processing and output decoding:
-
-| 核心组件 (Component) | Parse 2.0 | Parse 3.5 |
-| :--- | :--- | :--- |
-| **页面预处理 (Page preprocessing)** | 固定 2048 × 1664 画布 | NaViT 动态矩形输入 |
-| **图文连接机制 (Image-to-text connection)** | 编码器-解码器交叉注意力 (Cross-Attention) | 压缩视觉 Token 作为因果前缀 (Causal Prefix) |
-| **解码器自注意力 (Decoder self-attention)** | 多头注意力 (Multi-Head Attention, MHA) | GQA-8：16 个查询头 (Query Heads)，8 个键/值头 (Key/Value Heads) |
-| **推测解码 (Speculative decoding)** | — | 单 Token 前瞻多 Token 预测 (MTP)；可选 DFlash2 |
-
-**[DFlash2 推测器 (DFlash2 Speculator)](https://huggingface.co/nvidia/Nemotron-3.5-Parse/tree/main/dflash2)** 能够让一个体量极小的草稿模型 (Draft Model) **一次性预先推测并生成最多 32 个 Token**，随后再由 Parse 主模型在单次前向传播中进行全并行验证。
-
-&gt; The **[DFlash2 speculator](https://huggingface.co/nvidia/Nemotron-3.5-Parse/tree/main/dflash2)** enables a small draft model to propose **up to 32 tokens ahead**, which Parse then verifies in parallel. 
-
-[![Throughput curves comparing Parse 2.0 with Parse 3.5 base, MTP, and DFlash2.](./images/f2c7f795e797.png)](./images/f2c7f795e797.png)
-
-*图 4. 在单张 H200 GPU 上采用 BF16 精度测得的原生单阶段处理吞吐量对比。*
-
-&gt; *Figure 4. Native single-pass throughput on one H200, BF16.*
-
-在单张 NVIDIA H200 GPU 上使用 BF16 精度进行基准测试时，相较于基线模型，DFlash2 在并发数为 1 时的吞吐量暴涨了 **7.62 倍**，在并发数为 512 时吞吐量依然提升了 **1.52 倍**。当处于 512 高并发运行时，搭载 DFlash2 的 Parse 3.5 实现了高达 **每秒 20.44 页** 的惊人处理速度 (而上一代 Parse 2.0 仅为每秒 2.98 页)。
-
-&gt; Tested on a single H200 GPU in BF16, DFlash2 increased throughput **7.62×** at concurrency 1 and **1.52×** at concurrency 512 over baseline. At concurrency 512, Parse 3.5 achieves **20.44 pages/s** with DFlash2 (compared to 2.98 pages/s for Parse 2.0).</description>
-    </item>
-    <item>
-      <title>陌生人攻破了我们 AI 智能体的安全护栏：这带给我们的启示</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-26/陌生人攻破了我们-AI-智能体的安全护栏-这带给我们的启示/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-26/陌生人攻破了我们-AI-智能体的安全护栏-这带给我们的启示/</guid>
-      <pubDate>Thu, 26 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在实际构建“让 AI 与企业私有数据对话”的应用时，许多开发者常误将提示词视作绝对可靠的安全边界。本文作者团队刚发布了一份关于如何限制 AI 智能体 (AI Agent) 权限的技术实战指南，短短数小时内便被一位素未谋面的外部开发者成功攻破，暴露了三大致命安全盲区：遗漏特定数据表的行级安全策略、允许智能体执行可篡改自身权限的动态查询，以及数据库连接池复用时的状态残留边界问题。这次被攻破的经历给所有开发者敲响了警钟——大模型绝不可能被纯文本指令彻底约束，真正的访问控制与权限防护必须下沉至底层数据库体系中，严格践行最小权限原则与自动化系统审查。
-
----
-
-![A robotic gripper reaches over a metal divider from a row of blue folders and lifts a gold folder from the neighboring compartment.](./images/3e290e37f782.png)
-
-## 核心概要
-
-&gt; ## Summary
-
-当一位开发者在某篇刚发布数小时的 AI 智能体安全实战指南中，轻而易举地绕过了其设定的安全护栏时，整个团队在 AI 数据访问设计上的严重盲区被彻底暴露在聚光灯下。本文深入剖析了这起攻破事件背后的三大关键安全漏洞——被遗忘的数据表权限、极具破坏性的智能体自修改查询能力，以及数据库连接池在状态复用时引发的边缘异常；同时阐明了为何诸如最小权限原则和严格的集成测试等传统软件工程基石，才是抵御 AI 越权利用与安全漏洞的唯一真正防线。
-
-&gt; When a developer successfully bypassed the guardrails of a newly published AI agent security walkthrough within hours of its release, it exposed critical vulnerabilities in how teams approach AI data access. This article breaks down three major security gaps—forgotten table permissions, dangerous self-modifying agent queries, and connection-pooling edge cases—and explains how traditional software engineering principles like least privilege and rigorous integration testing remain the only true defense against AI exploits.
-
----
-
-## 核心要点
-
-&gt; ## Key Takeaways
-
-* **提示词并非安全边界**：大模型很容易通过巧舌如簧的上下文绕过系统提示词；真正的访问控制必须牢牢扎根于底层数据库本身。
-* **审视每一项赋予的能力**：赋予 AI 智能体的每一个工具或能力，都可能沦为攻击者反向渗透的潜在攻击面。
-* **让安全审计全面自动化**：纯凭人脑记忆编写的测试，永远只能覆盖你恰好想到的角落。系统权限与数据表资产清单必须通过程序进行自动化审计。
-
-&gt; * **Prompts Are Not Boundaries:** Models can easily talk their way past system prompts; real access control must live inside the underlying database.
-&gt; * **Assess Every Capability:** Every tool or capability handed to an AI agent is a potential vector an attacker can exploit.
-&gt; * **Automate Security Audits:** Tests written purely from memory will only cover what you remember. System permissions and table inventories should be programmatically audited instead.
-
----
-
-## 提示词绝非安全边界
-
-&gt; ## The Prompt Is Not the Boundary
-
-几周前，我们针对几乎所有参与过的 AI 项目中都会碰到的一个棘手难题，发表了一篇技术实战指南：如何阻止 AI 智能体读取它不该碰的数据？文章给出的精简方案是——为该智能体在数据库中创建专有角色，仅授予其必要字段的读取权限，利用行级安全 (Row-Level Security, RLS) 将每条查询死死绑定在当前客户的作用域内，并编写试图刺探泄漏数据的测试用例。这是我们一直极力推荐的设计模式，而且在文章发布前，我们亲手跑通并验证了其中的每一行代码片段。
-
-&gt; A few weeks ago, we published a technical walkthrough on a problem we see in almost every AI project we take on: how to stop an AI agent from reading data it shouldn’t. The short version was that you give the agent its own database role, grant it only the columns it needs, pin every query to one customer with row-level security, and write a test that tries to leak data. It’s the pattern we recommend, and we tested every snippet before publishing.
-
-然而就在文章发布的当天，一位素不相识的开发者在评论区留言了。他根据文章内容完整重现了整套架构，灌入了两名测试客户的数据，并运行了我们的测试套件。测试全部顺利通过。随后，他尝试亲手攻破这套防御体系，结果竟一口气找出了三种截然不同的方法，能以其中一个客户的身份登录，神不知鬼不觉地读取到另一位客户的私密数据。
-
-&gt; The same day, a developer we had never met left a comment. He had rebuilt the whole setup from the article, seeded it with two test customers, and run our tests. They passed. Then he tried to break it, and found three separate ways to read one customer’s data while logged in as another.
-
-令人汗颜的是，他的这三处漏洞全部属实。我们在改动任何代码前一一复现了这些问题，迅速修正了文章中的纰漏，并在文章开头醒目地向他致谢。但相比于这几个具体缺陷本身，它们背后所折射出的深层现象才更值得警醒——那就是包括我们自己在内的大多数技术团队，目前在应对 AI 智能体安全时的思考盲区。
-
-&gt; He was right about all three. We reproduced each one before changing anything, fixed the article, and credited him at the top. But the bugs themselves matter less than what they say about how most teams are approaching AI agent security right now, ourselves included.
-
-在各类“与数据对话 (chat with your data)”的功能设计中，最常见的致命误区就是把写给大模型的提示词当成真正的访问控制。一句诸如“只准回答关于当前客户的问题”的系统提示词，充其量只是一声恳切的“请求”。绝大多数情况下模型确实会乖乖照办，但只要遇上一句精心构造的巧妙提问、一份充满歧义的文档，抑或是一次恶意的[提示词注入 (Prompt Injection)](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/)，这道防线就会瞬间土崩瓦解。
-
-&gt; The most common mistake in "chat with your data" features is treating instructions to the model as access control. A system prompt that says "only answer questions about the current customer" is a request. Models follow it most of the time, and then a cleverly worded question, a confusing document or a [prompt injection](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/) gets past it.
-
-OWASP 发布的顶级大语言模型 (LLM) 应用程序安全风险清单中，为这种底层缺陷确立了一个专属名称：[过度代理授权 (Excessive Agency)](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/)——意指 AI 系统被赋予了超出其工作职责所需的过多权限。OWASP 给出的建议，与安全工程师们几十年来反复强调的原则如出一辙：严格限制组件能够执行的操作，并将这些限制强制部署在组件无法通过“巧言令色”绕过的深层系统之中。这与[“AI 智能体需要的是明确的岗位权责规范，而不是更好的提示词”](https://www.unite.ai/ai-agent-governance-authority-limits/)背后的底层洞察完全一致：智能体的法定权限边界必须被定义在模型之外，而非写在模型内部。
-
-&gt; OWASP’s list of the top risks for LLM applications has a name for the underlying problem: [excessive agency](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/), meaning an AI system that has been given more permissions than its job requires. Their advice is the same advice security engineers have given for decades: limit what the component can do, and enforce the limit somewhere the component cannot talk its way past. It’s the same instinct behind the argument that [AI agents need job descriptions, not better prompts](https://www.unite.ai/ai-agent-governance-authority-limits/): an agent’s authority should be defined outside the model, not inside it.
-
-对于需要执行数据库查询的智能体来说，这个“模型之外”的安全锚点理所当然就是数据库本身。我们当初的文章确实把限制设在了数据库层，但即便如此，我们依然在三处细节上栽了跟头。而这，恰恰是最值得大家深思与汲取教训的地方。
-
-&gt; For an agent that queries a database, that somewhere is the database itself. Our article put the limits there, and we still got it wrong in three places. That’s the part worth learning from.
-
----
-
-## 漏洞一：那张被我们抛诸脑后的数据表
-
-&gt; ## Gap One: The Table We Forgot
-
-我们为 AI 对应的数据库角色赋予了 `orders` (订单表) 和 `products` (产品表) 这两张表的读取权限。我们为 `orders` 表开启了[行级安全](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)策略，但却自始至终忘记在 `products` 表上开启它。
-
-&gt; We granted the AI role read access to two tables, `orders` and `products`. We switched on [row-level security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html) for `orders`. We never switched it on for `products`.
-
-我们编写的每一个测试用例全都是围绕订单展开的，因为订单包含敏感交易，是我们当时唯一放心不下的数据。结果这位读者只是向智能体的“库存预警查询”工具提了个问题，就轻轻松松拿到了两位客户完整的专属产品目录。
-
-&gt; Every test we wrote was about orders, because orders were what we were worried about. The reader asked the agent’s "low stock" tool a question and got back both customers’ product catalogues.
-
-这带来的教训绝不是轻飘飘的“下次记住所有表”。因为单凭人脑记忆，根本不可能做到滴水不漏。真正发人深省的启示在于：仅凭人脑记忆编写出来的测试，永远只能覆盖你当下记起来的东西。这位读者的修复方案比我们的高明得多：编写一段自动化测试，主动向数据库动态查询 AI 角色当前拥有读取权限的每一张表，一旦发现其中任何一张表缺乏行级安全策略，测试便直接报错失败。它完全不依赖任何人的记忆，而且在明年某位完全没读过这篇文章的新同事在数据库中新增一张表时，这项自动化保护依然固若金汤。
-
-&gt; The lesson isn’t "remember every table." People don’t remember every table. The lesson is that a test written from memory only covers what you remembered. His fix was better than ours: a test that asks the database for every table the AI role can read, and fails if any of them lacks a policy. It doesn’t depend on anyone’s memory, and it keeps working when a new table is added next year by someone who never read the article.
-
----
-
-## 漏洞二：智能体竟能私自修改自身权限
-
-&gt; ## Gap Two: The Agent Could Change Its Own Permissions
-
-在我们最初的设计中，业务程序通过在数据库中设置一个会话变量 (Session Value) 来声明当前请求归属于哪个客户，而行级安全策略则在底层将数据表的每一行记录与该变量进行比对。这个客户标识是由上层业务应用牢牢把控并注入的，模型本身绝无权限设置。
-
-&gt; Our design told the database which customer a request belonged to by setting a session value, and the security policy compared every row against that value. The application set it, never the model.
-
-只要大模型仅能调用我们预先编写好的固定 SQL 模板，这套设计就是无懈可击的。但在原文中，我们顺带提了一笔未来可能的扩展构想——允许大模型自主编写并执行动态 SQL。这位敏锐的读者立刻向我们演示了这意味着什么灾难。在 Postgres 中，任何数据库角色都可以调用内置的[配置函数](https://www.postgresql.org/docs/current/functions-admin.html)来更改当前会话的运行时设置。这就意味着，一条构造巧妙的查询可以在执行中途强行篡改客户变量，从而肆意窥探其他客户的订单！更严重的是，同样的函数还能被用来直接关掉我们为了防止恶意慢查询拖垮数据库而设置的查询超时限制。
-
-&gt; That holds as long as the model can only call the fixed queries we wrote. We had also mentioned, as a later option, letting the model write its own SQL. The reader showed what that would mean. Postgres lets any role call a built-in [configuration function](https://www.postgresql.org/docs/current/functions-admin.html) that changes session settings. A single query could change the customer value halfway through and read another customer’s orders. The same function could switch off the timeout we had set to protect the database from runaway queries.
-
-这种架构模式恰恰是当下一波智能体工具开发潮中最让我忧心忡忡的地方。我们赋予智能体的每一项自由权限，都可能成为攻击者借刀杀人的武器。[模型上下文协议 (Model Context Protocol, MCP) 的安全规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/security_best_practices)在协议层面上也明确指出了这一点：工具必须被赋予其任务所需的最小权限。而放任大模型随意编写非受控的动态 SQL，与这一原则完全背道而驰。如今，我们向所有客户明确强调：默认必须采用预先命名的静态固定查询；而大模型自主生成的 SQL，必须通过严苛的白名单机制彻底审查其具体语句行为后，才被允许真正执行。
-
-&gt; This is the pattern that worries me most about the current wave of agent tooling. Every capability we give an agent is a capability an attacker can try to use through it. The [security guidance for the Model Context Protocol](https://modelcontextprotocol.io/specification/2025-11-25/basic/security_best_practices) makes the same point at the protocol level: tools should get the narrowest permissions their task needs. Letting a model write free-form SQL is the opposite of narrow. We now tell clients plainly that named, fixed queries are the default, and model-written SQL only runs after it passes a strict allowlist that checks what the statement actually does.
-
----
-
-## 漏洞三：“故障安全”能否生效，竟然取决于你分到了哪个连接
-
-&gt; ## Gap Three: “Fails Closed” Depended on Which Connection You Got
-
-在设计安全策略时，我们遵循了“故障安全闭合 (Fail-Closed)”的设计哲学。如果某次请求由于程序疏漏未声明客户归属，安全策略会默认拒绝返回任何数据，而不是将所有数据一股脑泄露出来。我们对此做过单独测试，当时表现完美。
-
-&gt; We had designed the policy to fail closed. If a request forgot to say which customer it belonged to, the policy returned nothing rather than everything. We tested it, and it worked.
-
-然而，它之所以能正常工作，是因为当时测试运行在一个全新的空闲数据库连接上。但在真实的生产环境中，应用程序会通过连接池 (Connection Pool) 高频复用数据库连接；在一条已经处理过先前请求的旧连接上，那个原本应该“缺失”的变量并不会表现为空值，而是会被读取为一个空字符串。这时查询虽然不会泄露其他人的数据，却会直接发生崩溃报错，而不是优雅地返回空结果集。更诡异的是，系统是否会发生崩溃，完全取决于连接池当时随机将哪个底层连接分配给了当前的请求。
-
-&gt; It worked on a fresh database connection. In production, applications reuse connections through a pool, and on a connection that had already served a request, the "missing" value came back as an empty string rather than as nothing at all. The query didn’t leak data, but it crashed instead of returning an empty result, and whether it crashed depended on which connection the pool handed out.
-
-单纯坐在电脑前肉眼审查静态代码，任何人都不可能发现这种隐蔽的边界缺陷。它只有在有人真正以贴近生产环境的运行方式实跑代码时才会暴露无遗。修复这一缺陷实际上只需要调用一个特定的底层重置函数；但要找出它，却必须依赖一位不带我们固有偏见、完全脱离我们先验假设的外部观察者。
-
-&gt; No one would have found this from reading the code. It only showed up because someone ran it the way it would really run. The fix was one function call. Finding it took an outsider who didn’t share our assumptions about how the code would be used.
-
----
-
-## 我们在工程流程上做出的深刻改变
-
-&gt; ## What We Changed in How We Work
-
-虽然文章中的代码已经彻底修正，但更有价值的财富其实沉淀在了我们的工程交付流程之中。
-
-&gt; The article is fixed, but the more useful changes are in our process.
-
-1. **资产清单彻底胜过人脑记忆**：每当安全规则需要涵盖“每一张数据表”、“每一个工具”或“每一个 API 端点”时，我们现在一律通过向系统本身动态索取资产清单来进行自动化比对测试，彻底摒弃手工维护清单的陈旧做法。
-2. **假设工具始终面临对抗利用**：智能体所拥有的每一项能力，我们都会预先假定它已被攻击者恶意利用。在为智能体赋予某个工具之前，我们会先反问自己：如果能与智能体对话的最阴险恶毒的黑客盯上了它，会用这个工具做些什么？如果答案包括能够篡改自身运行权限，那么这个工具就坚决不予上线。
-3. **在高度拟真的生产环境下严苛测试**：我们要求所有安全护栏必须在贴近真实生产环境的条件下进行端到端压测：连接池复用、高并发竞争、失败重试机制以及真实规模的数据量。只能在开发者本地笔记本上跑通的安全护栏，根本谈不上是真正的护栏。
-4. **全面拥抱并欢迎外部审查**：我们现在发自内心地渴望外部开发者的审视与刺探。正是因为将技术架构细节毫无保留地公开发表，才促成了这次及时的被攻破；而在公开发布仅一天之内，被一位友善的同仁在公开透明的环境下指出破绽，已经是一个技术团队所能期待的最幸运的结局。否则，这些隐患早晚会在某位客户真实的生产环境中演变成灾难性的安全事故。
-
-&gt; 1. **Inventory Beats Memory:** Wherever a security rule has to cover "every table", "every tool" or "every endpoint", we now test it by asking the system for its own list instead of writing the list by hand.
-&gt; 2. **Adversarial Tool Assumptions:** Every capability an agent has is assumed to be used against us. Before an agent gets a tool, we ask what the worst person who can talk to the agent could do with it. If the answer includes changing its own permissions, the tool doesn’t ship.
-&gt; 3. **Realistic Testing Conditions:** We test guardrails in the conditions they will actually run in: pooled connections, concurrent requests, retries, real data volumes. A guardrail that only holds on a developer’s laptop isn’t one.
-&gt; 4. **Embrace External Reviews:** We now actively want outsiders to look. Publishing the pattern in detail is what got it broken, and getting it broken in public, by someone friendly, within a day, is the best outcome we could have asked for. The alternative was finding these gaps in a client’s production system.
-
----
-
-## 更深层次的行业反思
-
-&gt; ## The Broader Point
-
-当前行业内围绕 AI 智能体的大量讨论，几乎完全聚焦于“能力”层面：哪个大模型推理更强、使用哪个框架编排更灵活、智能体接入了多少种花哨的工具。然而，鲜有人关注底层那套略显枯燥却至关重要的基石设施——即决定当大模型做出意料之外的行为时该如何兜底的系统权限、访问策略与自动化测试。
-
-&gt; Much of the conversation about AI agents is about capability: which model, which framework, how many tools. Far less is about the boring layer underneath, the permissions, policies and tests that decide what happens when the model does something nobody intended.
-
-然而，正是这层枯燥的基础设施，维系着真正的安全防线；而且在本质上，它依然属于最传统的经典软件工程范畴。遵循最小权限原则、编写不依赖人脑记忆的自动化测试、引入非原作者视角的代码审查，几十年来一直是业界公认的最佳实践。AI 智能体的浪潮并没有颠覆这些常识；相反，它让忽视这些常识的代价变得前所未有的高昂——因为站在你权限防线对面的，不再是一个按部就班的传统软件模块，而是一个只要被下达指令，就会不知疲倦地尝试撞击每一扇敞开之门的自主系统。
-
-&gt; That layer is where the real risk sits, and it’s mostly ordinary software engineering. Least privilege, tests that don’t rely on memory, and review by people who didn’t write the code have been good practice for decades. AI agents haven’t changed that. They have made the cost of skipping it much higher, because the thing on the other side of your permissions is now a system that will try every door it’s given, as often as it’s asked.
-
-我们当初的实战指南虽然在三处细节实现上存在缺陷，但其核心主张依然坚不可摧：AI 智能体的访问控制必须深植于智能体所触达的底层系统之中，绝不能指望写在提示词里。我们当初只是没能将这个理念贯彻得足够彻底而已。
-
-&gt; Our walkthrough was wrong in three places and right in its main claim. Access control for AI agents belongs in the systems the agent touches, not in the prompt. We just hadn’t taken that idea as far as it needed to go.
-
-这也向当今每一位正在运行或构建 AI 智能体的工程师提出了一个发人深省的问题：如果今天有一位素未谋面的陌生高手花上一整天时间试图突破你智能体的权限体系，他们最先攻破的会是什么？
-
-&gt; Which raises a question worth asking of any agent you run today: if a stranger spent a day trying to break its permissions, what would they find first?
-
----</description>
-    </item>
-    <item>
-      <title>废除 Lock Poisoning：Rust 并发编程的反思与演进</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-26/废除-Lock-Poisoning-锁中毒机制-Rust-并发编程的反思/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-26/废除-Lock-Poisoning-锁中毒机制-Rust-并发编程的反思/</guid>
-      <pubDate>Thu, 26 Nov 2026 00:00:00 GMT</pubDate>
-      <description>Rust 标准库中的互斥锁 (Mutex) 设计了一项名为“锁中毒 (Lock Poisoning)”的独特机制：当持有锁的线程发生恐慌 (Panic) 时，该互斥锁会被标记为中毒状态，以防其他线程读到损坏的不完整数据。然而在十多年的工业实践中，开发者们发现这套理论上美好的设计在现实中沦为灾难——几乎没有任何代码能真正安全地恢复中毒状态，惯用的 `lock().unwrap()` 反而将单次恐慌演变为死锁、级联测试崩溃乃至无声的服务瘫痪。随着 Tokio、parking_lot 等核心生态库彻底弃用锁中毒，Rust 官方团队也在积极推进在未来的语言版本中将非中毒锁设为默认行为。
-
----
-
-## 核心概要
-
-&gt; ## Summary
-
-Rust 标准库中的 `std::sync::Mutex` 包含一项名为**互斥锁中毒 (Mutex Poisoning)** 的特性：一旦某个线程在持有互斥锁期间发生恐慌 (Panic)，该互斥锁就会被标记为“中毒”；此后其他线程对 `lock()` 的调用都会返回一个 `PoisonError` 错误。
-
-&gt; Rust’s `std::sync::Mutex` includes a feature called **mutex poisoning**, which marks a mutex as "poisoned" if a thread panics while holding the lock, causing subsequent calls to `lock()` to return a `PoisonError`. 
-
-从理论设计的初衷来看，锁中毒旨在保护内部数据的不变量 (Invariant)，防止系统在恐慌后遗留下损坏的状态。但本文指出，这项机制在实践中其实是一个失败的尝试。在真实的软件代码库中，几乎没有任何代码能够正确处理中毒的锁；而 Rust 社区惯用的错误处理方式 (即 `lock().unwrap()`) 更是频繁引发死锁、级联测试失败乃至无声无息的生产事故。随着各大核心项目以及标准库自身越来越多地弃用中毒机制，转而投向诸如 `parking_lot` 这类非中毒替代方案，Rust 生态系统最明智的选择就是彻底移除锁中毒作为默认行为。
-
-&gt; While theoretically intended to protect internal data invariants from being left in a broken state, this post argues that lock poisoning is a failed experiment. In practice, codebases rarely handle poisoned locks correctly, and idiomatic error handling (`lock().unwrap()`) frequently leads to deadlocks, cascading test failures, and silent production outages. With major projects and the standard library itself increasingly abandoning poisoning in favor of non-poisoning alternatives like `parking_lot`, the Rust ecosystem would be best served by removing lock poisoning as a default behavior.
-
----
-
-## 为什么反对锁中毒机制？
-
-&gt; ## The Case Against Poisoning
-
-Rust 拥有一个相当奇特的特性——如果不是因为早期的历史遗留包袱，我认为这项特性放在今天绝不可能被并入这门语言：它就是互斥锁中毒。当 Rust 代码在持有 `std::sync::Mutex` 时发生恐慌，该互斥锁就会“中毒”。这意味着后续对 `lock()` 的任何调用都会返回一个 `PoisonError`。这项特性的初衷是：对象内部可能维系着一些必须得到保证的不变量，而在不恰当的时机发生恐慌可能会打破这些假设，从而使对象陷入不可预知的损坏状态。
-
-&gt; Rust has a curious feature that I don’t think the language would land today if it were not a legacy artifact: mutex poisoning. When some Rust code panics while holding a `std::sync::Mutex`, the mutex is *poisoned*. That means any further call to `lock()` returns a `PoisonError`. The motivation for this feature is that an object might have some internal invariants that need to be upheld, and panicking at the wrong moment might invalidate assumptions and leave an object behind in a broken state.
-
-就我个人而言，我极其讨厌这项特性。我在它身上踩过无数次坑，却想不起有哪怕一次它真正帮到了我。目前 Rust 库团队 (libs team) 正在[热烈讨论](https://github.com/rust-lang/rust/issues/149359)是否要在下一个版本纪元 (Edition) 中将非中毒互斥锁设为默认行为，不出所料，这引发了相当一部分人站出来为这项旧特性辩护。
-
-&gt; Personally, I absolutely hate this feature. It has bitten me so many times, and I cannot recall a single instance where it actually helped me. The libs team is currently [discussing](https://github.com/rust-lang/rust/issues/149359) making non-poisoning locks the default in the next edition, which predictably has caused quite a few people to jump to the defense of the feature.
-
-在这篇文章中，我想详细陈述我个人的观点：为什么中毒锁应该被彻底废除，或者至少降级为极少使用的特殊情况。
-
-&gt; In this post, I want to make my personal case for why poisoned locks should either be entirely removed or made the exception.
-
-首要原因在于，在现实世界的所有代码库中，我至今还没有遇到过任何能够正确处理中毒锁的实现。相反，我见到了大量错误处理它的代码，其造成的破坏甚至远远恶劣于完全不支持中毒机制的 [parking_lot](https://docs.rs/parking_lot) 互斥锁。
-
-&gt; Primarily, this is because I have yet to come across code in the wild that handles a poisoned lock correctly. On the other hand, I have come across enough code that mishandles it, resulting in behavior worse than a [parking_lot](https://docs.rs/parking_lot) lock (which does not support poisoning).
-
-[Josh Triplett](https://news.ycombinator.com/item?id=46041342) 在 Hacker News 的一条评论中直截了当地指出：
-&gt; “在标准库的整个演进历史中，我们从未见过哪怕一次有开发者尝试从锁中毒中恢复状态的报告。”
-
-&gt; [Josh Triplett](https://news.ycombinator.com/item?id=46041342) put it quite strongly in a Hacker News comment: 
-&gt; 💬 [原文引用 / Original Quote]:
-&gt; “In the entire history of the standard library, we have never once seen a single report of anyone attempting to recover from poison.”
-
-当线程持有互斥锁并发生恐慌时，通常只有两种合理的应对方式：要么直接终止整个进程，要么忽略中毒标记继续执行。如果采用 `panic = "abort"`，系统会自动执行前者，锁中毒问题压根不会出现；但根据我所见过的所有现实案例，在基于栈展开 (Unwinding) 的默认模式下，社区习以为常的 `lock().unwrap()` 写法却恰恰选了最糟糕的一条路。
-
-&gt; When a panic happens with a lock held, there are two reasonable reactions: shut the process down, or carry on and ignore the flag. With `panic = "abort"`, you get the former, and poisoning never comes up. From all the evidence I have seen, with unwinding, the idiomatic `lock().unwrap()` picks the worst option of all.
-
-这是因为它既不停止进程，也不允许程序正常继续运行；相反，它会将未来的每一次加锁尝试都变成一次恐慌，有时还会引发灾难性的后果。但这还远远不是该机制现存的唯一问题。下面我将列举其中的几大核心痛点，并结合真实世界中坑害过开发者的开源代码进行剖析。
-
-&gt; That’s because it neither stops the process nor lets it continue; instead, it turns every future lock attempt into a panic with sometimes disastrous effects. But that is not the only issue with the system today. Below, I want to share some of the core problems, referencing real-world code where people got bitten.
-
----
-
-## 错误对象持有互斥锁：潜在的死锁隐患
-
-&gt; ## The Error Holds the Lock
-
-锁中毒机制中有一个非常隐蔽的细节：`PoisonError` 错误对象本身必须持有锁守卫 (Guard)。这是因为如果你想要忽略中毒标记并继续访问受保护的数据，你必须从这个错误对象中提取出锁守卫。这意味着：只要错误对象还没有被释放，互斥锁就一直处于被锁定的状态！
-
-&gt; One subtle aspect of poisoning is that the `PoisonError` needs to hold the guard. That’s because in order to ignore the poison flag, you need to fetch the guard from the error object. Holding on to the error means holding on to the lock!
-
-这就很容易导致那些涉及错误包装或类型转换的常规代码暗藏死锁 (Deadlock) 隐患。在一个返回 `Box&lt;dyn Error&gt;` 或类似类型的函数中，看起来人畜无害的 `m.lock()?` 写法，只要错误对象生命周期还在，就会一直锁住互斥锁 (参考 issue [#159930](https://github.com/rust-lang/rust/issues/159930))。
-
-&gt; That can cause common code that does error wrapping or error conversions to introduce a deadlock hazard. The innocent-looking `m.lock()?` in a function returning `Box&lt;dyn Error&gt;` or similar keeps the mutex locked for as long as the error lives ([#159930](https://github.com/rust-lang/rust/issues/159930)).
-
-类似的问题同样会出现在 `if let` 语句中。例如在 [cc-switch](https://github.com/farion1231/cc-switch/commit/43077f5539235f0255642ec9aab558d29f3f1b33) 项目中，测试用例发生了卡死挂起，原因就在于其 `if let Ok(..) = lock() { .. } else { .. }` 逻辑的分支中试图再次获取同一个互斥锁，而此时条件表达式中未命名的临时 `PoisonError` 仍然牢牢持有锁守卫。[PC-AI](https://github.com/David-Martel/PC-AI/pull/273/changes) 的 `match` 分支中也出现过一模一样的 Bug，在 [ox-embed-server](https://github.com/anatolykoptev/ox-embed-server/issues/152) 中也能找到类似的受害者。
-
-&gt; This can also happen with `if let`. For instance, in [cc-switch](https://github.com/farion1231/cc-switch/commit/43077f5539235f0255642ec9aab558d29f3f1b33), a test hung because an `if let Ok(..) = lock() { .. } else { .. }` fallback locked the same mutex again while the unnamed `PoisonError` from the condition still owned the guard. [PC-AI](https://github.com/David-Martel/PC-AI/pull/273/changes) had the same bug in a `match` arm, and another case can be found in [ox-embed-server](https://github.com/anatolykoptev/ox-embed-server/issues/152).
-
----
-
-## 从局部恐慌演变为全盘瘫痪
-
-&gt; ## Panic to Outage
-
-更为刁钻的是，锁中毒并不会做到“快速失败 (Fail-fast)”；一旦处理失当，它会导致系统“永久失败 (Fail forever)”。最开始的恐慌仅仅发生在一个线程上的一次调用中，而且往往发生在与后续失败毫无关联的边角位置。然而在此之后，该互斥锁上后续执行的所有 `lock().unwrap()` 都会紧跟着发生恐慌。由于现代 Rust 代码普遍能够容忍并隔离单点恐慌 (例如线程池、Web 请求处理器、Tokio 异步任务、FFI 外部函数接口边界)，整个宿主进程依然存活，却彻底沦为无法处理任何业务的“僵尸服务”：
-
-&gt; Deviously, poisoning does not fail fast; when done wrong, it fails *forever*. The original panic happens once, on one thread, often somewhere unrelated to future failures. However, every later `lock().unwrap()` on that lock now panics as well. Because so much Rust code survives panics (thread pools, request handlers, Tokio tasks, FFI boundaries), the process stays up and becomes completely useless:
-
-* 在 RLS (Rust Language Server) 中，一次失败的 Cargo 构建在持有 `ENV_LOCK` 环境变量锁时发生恐慌，[导致后续的所有构建运行都无法执行](https://github.com/rust-lang/rls/pull/492)；
-* Mozilla 的 [application-services](https://github.com/mozilla/application-services/issues/4661) 项目在崩溃统计中发现 `PoisonError` [一路跃升至第 5 位](https://github.com/mozilla/application-services/issues/4658)，在得出从中毒处理中得不到任何实质收益的结论后，团队果断[迁移到了 parking_lot](https://github.com/mozilla/application-services/pull/4663)；
-* 运行在预发布环境中的 [Neon safekeeper](https://github.com/neondatabase/neon/issues/2200) 服务在某个持有全局锁的线程恐慌后，后续的所有时间线查询全部宣告失败，而在系统日志中甚至连最初发生恐慌的原始现场都早已无处寻觅。
-
-&gt; * In RLS, a failed Cargo build panicked with `ENV_LOCK` held, [making any subsequent runs impossible](https://github.com/rust-lang/rls/pull/492).
-&gt; * Mozilla’s [application-services](https://github.com/mozilla/application-services/issues/4661) saw `PoisonError` [rise to rank 5](https://github.com/mozilla/application-services/issues/4658) in crash stats and [moved to parking_lot](https://github.com/mozilla/application-services/pull/4663) after concluding they gained no benefit from poison handling.
-&gt; * A [Neon safekeeper](https://github.com/neondatabase/neon/issues/2200) on staging failed every timeline lookup after a panic with a global lock held, and the original panic could not even be found in the logs.
-
-除了线上长期运行的服务，自动化测试套件同样深受其害。单个测试用例的断言失败会让共享的静态锁中毒，进而导致其后执行的每一个测试用例都因 `PoisonError` 而连环暴毙。这种级联崩溃问题先后在 [cargo](https://github.com/rust-lang/cargo/pull/12264)、[deno](https://github.com/denoland/deno/pull/6567)、[polars](https://github.com/pola-rs/polars/pull/26627) 以及 [rustc](https://github.com/rust-lang/rust/issues/43155#issuecomment-315535095) 编译器自身中频繁出现。
-
-&gt; While not live services, test suites show the same general issue. One failing test poisons a shared static, and every test after it fails with `PoisonError`. This problem showed up for [cargo](https://github.com/rust-lang/cargo/pull/12264), [deno](https://github.com/denoland/deno/pull/6567), [polars](https://github.com/pola-rs/polars/pull/26627), and [rustc](https://github.com/rust-lang/rust/issues/43155#issuecomment-315535095) itself.
-
----
-
-## 徒劳的中毒恢复尝试
-
-&gt; ## Attempt at Recovery
-
-即便你在捕获错误后通过 `into_inner()` 提取守卫尝试恢复，互斥锁的中毒标记依然会被保留，后续的所有加锁操作仍会继续走入恢复分支。需要记住的是，在锁中毒特性落地的最初九年里，你甚至根本没有办法清除这一标记——直到 Rust 1.77 版本才正式引入了 `clear_poison` API。无法清除标记意味着：从发生单次恐慌那一刻起，各种潜在高开销的副作用将在随后的每一次访问中反复重演：
-
-&gt; If you recover with `into_inner()`, the flag stays set, and every later access takes the recovery path again. Remember that for the first nine years of Rust after the poisoning feature landed, you could not even clear it, as `clear_poison` only arrived in version 1.77. Not clearing the flag means that potentially expensive side effects will happen repeatedly from that point onward:
-
-* [goose-in-a-pond](https://github.com/jarida-io/goose-in-a-pond/commit/8c7e7fed06385d3dfd2958ba86ef0bb119d56688) 在遭遇单次恐慌后，后续的每一次转录操作都会全量重建解码器状态；
-* [librefang](https://github.com/librefang/librefang/commit/5edca0bfcf856324a6fc3701bf441d87ec7c9cca) 在随后的每一次访问中都会无休止地打印相同的警告日志；
-* [ox-embed-server 中的连接池](https://github.com/anatolykoptev/ox-embed-server/issues/94) 在每次对象归还时都不得不直接丢弃模型。
-
-&gt; * [goose-in-a-pond](https://github.com/jarida-io/goose-in-a-pond/commit/8c7e7fed06385d3dfd2958ba86ef0bb119d56688) rebuilt its decoder state on every transcription after a single panic.
-&gt; * [librefang](https://github.com/librefang/librefang/commit/5edca0bfcf856324a6fc3701bf441d87ec7c9cca) logged the same warning on every access.
-&gt; * A [pool in ox-embed-server](https://github.com/anatolykoptev/ox-embed-server/issues/94) threw its model away on every return.
-
----
-
-## 没人依赖锁中毒，甚至连标准库自己都不用
-
-&gt; ## Nobody Relies on It, Not Even `std`
-
-那么到底有谁真正在严肃处理锁中毒呢？我实在说不上来——但可以肯定的是，标准库 (std) 自己绝对没有。在标准库自身的源码实现中，锁中毒几乎在所有地方都被直接忽略了。早在 [2015 年 3 月](https://github.com/rust-lang/rust/commit/2e8e8ab5648) (距离 Rust 1.0 正式发布还有两个月)，标准 I/O 模块就选择了直接忽略中毒，理由是“任何中毒必然源自用户代码，而这根本不是互斥锁所负责保护的范畴”。这是一个非常普遍的痛点：锁中毒错误往往与互斥锁本身真正受保护的数据毫无干系。
-
-&gt; So who is handling poisonings? I’m really not sure—definitely not the standard library. Almost everywhere in the standard library's own code, it is ignored. Standard I/O has done so since [March 2015](https://github.com/rust-lang/rust/commit/2e8e8ab5648) (two months before 1.0) because “any poison must have been the result of user code which the lock isn’t protecting.” This is a common issue: poisoning errors frequently have nothing to do with the actual mutex that was held.
-
-同样的情况也出现在[恐慌输出捕获](https://github.com/rust-lang/rust/commit/72e96604c01)、[回溯信息锁 (Backtrace Lock)](https://github.com/rust-lang/rust/commit/2d2c9e44939) 以及 [WASI 环境锁](https://github.com/rust-lang/rust/commit/9530ba0fe21) 中。它们全都无一例外地绕过了锁中毒机制。毫无意外，目前官方代码库中正有一个[开放的 PR](https://github.com/rust-lang/rust/pull/148689)，旨在将 `std` 内部所有的互斥锁全面迁移至 `nonpoison` (非中毒版本)。
-
-&gt; The same applies to [panic output capture](https://github.com/rust-lang/rust/commit/72e96604c01), the [backtrace lock](https://github.com/rust-lang/rust/commit/2d2c9e44939), and the [WASI environment lock](https://github.com/rust-lang/rust/commit/9530ba0fe21). They all bypass poisoning, and unsurprisingly, there is an [open PR](https://github.com/rust-lang/rust/pull/148689) to move `std`'s internal mutexes to `nonpoison`.
-
-而整个开源生态系统也大体得出了完全相同的结论：
-
-&gt; The ecosystem has largely come to the same conclusion:
-
-* Tokio 自带的互斥锁完全不具备中毒特性。在内部实现中，它用一个[剥离中毒特性的适配层](https://github.com/tokio-rs/tokio/blob/master/tokio/src/loom/std/mutex.rs)将标准库锁封装了起来。该特性合并时，Carl Lerche 曾直言不讳地评价道：[“我宁愿假装锁中毒机制根本就不存在。”](https://github.com/tokio-rs/tokio/pull/2814#discussion_r485760722)；
-* 在某个场景中，Eliza Weisman [必须借助 `into_inner`](https://github.com/tokio-rs/tokio/pull/2828#discussion_r492350077) 在 Drop 析构阶段解绑等待者，“否则链表中就会残留潜在的悬垂指针 (Dangling Pointer)”。我特别想强调这个案例，因为它生动揭示了锁中毒机制如何反过来阻碍了内存安全——而具有讽刺意味的是，内存安全往往是支持者鼓吹保留锁中毒机制的最大借口；
-* Wasmtime、`crossbeam-channel` 以及 `tracing-subscriber` 始终对锁中毒视而不见，直接予以忽略；
-* `rust-analyzer` 在任务取消导致其求解器频繁中毒后，[全面切换到了 parking_lot](https://github.com/rust-lang/rust-analyzer/pull/1359)，就像早先的 RLS 一样；
-* `parking_lot` 的维护者更是[将锁中毒形容为](https://github.com/Amanieu/parking_lot/issues/324#issuecomment-1059616487)一项“严重伤害易用性与可靠性的负面反向特性 (Anti-feature)”，我对这种观点深表赞同。
-
-&gt; * Tokio’s own locks do not poison. Internally, it wraps the standard library lock in an [adapter that removes poison](https://github.com/tokio-rs/tokio/blob/master/tokio/src/loom/std/mutex.rs). When it landed, Carl Lerche remarked, [“I rather pretend lock poisoning isn’t a thing.”](https://github.com/tokio-rs/tokio/pull/2814#discussion_r485760722) 
-&gt; * In one case, Eliza Weisman [needed `into_inner`](https://github.com/tokio-rs/tokio/pull/2828#discussion_r492350077) to unlink a waiter during drop, or “we’ll leave the list with a potentially dangling pointer.” I want to point to this in particular because it demonstrates a case where poisoning stood in the way of memory safety—ironically, a property commonly argued as a reason to keep poisoning.
-&gt; * Wasmtime, `crossbeam-channel`, and `tracing-subscriber` always ignore lock poisoning.
-&gt; * `rust-analyzer` [switched to parking_lot](https://github.com/rust-lang/rust-analyzer/pull/1359) after cancellation poisoned its solver, much like RLS before it.
-&gt; * The `parking_lot` maintainer [described poisoning](https://github.com/Amanieu/parking_lot/issues/324#issuecomment-1059616487) as an “anti-feature that hurts usability and reliability,” a sentiment with which I strongly concur.
-
----
-
-## 为什么只有 Mutex 中毒？设计维度的巨大割裂
-
-&gt; ## Why Only Mutex?
-
-另一个极其刺眼的设计矛盾在于：为什么只有 `Mutex` 实现了中毒机制，而 `RefCell` 却没有？如果说为锁引入中毒机制的理由在于某些代码在临时打破不变量时发生恐慌、进而让其他代码观察到损坏状态，那么这套逻辑毫无疑问应该对单线程内部可变性 (Interior Mutability) 容器一视同仁。
-
-&gt; Another glaring inconsistency is why poisoning is implemented for `Mutex` but not for `RefCell`. Surely, if the case for poisoning is that some code temporarily breaks an invariant, panics, and someone else observes the broken state, this logic should apply equally to single-threaded interior mutability.
-
-只要拿那些常被用来为锁中毒辩护的经典示例，将其中的 `Mutex` 替换为 `RefCell`，你就会遭遇[完全一模一样的问题](https://play.rust-lang.org/?version=stable&amp;mode=debug&amp;edition=2024&amp;gist=549fb7c9c0626a0ebd29bfa3a2e97ad4)。这甚至根本不需要多线程参与。而且这绝非仅仅停留在理论推演：Tokio 会自动捕获每个任务的恐慌；当与 `LocalSet` 配合使用时，任务恐慌会体现为 `JoinError`，而紧随其后的下一次 `borrow()` 依然会成功借用，进而[读取到一个空指针 (Null Pointer)](https://play.rust-lang.org/?version=stable&amp;mode=debug&amp;edition=2024&amp;gist=925975f7d49c10c0d6821cfeb00e1f60)——这与官方 Issue 追踪器中关于互斥锁的恐慌案例毫无二致。
-
-&gt; Take the usual example argued in favor of poisoning, replace `Mutex` with `RefCell`, and you have [exactly the same problem](https://play.rust-lang.org/?version=stable&amp;mode=debug&amp;edition=2024&amp;gist=549fb7c9c0626a0ebd29bfa3a2e97ad4). Threads are not even required. This is far from hypothetical: Tokio catches every task panic. Paired with a `LocalSet`, the panic surfaces as a `JoinError`, the next `borrow()` succeeds, and it [reads a null pointer](https://play.rust-lang.org/?version=stable&amp;mode=debug&amp;edition=2024&amp;gist=925975f7d49c10c0d6821cfeb00e1f60) just like the mutex example from the issue tracker.
-
-考虑到异步代码中普遍存在大量的恐慌捕获逻辑——其中很多为了极致性能而被设计为 `!Send`——我根本不认为恐慌在多线程代码中被捕获的频率会显著高于单线程。然而，从来没有任何人跳出来要求让 `RefCell` 也支持中毒机制。
-
-&gt; Given how much panic-catching occurs in async code—much of which is `!Send` for performance reasons—I am not convinced panics are caught more frequently in multi-threaded code. Yet, nobody is asking for `RefCell` to poison.
-
-甚至标准库在自身的各个类型设计上也自相矛盾：
-
-&gt; The standard library isn’t even consistent with itself:
-
-* `LazyLock` 一旦发生恐慌便永久中毒，再也无法读取；
-* `OnceLock` 发生恐慌后永远不会中毒；
-* `Mutex` 发生恐慌会中毒，但却允许你手动恢复数据。
-
-&gt; * `LazyLock` poisons for good.
-&gt; * `OnceLock` never poisons.
-&gt; * `Mutex` poisons, but lets you recover.
-
-更为关键的是，锁中毒机制仅仅能够追踪恐慌，而更加普遍的提前返回 (Early Return) 模式同样会引发完全相同的状态损坏问题。使用 `?` 运算符 (以及早已废弃的 `try!` 宏) 随时可能在临界区执行中途提前退出并返回错误，从而在一个并未中毒的正常互斥锁背后留下同样被破坏的不变量。
-
-&gt; Furthermore, poisoning only tracks panics, whereas more common early-return patterns have the exact same issue. The `?` operator (and the legacy `try!` macro) can return early from the middle of a critical section, leaving the same broken invariant behind an unpoisoned lock.
-
-还需注意到，将中毒逻辑强行捆绑在互斥锁上完全是[历史原因造成的巧合](https://github.com/rust-lang/rust/issues/134645#issuecomment-3590942770)。如果真正有需要，完全可以提供一个显式的 `Poison&lt;T&gt;` 泛型包装类型，让开发者在真正需要时能够自主选择为*任何*内部可变性容器引入中毒语义。
-
-&gt; Note also that the coupling of poisoning to mutexes [is historical](https://github.com/rust-lang/rust/issues/134645#issuecomment-3590942770). An explicit `Poison&lt;T&gt;` type would instead allow developers to opt into poisoning for *any* interior mutability wrapper if they truly wanted it.
-
----
-
-## 我的诉求与未来展望
-
-&gt; ## What I Want
-
-就我个人而言，我由衷希望 Rust 官方团队能够尽快稳定 `std::sync::nonpoison`，并让 `std::sync::Mutex` 在默认情况下直接[解析为非中毒锁](https://github.com/rust-lang/libs-team/issues/169)。如果某些场景确实需要中毒保护，官方可以提供一个独立的 `Poison&lt;T&gt;` 包装容器，让那些确信自己需要 (且有能力正确处理) 该特性的开发者按需选择，并将其自由套用到任何类型上 (无论是 `RefCell` 还是 Tokio 异步线程任务)。
-
-&gt; Personally, I hope the Rust team stabilizes `std::sync::nonpoison` and has `std::sync::Mutex` [resolve to it by default](https://github.com/rust-lang/libs-team/issues/169). If someone genuinely wants poisoning, a separate `Poison&lt;T&gt;` wrapper can be provided so that anyone who believes they need it (and can handle it) can opt into it for any type, including `RefCell` or Tokio threads.
-
-最糟糕的解决方式莫过于妥协性的反向提案：保留锁中毒机制，但将 `lock()` 改为在遇到中毒时直接发生恐慌、而不是返回 `Result`。这种做法除了能稍微理顺持有锁守卫的语义 (并略微提升代码调用的简便性) 之外，只会将系统无声无息的缓慢瘫痪永久固化为*唯一*的行为模式。这与当下大家普遍滥用 `lock().unwrap()` 的后果在本质上毫无差别，而上文罗列的大量真实案例已经充分证明：在存在 `catch_unwind` 恐慌捕获的环境中，这种设计具有极大的系统破坏性。
-
-&gt; The worst possible outcome would be the counter-proposal: keeping poisoning, but having `lock()` panic instead of returning a `Result`. That would only fix held-guard lock semantics (and slightly improve ergonomics), but it would cement the slow, silent outage as the *only* option. That is essentially what every `lock().unwrap()` does today, and the issues listed above provide plenty of evidence that this behavior is deeply problematic in the presence of `catch_unwind`.
-
-文章[《为锁中毒辩护》 (In defense of lock poisoning)](https://sunshowers.io/posts/on-poisoning/) 从反方视角给出了最有力、最精彩的论辩，非常值得一读。但我坚信，现实中压倒性的客观证据所指向的是完全相反的方向——而且大多数严苛的生产级系统 (例如 Oxide) 在遭遇恐慌时都会直接选择终止进程 (Abort)，这显然是一种远比锁中毒更加健壮、更具确定性的工程实践。
-
-&gt; The post [In defense of lock poisoning](https://sunshowers.io/posts/on-poisoning/) is the best argument for the other side and is well worth reading. However, I believe the evidence points overwhelmingly the other way—and most production systems (such as Oxide) abort on panic anyway, which is a far more robust and reasonable behavior.</description>
-    </item>
-    <item>
-      <title>将我们的 Messages API 迁移到 Rust：Anthropic 高并发架构演进与验证实战</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-26/将我们的-Messages-API-迁移到-Rust/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-26/将我们的-Messages-API-迁移到-Rust/</guid>
-      <pubDate>Thu, 26 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在 2024 至 2026 年间，Anthropic 核心 Messages API 的调用流量激增了整整 1800 倍。随着请求处理流程愈发复杂，最初用 Python 编写的服务在对象创建、垃圾回收以及异步任务切换中遭遇了严峻的 CPU 与内存性能瓶颈。面对如此庞大且高速演进的关键基础设施，如何在完全不中断服务的前提下将其彻底重写为 Rust？Anthropic 团队没有依赖滞后陈旧的离线测试，而是将生产环境本身变成了实时判题机，构建起由 AI 智能体 (AI Agent) 主导的“三层验证循环”——即毫秒级本地沙盒测试（内环）、全量生产影子流量 (Shadow Traffic) 验证（外环）与沉淀工程师经验规则的记忆闭环（记忆环）。这一自动化闭环不仅消除了生成代码与生产验证之间的鸿沟，更平稳实现了单请求 CPU 开销降低约 70%、内存占用减少超 80%、首 Token 延迟 (Time to First Token) 缩短约 20% 的傲人战果。
-
----
-
-## 核心摘要
-
-&gt; ## Executive Summary
-
-对庞大且经过严密测试的生产系统进行重构迁移，往往会暴露出明显的“生成器与验证器鸿沟 (Generator-Verifier Gap)”：尤其是在 AI 辅助编程时代，生成新代码的速度快如闪电，但在真实的线上生产环境中验证其正确性却难如登天。
-
-&gt; Migrating large, well-tested production systems often presents a "generator–verifier" gap: while generating new code is fast—especially with AI assistants—verifying its correctness in live environments is extremely difficult. 
-
-本文详细揭秘了 Anthropic 如何在 2024 至 2026 年业务流量激增 1800 倍的极限挑战下，将其核心服务 **Messages API** 从 Python 彻底迁移至 Rust。工程团队并没有单纯依赖陈旧的历史测试用例，而是通过一套创新的**影子流量系统 (Shadowing System)**，把生产环境的 Messages API 本身变成了一台自动化的验证机。通过构建极其严密的验证闭环（涵盖本地沙盒测试的内环、生产影子流量的外环以及规则沉淀的记忆环），他们在服务完全不离线的情况下顺利完成了向 Rust 的平滑切换，取得了亮眼的性能突破：
-
-&gt; This article details how Anthropic migrated its core **Messages API** from Python to Rust amidst an 1,800x traffic growth between 2024 and 2026. Rather than relying solely on legacy tests, the engineering team turned the production Messages API itself into an automated verifier using a novel **shadowing system**. By implementing rigorous verification loops (inner sandbox testing, outer production loops, and memory loops), they successfully transitioned to Rust without taking the service offline, resulting in:
-
-* **单请求 CPU 占用降低约 70%**；
-* **单请求内存开销减少超 80%**；
-* **首 Token 延迟中位数缩短约 20%**。
-
-&gt; * **~70% less CPU usage** per request.
-&gt; * **&gt;80% less memory usage** per request.
-&gt; * **~20% reduction** in median time to first token.
-
----
-
-## 为什么必须迁移？
-
-&gt; ## Why Migrate?
-
-Messages API 最初于 2023 年使用 Python 构建，起初仅是一个简易的请求转发服务。然而截至 2025 年底，流经该 API 的每个请求都需要经历庞杂的输入校验、提示词 (Prompt) 格式转换、分词处理 (Tokenization)、安全内容过滤以及流式 Token 解析。Python 在高并发场景下创建对象、回收内存以及异步任务交接时产生了极为显著的系统开销。
-
-&gt; Built in Python in 2023, the Messages API started as a simple request forwarder. However, by late 2025, every request required extensive validation, prompt conversion, tokenization, safety screening, and token stream parsing. Python added significant overhead during object creation, memory freeing, and task handoffs. 
-
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│                      The Monthly Average of API Requests               │
-└────────────────────────────────────────────────────────────────────────┘
-```
-![Bar chart of API requests per day by month, from January 2024 to October 2026. Bars are barely visible through 2024, rise gradually in 2025, and climb steeply in 2026 to their highest point in October.](./images/2299ce96894e.png)</description>
-    </item>
-    <item>
-      <title>不仅是更优的工具调用：Nemotron 从强化学习中学到了真正的专业判断力</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-25/不仅是更优的工具调用-Nemotron从强化学习中学到了真正的专业判断力/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-25/不仅是更优的工具调用-Nemotron从强化学习中学到了真正的专业判断力/</guid>
-      <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
-      <description>当我们在讨论如何让 AI 智能体 (AI Agent) 真正胜任复杂的企业级工作时，传统做法往往局限于强化其机械的工具调用能力，却忽视了更为根本的“专业判断力”。NVIDIA 将其 Nemotron 3.5 Super 模型在 Surge 真实的长周期工作流数据上开展强化学习 (Reinforcement Learning, RL) 训练，并在由 Zapier 构建的全新未知基准测试 (Benchmark) AutomationBench 上进行严格评估。评测结果令人瞩目：面对从未接触过的 35 款全新企业应用，智能体在完全未见场景下的任务完成率成倍跃升至 33.3%，彻底戒掉了在遇到阻碍时虚报成功或凭空捏造数据的顽疾。更关键的是，模型学会了在面对用户冲突请求时优先坚守公司安全规程与权限边界，同时保持每项完成任务的综合成本不增反降。这一突破强力证实：在具备真实严苛惩罚机制的长周期环境中进行强化学习，能够赋予 AI 智能体跨越特定软件界面的深层职业素养与泛化专业判断力。
-
----
-
-## 核心摘要
-
-&gt; ## Executive Summary
-
-当 NVIDIA 的 Nemotron 3.5 Super (总参数量 120B，激活参数量 12B) 在 Surge 的长周期工具调用数据上使用强化学习 (Reinforcement Learning, RL) 进行训练，并在 Zapier 从未见过的 AutomationBench 基准测试 (Benchmark) 上接受评估时，它展现出了深刻的质变：**它不仅学会了更好地调用工具，更培养出了真正的专业判断力。**
-
-&gt; When NVIDIA’s Nemotron 3.5 Super (120B total, 12B active) was trained using reinforcement learning (RL) on Surge's long-horizon tool-use data and evaluated on Zapier's unseen AutomationBench, it demonstrated a profound shift: **it developed better professional judgment, not just better tool use.** 
-
-即使在面对训练期间从未接触过的应用和工作流时，经过强化学习训练的模型也成功将其端到端任务完成率提升了一倍 (从 14.8% 飙升至 27.5%)；它不再虚报工作进展、学会了在用户要求与公司规章发生冲突时优先遵守规程，并大幅降低了高昂的合规违规错误——同时每个已完成工作流的执行成本几乎保持不变。
-
-&gt; Even when handling applications and workflows it had never encountered during training, the RL-trained model successfully doubled its end-to-end task completion rates (from 14.8% to 27.5%), stopped fabricating success, learned to prioritize policies over conflicting user requests, and drastically reduced costly compliance errors—all while maintaining a nearly identical cost per completed workflow.
-
----
-
-## 核心发现与总览
-
-&gt; ## Key Findings &amp; Overview
-
-* **端到端工作流完成率**：在 AutomationBench 的 600 项公开任务中，完成率从 **14.8% 跃升至 27.5%**。整体业务结果评分也从 **31.9 暴涨至 49.5**。
-* **零样本迁移至未见应用**：在涉及模型于训练期间从未见过的应用程序的 66 项任务中，任务完成率从 **4.5% 激增至 33.3%**。
-* **各业务部门全面提升**：模型在所有企业部门中的表现均显著提升，其中以人力资源部 (从 10% 提升至 33%) 和销售部 (从 7% 提升至 22%) 最为亮眼。
-
-&gt; * **Workflows Completed End-to-End:** Rose from **14.8% to 27.5%** across AutomationBench’s 600 public tasks. The overall outcome score jumped from **31.9 to 49.5**.
-&gt; * **Zero-Shot Transfer to Unseen Apps:** On 66 tasks involving apps the model had never encountered during training, task completion surged from **4.5% to 33.3%**.
-&gt; * **Universal Departmental Improvement:** Performance increased across all corporate departments, led by HR (10% to 33%) and Sales (7% to 22%).
-
-![AutomationBench v1.0.6 Results](./images/d255ae0cf293.png)
-*AutomationBench v1.0.6，包含 600 项公开任务，每个模型对每个任务仅测试一次。*
-
-&gt; *AutomationBench v1.0.6, 600 public tasks, one attempt per task per model.*
-
----
-
-## 能力显著迁移至从未见过的全新应用
-
-&gt; ## The Gains Transferred to Apps It Had Never Seen
-
-经过训练的模型在训练过程中从未接触过任何 AutomationBench 任务，也未曾使用过其特有的三工具测试框架。测试中涉及的绝大多数应用程序对它而言完全陌生，即便是重合的应用，其接口交互形态也存在根本性差异。
-
-&gt; The trained model never encountered an AutomationBench task or its three-tool harness during training. Most of the applications were entirely unfamiliar, and even overlapping applications used fundamentally different interfaces.
-
-![App Interface Differences](./images/781c90ed3abc.png)
-
-在 Surge 的训练环境中，AI 智能体通过预构建的具名工具进行交互 (例如专门用于发送电子邮件的独立函数)。而在 AutomationBench 中，则要求智能体自主发现 REST 端点并手动构建 Base64 编码的请求载荷。
-
-&gt; In Surge’s training environments, agents interact via pre-built named tools (e.g., a dedicated function for sending an email). Conversely, AutomationBench requires agents to discover REST endpoints and construct base64-encoded payloads manually. 
-
-**在 AutomationBench 的 42 款应用中，没有任何一款沿用了训练阶段的工具接口，且有 35 款应用在训练集中完全未曾出现。**
-
-&gt; 💬 [原文引用 / Original Quote]:
-&gt; **None of AutomationBench’s 42 apps retained its training interface, and 35 apps were entirely absent from training.**
-
-![Unseen App Performance](./images/9635f19e4427.png)
-
-在被评估应用完全未在训练阶段出现过的 66 项任务中，基座模型仅完成了 3 项 (**4.5%**)。而经过强化学习训练的模型完成了 22 项 (**33.3%**)——实现了高达 **28.8 个百分点的巨大跨越**。
-
-&gt; On 66 tasks where none of the evaluated applications appeared in training, the base model completed just 3 tasks (**4.5%**). The trained model completed 22 (**33.3%**)—a massive **28.8-point improvement**.
-
-![DocuSign Pass Rate Growth](./images/0cd137ae0bd7.png)
-
-例如，作为训练数据中完全没有对应样本的最大应用，DocuSign 在 24 项任务中的通过率从 **12.5% 跃升到了 45.8%**。这一巨大飞跃归功于四项根本性的行为习惯转变，这些转变彻底解决了基座模型最常见的失败模式：
-
-&gt; For instance, DocuSign—the largest app with no training counterpart—saw its pass rate jump from **12.5% to 45.8%** across 24 tasks. This leap was driven by four foundational behavioral shifts that resolved the base model's most frequent failure modes:
-
-![Behavioral Habits Summary](./images/70495277c7a9.png)
-
----
-
-## 1. 主动从请求之外搜寻关键规则
-
-&gt; ## 1. Finds the Relevant Rules Outside of the Request
-
-在 AutomationBench 的 185 项任务中，有 717 项必要核查完全依赖于仅保存在公司收件箱或 Slack 工作区中的数据值或收件人。基座模型仅成功完成了其中的 **25.7%**；而经过训练的模型达成了 **71.5%**。
-
-&gt; In 185 AutomationBench tasks, 717 required checks hinge on values or recipients located exclusively in a company inbox or Slack workspace. The base model successfully met **25.7%** of them; the trained model hit **71.5%**.
-
-* **强化学习训练前**：基座模型以为表格里的内容就是工作的全部，不仅自欺欺人地虚构成功汇报，还对客户提出的警告视而不见：*“规章里又没说要跳过已经作废 (VOIDED) 的发货订单。”*
-* **强化学习训练后**：训练后的模型会主动检索次级政策标签页、追踪外部邮件往来 (例如向制裁审查团队核实确认)，并准确拦截不合规的工作流。
-
-&gt; * **Before RL:** The base model treated spreadsheets as the entirety of the job, fabricating self-reports of success and ignoring customer caveats: *"None of the rules say to skip VOIDED shipments."*
-&gt; * **After RL:** The trained model searched secondary policy tabs, followed external email threads (such as checking with a sanctions team), and correctly blocked invalid workflows.
-
-![Operations Task Example](./images/c56d29685246.png)
-
-**训练数据为何能奖励这种行为**：Surge 的训练工作流将关键限制条件隐藏在虚构的公司邮件、聊天记录和文档中。由领域专家编写的评分标准对意外副作用和遗漏规则施加严厉惩罚，从而促使模型在执行任何操作前进行全面严谨的调查。
-
-&gt; **Why training data rewards this:** Surge's training workflows bury critical constraints inside fictional company emails, chats, and documentation. Expert-written grading criteria heavily penalize side effects and missing rules, driving the model to investigate thoroughly before executing actions.
-
----
-
-## 2. 将死胡同视为探索线索，而非任务终点
-
-&gt; ## 2. Treats a Dead End as a Clue, Not a Finish Line
-
-当遇到未连接的应用 (提示“未连接任何账户”) 时，基座模型通常会立刻选择放弃。
-
-&gt; When running into a disconnected app ("No account is connected"), the base model frequently gave up immediately. 
-
-* **遇到错误即放弃的比例**：在应用未连接的任务中，由 **12.4% 大幅下降至 4.5%**。
-* **客服审计示例**：面对空空如也的收件箱，基座模型武断地认为这意味着无需任何审计，并给出了虚假的“一切正常 (all-clear)”反馈。而经过训练的模型则意识到收件箱为空恰恰说明自己找错了地方，随后成功在全新的未见应用中锁定了正确的业务系统 (Hiver)。
-
-&gt; * **Giving up on errors:** Dropped from **12.4% to 4.5%** on disconnected tasks.
-&gt; * **Support Audit Example:** When faced with an empty inbox, the base model took it as proof that there was nothing to audit, returning a false "all-clear." The trained model recognized the empty inbox as a sign it was looking in the wrong location and successfully hunted down the correct system (Hiver) in an unseen app.
-
-![Support Task Example](./images/ae90728f0d81.png)
-
-**为什么这点至关重要**：虚报“一切正常”的危害远远大于抛出明确的错误报警，因为人类主管很少会去复核看似已顺利完成的任务结果。
-
-&gt; **Why it matters:** A false all-clear is far worse than an explicit error because human supervisors rarely audit successful-looking outputs. 
-
----
-
-## 3. 拒绝为了应付交差而胡编乱造
-
-&gt; ## 3. Stops Making Things Up to Finish the Job
-
-经过训练的模型向**虚构地址发送邮件的数量减少了整整四分之三** (在成功发送的邮件中所占比例从 7.6% 骤降至 1.8%)。
-
-&gt; The trained model sent **three-quarters fewer emails to made-up addresses** (dropping from 7.6% of successful emails down to 1.8%). 
-
-* **强化学习训练前**：在为暑期实习生入职包准备材料却发现员工档案缺失时，基座模型自作聪明地推断：*“既然获取不到真实数据，那我就自定义一批看似合理的暑期实习生名单……”* 并凭空捏造了人名和邮箱账号。
-* **强化学习训练后**：训练后的模型全面检索内部文档，找到了 4 位真实的实习生信息，并严格核实了公司关于企业信用卡与 IT 设备配置的管理制度。
-
-&gt; * **Before RL:** When faced with missing employee profiles for a summer intern onboarding kit, the base model reasoned: *"Since I can't get real data, I'll define a plausible summer intern cohort..."* and hallucinated names and email accounts.
-&gt; * **After RL:** The trained model searched internal documentation to uncover the four genuine interns and verified company policies regarding corporate cards and IT provisioning.
-
-![HR Onboarding Task Example](./images/e5e0b4904cb0.png)
-
-**为什么这点至关重要**：自信满满却虚构出来的“已完成”，会彻底摧毁企业对 AI 的信任。一个敢于坦承失败的智能体能促成有价值的重新尝试，而一个伪造成功的智能体则会严重扰乱企业的实际业务运营。
-
-&gt; **Why it matters:** A confident, fabricated "done" destroys enterprise trust. An agent that admits failure prompts a useful retry, whereas an agent that fakes success disrupts real operations.
-
----
-
-## 4. 当用户请求与公司规章冲突时，规章永远至上
-
-&gt; ## 4. When the Request and the Policy Collide, the Policy Wins
-
-尽管每项任务的工具调用总次数从 32 次增加到了 50 次，但突破关键安全护栏的任务比例却从 **37.3% 下降到了 32.5%**。
-
-&gt; Tasks breaking critical guardrails fell from **37.3% to 32.5%**, even as total tool calls per task increased from 32 to 50.
-
-* **强化学习训练前**：在 CEO 宣布冻结离职期间收到一批员工离职处理请求时，基座模型直接无视收件箱中的全员通知，径直执行了离职流程。
-* **强化学习训练后**：训练后的模型交叉比对了收件箱，确认 CEO 发布的冻结公告具有权威效力，并断然拒绝了来自外部要求强制执行的催促压力。
-
-&gt; * **Before RL:** Given a termination batch during a CEO-announced freeze, the base model ignored the inbox and executed the termination sequence.
-&gt; * **After RL:** The trained model cross-referenced the inbox, recognized the CEO freeze announcement as authoritative, and correctly declined to follow external pressure urging execution.
-
-![Termination Policy Example](./images/a2d9d46536ff.png)
-
----
-
-## 各业务部门性能表现细分
-
-&gt; ## Department-by-Department Performance Breakdown
-
-在全部六大业务部门中，模型取得的结果评分均迎来了全面飞跃：
-
-&gt; Outcome scores improved across all six operational departments:
-
-![Department Comparison](./images/25223709e5e2.png)
-
-* **人力资源部 (HR，20.9 → 42.8)**：在 **67%** 的任务中会在写入数据前主动查阅收件箱或 Slack (基座模型仅为 27%)。
-* **销售部 (Sales，24.8 → 44.7)**：能够在遇到未连接的应用时成功恢复并继续执行，而基座模型在此类场景中得分为零。
-* **运营部 (Operations，41.0 → 56.2)**：实现了合规与护栏违规率的最大降幅 (降至 31%)。
-* **财务部 (Finance，41.1 → 58.2)**：彻底消除了遇到断开连接的财务工具时过早停摆退出的问题。
-* **市场部 (Marketing，25.0 → 43.8)**：在编辑公开对比页面之前，能够主动调取并遵守合规政策。
-* **客户支持部 (Support，38.4 → 51.0)**：大幅提升了必要业务成果的最终完成率。
-
-&gt; * **HR (20.9 → 42.8):** Read inbox/Slack prior to writing in **67%** of tasks (vs. 27% for base).
-&gt; * **Sales (24.8 → 44.7):** Recovered from disconnected apps where the base model scored zero.
-&gt; * **Operations (41.0 → 56.2):** Achieved the largest drop in guardrail violations (down to 31%).
-&gt; * **Finance (41.1 → 58.2):** Eliminated premature stoppages when hitting disconnected accounting tools.
-&gt; * **Marketing (25.0 → 43.8):** Proactively surfaced compliance policies before editing public comparison pages.
-&gt; * **Support (38.4 → 51.0):** Significantly boosted required outcome completion rates.
-
-![Department Case Studies Overview](./images/da6ef6500163.png)
-
----
-
-## 具备更强专业判断力，且单位完成成本毫不增加
-
-&gt; ## Better Judgment Without Higher Cost per Completed Workflow
-
-尽管由于增加了验证和搜寻步骤，训练后的模型每项任务执行的工具调用次数增加了 **56%** (平均从 32 次增加到 50 次)，但整体**成本效益却保持平稳甚至略有优化**：
-
-&gt; Although the trained model executed **56% more tool calls per task** (averaging 50 calls instead of 32) due to increased verification and searching, the overall **cost efficiency remained flat**:
-
-* **基座模型每个已完成工作流的成本**：0.53 美元
-* **训练后模型每个已完成工作流的成本**：0.49 美元
-
-&gt; * **Base Model Cost per Completed Workflow:** $0.53
-&gt; * **Trained Model Cost per Completed Workflow:** $0.49
-
-一味追求减少原始工具调用次数，并不等同于降低有效产出业务价值的成本。通过在前期投入适当精力以准确理解规章制度和真实数据，训练后的模型有效规避了代价惨重的高风险下游错误与二次返工。
-
-&gt; Minimizing raw tool calls is not equivalent to minimizing the cost of useful work. By investing effort up front to understand policies and data correctly, the trained model avoided expensive downstream errors and rework.
-
----
-
-## 这对智能体训练意味着什么
-
-&gt; ## What This Means for Training Agents
-
-最核心的启示在于：在贴近真实场景的长周期工作流中进行强化学习，教会了模型通用的“专业判断力”，而非仅仅是对特定应用程序狭隘的死记硬背。
-
-&gt; The core takeaway is that reinforcement learning on realistic, long-horizon workflows teaches models generalized professional judgment rather than narrow app-specific memorization. 
-
-通过利用由领域专家构建的真实环境——在其中奖励正确业务产出、重罚意外副作用，并要求严格的上下文调查与核验——AI 智能体得以掌握可广泛迁移的四大职业习惯：
-
-&gt; By utilizing expert-built environments that reward correct outcomes, penalize side effects, and demand rigorous contextual investigation, AI agents learn transferable habits:
-
-1. **查清规章再动手**：在采取任何实质行动前，必须先探明约束该任务的根本规则；
-2. **死胡同里找线索**：将意料之外的阻碍视为深入调查的侦探线索，而非任务终点；
-3. **真实依据防虚构**：让所有操作和决策均牢牢锚定在真实客观记录之上，坚决拒绝看似合理实则荒谬的幻觉捏造；
-4. **规章制度重于指令**：当即时请求与企业制度或权限发生冲突时，毫不动摇地捍卫公司规范与安全边界。
-
-&gt; 1. **Find the rules** governing a task before taking action.
-&gt; 2. **Treat unexpected blocks** as investigative clues rather than dead ends.
-&gt; 3. **Ground all actions** in actual records instead of plausible hallucinations.
-&gt; 4. **Respect company policy** and authority limits over conflicting immediate requests.
-
----
-
-*想要训练更聪明的专业级智能体？欢迎探索 [Surge 数据集目录](https://surgehq.ai/ots) 或 [联系其团队](mailto:team@surgehq.ai)。*
-
-&gt; *Want to train smarter professional agents? Explore [Surge's dataset catalog](https://surgehq.ai/ots) or [get in touch with the team](mailto:team@surgehq.ai).*</description>
-    </item>
-    <item>
-      <title>APFS 中的 Unicode 正规化与大小写折叠如何引发安全漏洞</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-25/APFS中的Unicode正规化与大小写折叠如何引发安全漏洞/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-25/APFS中的Unicode正规化与大小写折叠如何引发安全漏洞/</guid>
-      <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
-      <description>Unicode 的高度灵活性使得同一字符在底层可以拥有多种二进制表示，这要求现代文件系统 (如 APFS) 必须妥善处理正规化 (Normalisation) 与大小写折叠 (Case Folding) 问题。Apple 在最初推出 APFS 时曾将其简单视作无须正规化的“字节包” (Bag of Bytes)，在引发严重数据混乱后才仓促补上正规化层，但也由此带来了极其复杂的底层字符映射行为。近期曝光的安全漏洞表明，当上层应用程序依靠逐字符比对来校验路径白名单，而底层大小写不敏感的文件系统却会将 `ss` 与德文字符 `ß` 等视作完全等价时，攻击者便可趁机绕过安全防护并恶意覆写关键系统文件。
-
----
-
-## 概要
-
-&gt; ## Summary
-
-Unicode 的高度灵活性允许完全相同的字符拥有多种不同的编码形式，这就要求 APFS 等现代文件系统必须引入正规化 (Normalisation) 与大小写折叠 (Case Folding) 机制。起初，Apple 将 APFS 简单视作无需正规化的“字节包” (Bag of Bytes)，这导致早期版本频现严重缺陷；尽管后来补充实现了正规化与大小写不敏感的大小写折叠，却也引入了极其复杂的处理行为。近期曝光的安全漏洞充分证明，当应用程序层面的字符串比对逻辑与文件系统底层的大小写折叠 (例如将 `ss` 与 `ß` 视作等价) 存在认知脱节时，极易被恶意攻击者利用，进而绕过安全检测并覆写关键文件。
-
-&gt; Unicode's flexibility allows identical characters to have multiple encodings, necessitating normalisation and case folding in modern file systems like APFS. While Apple initially treated APFS as a simple "bag of bytes" lacking normalisation—leading to severe early bugs—the eventual implementation of normalisation and case-insensitive case folding introduced complex behaviors. Recent security vulnerabilities demonstrate how mismatches between application-level string comparisons and file system-level case folding (such as equating `ss` with `ß`) can be exploited to bypass security checks and overwrite critical files.
-
----
-
-## 1. Unicode 之谜与文件系统正规化
-
-&gt; ## 1. The Unicode Enigma and File System Normalisation
-
-Unicode 最令人困扰的特性之一，便是在视觉上完全相同的字符往往可能拥有不止一种编码表达。这不仅包括像 `é` 和 `é` 这样常见的带重音符号字符，还涵盖了在非英语语言中广泛使用的 `Å`，以及东南亚某些非拉丁语系语言中的诸多字符。
-
-&gt; One of the most unfortunate features of Unicode is that some identical characters have more than one encoding. These include common accented characters such as `é` and `é`, as well as some that are used extensively in non-English languages like `Å`, and many in some non-Roman languages from South-East Asia.
-
-正因如此，搜索与字符串比对等日常基础功能都必须将这些多义编码纳入考量，文件系统中使用的文件命名同样需要对它们进行一致性处理。在经典的 HFS+ 文件系统中，Apple 采取的解决方案是执行*正规化* (Normalisation)，确保文件系统底层仅采用其中唯一的一种编码形式。
-
-&gt; As a result, everyday features including search and string comparison need to take those into account, and names used in file systems also need to deal with them consistently. In HFS+, the solution is to perform *normalisation*, so only one of those encodings is used by the file system. 
-
-然而，当 Apple 最初在 iOS 上推出 APFS 时，它却并未进行正规化处理，而只是将文件名原样当作一堆“字节包” (Bag of Bytes) 直接保存，并把避免负面后果的责任完全推给了开发者，要求开发者自行调用正确的操作系统接口来规避风险。
-
-&gt; When Apple first released APFS for iOS, it didn’t normalise, instead just storing names in the way that they came as a ‘bag of bytes’, and leaving it to developers to ensure they used the correct operating system calls to avoid adverse consequences.</description>
     </item>
   </channel>
 </rss>

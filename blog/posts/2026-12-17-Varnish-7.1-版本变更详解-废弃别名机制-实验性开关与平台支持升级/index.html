@@ -1,0 +1,824 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-17-Varnish-7.1-%E7%89%88%E6%9C%AC%E5%8F%98%E6%9B%B4%E8%AF%A6%E8%A7%A3-%E5%BA%9F%E5%BC%83%E5%88%AB%E5%90%8D%E6%9C%BA%E5%88%B6-%E5%AE%9E%E9%AA%8C%E6%80%A7%E5%BC%80%E5%85%B3%E4%B8%8E%E5%B9%B3%E5%8F%B0%E6%94%AF%E6%8C%81%E5%8D%87%E7%BA%A7/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>Varnish 7.1 版本变更详解：废弃别名机制、实验性开关与平台支持升级 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#varnish-71" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Varnish 7.1 版本变更详解：废弃别名机制、实验性开关与平台支持升级
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="varnish-71">Varnish 7.1 版本变更详解：废弃别名机制、实验性开关与平台支持升级</h1>
+<blockquote>
+<h1 id="changes-in-varnish-71">Changes in Varnish 7.1</h1>
+</blockquote>
+<h3 id="_1">文章背景与核心概要</h3>
+<p>作为高性能 HTTP 反向代理缓存引擎，Varnish 7.1 在系统运维可控性与底层开发体验上迈出了重要一步。该版本引入了零开销的“废弃别名 (Deprecated Aliases)”机制，让 Varnish 配置语言 (Varnish Configuration Language, VCL)、扩展模块 (VMOD) 与守护进程参数在平滑演进时不再轻易破坏现有生产配置；同时新增的 <code>experimental</code> 开关为尚在打磨中的实验性特性提供了安全的隔离护栏。此外，Varnish 7.1 还在请求时间戳追踪、日志工具标准输入输出管道、动态后端引用计数以及 AlmaLinux 与 systemd 服务管理等方面带来了全面升级。</p>
+<hr />
+<h2 id="_2">摘要</h2>
+<blockquote>
+<h2 id="summary">Summary</h2>
+</blockquote>
+<p>Varnish 7.1 为系统管理员和开发者带来了一系列新特性、改进以及废弃机制。核心更新包括：新增 <code>varnishd</code> 参数 (例如 <code>cc_warnings</code> 和 <code>experimental</code>)、扩展命令行接口 (Command Line Interface, CLI) 能力、新增 VCL 时间戳与传输协议变量、在 VCL 与 VMOD 中全面支持废弃别名、改进日志工具 (<code>varnishlog</code>、<code>varnishncsa</code>)，以及针对 CentOS 和 systemd 的平台支持升级。</p>
+<blockquote>
+<p>Varnish 7.1 introduces several new features, improvements, and deprecation mechanisms aimed at both administrators and developers. Key updates include new <code>varnishd</code> parameters (such as <code>cc_warnings</code> and <code>experimental</code>), extended CLI capabilities, new VCL timestamp and transport variables, support for deprecated aliases across VCL and VMODs, improvements to logging utilities (<code>varnishlog</code>, <code>varnishncsa</code>), and updated platform support for CentOS and systemd.</p>
+</blockquote>
+<hr />
+<h2 id="varnishd">核心守护进程 varnishd</h2>
+<blockquote>
+<h2 id="varnishd_1">varnishd</h2>
+</blockquote>
+<h3 id="_3">参数调整</h3>
+<blockquote>
+<h3 id="parameters">Parameters</h3>
+</blockquote>
+<ul>
+<li><strong>废弃别名 (Deprecated Aliases)：</strong> 新增了一种专用于废弃别名的参数类型。它们的文档极为精简，主要直接指向所对应的实际符号；除非被显式引用，否则不会在 CLI 列表中显示。别名参数几乎没有任何性能开销。 <em>(注：当前尚未定义具体的废弃别名，但后续版本已在规划之中)</em>。</li>
+<li><strong>已移除：</strong> 移除了此前已标记为废弃的 <code>vsm_space</code> 参数。</li>
+<li><strong>编译器警告：</strong> 新增 <code>cc_warnings</code> 参数，包含从 <code>cc_command</code> 中提取的一部分编译器标志。</li>
+<li><strong><code>cc_command</code> 占位符扩展：</strong> 为方便编写 VCL 编译包装脚本，新增了以下扩展占位符：</li>
+<li><code>%d</code>：原始默认的 <code>cc_command</code></li>
+<li><code>%D</code>：展开后的默认 <code>cc_command</code></li>
+<li><code>%w</code>：<code>cc_warnings</code> 参数</li>
+<li><code>%n</code>：工作目录 (<code>-n</code> 选项)</li>
+<li><strong>实验性特性标志：</strong> 新增的 <code>experimental</code> 参数在用法上与 <code>feature</code> 参数类似，但专门用于保护尚未完善或不稳定的功能。实验性特性未来可能会被转正或直接移除，且不会因此被视为破坏性变更 (Breaking Changes)。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Deprecated Aliases:</strong> A new kind of parameter exists for deprecated aliases. Their documentation is minimal, pointing mainly to the actual symbols they alias, and they are not listed in the CLI unless referenced explicitly. Alias parameters have virtually zero overhead. <em>(Note: No deprecated aliases exist yet, but some are planned).</em></li>
+<li><strong>Removed:</strong> The deprecated <code>vsm_space</code> parameter was removed.</li>
+<li><strong>Compiler Warnings:</strong> A new <code>cc_warnings</code> parameter contains a subset of compiler flags extracted from <code>cc_command</code>. </li>
+<li><strong><code>cc_command</code> Expansions:</strong> New expansions were added to facilitate VCL compilation wrapper scripts:</li>
+<li><code>%d</code>: Raw default <code>cc_command</code></li>
+<li><code>%D</code>: Expanded default <code>cc_command</code></li>
+<li><code>%w</code>: <code>cc_warnings</code> parameter</li>
+<li><code>%n</code>: Working directory (<code>-n</code> option)</li>
+<li><strong>Experimental Feature Flag:</strong> A new <code>experimental</code> parameter mirrors the <code>feature</code> parameter but guards incomplete or unstable features. Experimental features may be promoted or dropped without triggering breaking changes.</li>
+</ul>
+</blockquote>
+<h3 id="_4">命令行选项</h3>
+<blockquote>
+<h3 id="command-line-options">Command Line Options</h3>
+</blockquote>
+<ul>
+<li>移除了 <code>-l</code> 选项中已废弃的子参数；现在它严格作为 <code>vsl_space</code> 参数的简写形式使用。</li>
+<li><code>-T</code>、<code>-M</code> 和 <code>-P</code> 命令行选项现在支持多次指定，而不再仅仅保留最后一次出现的值。</li>
+<li><strong>隐式 VCL 使用规则：</strong> 当系统中没有处于激活状态的 VCL 时，过去总是会隐式启用首个加载的 VCL。现在这一行为仅适用于通过 <code>-f</code> 或 <code>-b</code> 选项加载的 VCL (相当于隐含执行 <code>vcl.use</code>)。而通过 Varnish CLI (<code>vcl.load</code> 或 <code>vcl.inline</code>) 或通过 <code>-I</code> 指定 CLI 脚本加载的 VCL，则必须显式执行 <code>vcl.use</code> 才能激活。</li>
+</ul>
+<blockquote>
+<ul>
+<li>The deprecated sub-argument of the <code>-l</code> option was removed; it is now strictly a shorthand for the <code>vsl_space</code> parameter.</li>
+<li>The <code>-T</code>, <code>-M</code>, and <code>-P</code> command line options can now be used multiple times, rather than only retaining the final occurrence.</li>
+<li><strong>Implicit VCL Usage:</strong> When no active VCL exists, the first loaded VCL was previously always used implicitly. This now only applies to VCLs loaded via the <code>-f</code> or <code>-b</code> options (which imply <code>vcl.use</code>). VCLs loaded via the Varnish CLI (<code>vcl.load</code> or <code>vcl.inline</code>) or a CLI script via <code>-I</code> require an explicit <code>vcl.use</code>.</li>
+</ul>
+</blockquote>
+<h3 id="varnishd_2"><code>varnishd</code> 的其他变更</h3>
+<blockquote>
+<h3 id="other-changes-in-varnishd">Other Changes in <code>varnishd</code></h3>
+</blockquote>
+<ul>
+<li>只要启用了新的 <code>+esi_include_onerror</code> 特性标志，边缘端包含 (Edge Side Includes, ESI) 的 <code>&lt;esi:include&gt;</code> 标签现可支持 <code>onerror="continue"</code> 属性。</li>
+</ul>
+<blockquote>
+<ul>
+<li>ESI includes now support the <code>onerror="continue"</code> attribute, provided the new <code>+esi_include_onerror</code> feature flag is enabled.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="vcl">VCL 变更</h2>
+<blockquote>
+<h2 id="changes-to-vcl">Changes to VCL</h2>
+</blockquote>
+<ul>
+<li>现在除了 <code>STRING</code> 类型外，还支持将 <code>BLOB</code> 类型的值赋给 <code>BODY</code> 变量。</li>
+</ul>
+<blockquote>
+<ul>
+<li>It is now possible to assign a <code>BLOB</code> value to a <code>BODY</code> variable, in addition to <code>STRING</code>.</li>
+</ul>
+</blockquote>
+<h3 id="vcl_1">VCL 变量</h3>
+<blockquote>
+<h3 id="vcl-variables">VCL Variables</h3>
+</blockquote>
+<ul>
+<li><strong>新增时间戳：</strong> 新增以下变量用于追踪 HTTP 消息的创建时间：</li>
+<li><code>req.time</code></li>
+<li><code>req_top.time</code></li>
+<li><code>resp.time</code></li>
+<li><code>bereq.time</code></li>
+<li><code>beresp.time</code></li>
+<li><code>obj.time</code></li>
+<li><strong>传输协议：</strong> 新增 <code>req.transport</code> 变量，返回值为 <code>"HTTP/1"</code> 或 <code>"HTTP/2"</code>。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>New Timestamps:</strong> Added to track HTTP message creation times:</li>
+<li><code>req.time</code></li>
+<li><code>req_top.time</code></li>
+<li><code>resp.time</code></li>
+<li><code>bereq.time</code></li>
+<li><code>beresp.time</code></li>
+<li><code>obj.time</code></li>
+<li><strong>Transport:</strong> The new <code>req.transport</code> variable returns either <code>"HTTP/1"</code> or <code>"HTTP/2"</code>.</li>
+</ul>
+</blockquote>
+<h3 id="vcl_2">VCL 的其他变更</h3>
+<blockquote>
+<h3 id="other-changes-to-vcl">Other Changes to VCL</h3>
+</blockquote>
+<ul>
+<li><strong>字符串拼接：</strong> 正则表达式字面量现在支持使用拼接后的常量字符串。这在根据环境引入不同配置片段或将过长的正则表达式拆分为多行时非常实用 (该特性最初于 7.0.1 引入)。</li>
+<li><strong>废弃 VCL 别名：</strong> 与 <code>varnishd</code> 参数类似，VCL 变量现在也可以在 VCL 编译阶段定义废弃别名，且在运行时零开销。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>String Concatenation:</strong> Regular expression literals can now use concatenated constant strings. This is helpful for environment-specific configuration includes or for breaking long expressions across multiple lines (introduced in 7.0.1).</li>
+<li><strong>Deprecated VCL Aliases:</strong> Similar to <code>varnishd</code> parameters, VCL variables can now have deprecated aliases compiled at VCL compile-time with zero runtime overhead.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="vmod">VMOD 模块</h2>
+<blockquote>
+<h2 id="vmods">VMODs</h2>
+</blockquote>
+<ul>
+<li><strong><code>std.strftime</code>：</strong> 新增 <code>STRING strftime(TIME time, STRING format)</code> 函数，用于按世界协调时间 (Coordinated Universal Time, UTC) 格式化输出时间。</li>
+<li><strong>废弃 VMOD 别名：</strong> VMOD 函数和对象方法现在也可以声明废弃别名。例如，<code>cookie.format_rfc1123()</code> 已更名为 <code>STRING format_date(TIME now, DURATION timedelta)</code>，而原有名称则作为废弃别名予以保留。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong><code>std.strftime</code>:</strong> Added the <code>STRING strftime(TIME time, STRING format)</code> function for UTC formatting.</li>
+<li><strong>Deprecated VMOD Aliases:</strong> VMOD functions and object methods can now declare deprecated aliases. For example, <code>cookie.format_rfc1123()</code> was renamed to <code>STRING format_date(TIME now, DURATION timedelta)</code>, with the former retained as a deprecated alias.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="varnishlog-varnishncsa">varnishlog 与 varnishncsa</h2>
+<blockquote>
+<h2 id="varnishlog-varnishncsa_1">varnishlog &amp; varnishncsa</h2>
+</blockquote>
+<ul>
+<li>这两款工具现在均支持使用 <code>-w -</code> 将日志写入标准输出 (stdout)，与现有的 <code>-r -</code> 从标准输入 (stdin) 读取日志的能力相呼应 (守护进程模式下不可用)。</li>
+<li>在管道传输 (Pipe) 场景中，后端事务现在会发出 <code>Start</code> 时间戳，而客户端和后端事务都会发出 <code>Process</code> 时间戳。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Both tools now support writing to standard output using <code>-w -</code>, matching the existing ability to read from standard input via <code>-r -</code> (not available in daemon mode).</li>
+<li>In pipe scenarios, the backend transaction now emits a <code>Start</code> timestamp, and both client and backend transactions emit the <code>Process</code> timestamp.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="varnishadm">varnishadm 管理工具</h2>
+<blockquote>
+<h2 id="varnishadm_1">varnishadm</h2>
+</blockquote>
+<ul>
+<li>在不带参数的情况下调用 <code>vcl.show</code> 时，现在默认显示当前激活的 VCL。</li>
+<li><code>param.set</code> 命令现在接受 <code>-j</code> 选项，用于输出与 <code>param.show -j</code> 格式一致的 JSON 结果。</li>
+<li>Varnish CLI 中新增了 <code>debug.shutdown.delay</code> 命令，用于测试当 <code>varnishd</code> 子进程需要较长时间才能停止时，环境管理器或容器编排器会如何响应。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Invoking <code>vcl.show</code> without a parameter now defaults to the active VCL.</li>
+<li>The <code>param.set</code> command now accepts a <code>-j</code> option to output JSON matching <code>param.show -j</code>.</li>
+<li>A new <code>debug.shutdown.delay</code> command is available in the Varnish CLI to test how environment managers or container orchestrators react when a <code>varnishd</code> child process takes a significant time to stop.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="varnishtest">varnishtest 测试工具</h2>
+<blockquote>
+<h2 id="varnishtest_1">varnishtest</h2>
+</blockquote>
+<ul>
+<li>移除了 <code>SO_RCVTIMEO_WORKS</code> 特性检测 (于 7.0.1 引入)。</li>
+<li>重新梳理了 <code>logexpect</code> 事件报告的排版，可读性大幅提升。</li>
+<li><code>logexpect</code> 中的 <code>abort</code> 命令现在可以触发 <code>abort()</code>，以便协助调试 VSL 客户端库代码。</li>
+<li><code>vtc.barrier_sync()</code> VMOD 函数现在可以在 <code>vcl_init</code> 中调用。</li>
+</ul>
+<blockquote>
+<ul>
+<li>The <code>SO_RCVTIMEO_WORKS</code> feature check has been removed (introduced in 7.0.1).</li>
+<li><code>logexpect</code> event reporting was rearranged for better readability.</li>
+<li>The <code>abort</code> command in <code>logexpect</code> can now trigger <code>abort()</code> to help debug VSL client library code.</li>
+<li>The <code>vtc.barrier_sync()</code> VMOD function can now be used in <code>vcl_init</code>.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="vmod_1">面向开发者与 VMOD 作者的变更</h2>
+<blockquote>
+<h2 id="changes-for-developers-and-vmod-authors">Changes for Developers and VMOD Authors</h2>
+</blockquote>
+<ul>
+<li><strong>套接字选项：</strong> 构建时现在强制要求支持 <code>SO_RCVTIMEO</code> 和 <code>SO_SNDTIMEO</code> 套接字选项。</li>
+<li><strong>Libunwind：</strong> 在配置阶段如果检测到系统提供 <code>libunwind</code>，Varnish 将默认使用它 (使用 <code>--without-unwind</code> 标志可回退至 <code>libexecinfo</code>)。</li>
+<li><strong>调试与存储：</strong> 新增了一个调试存储后端，专门用于测试内存分配边界。</li>
+<li><strong>宏定义：</strong></li>
+<li>在 <code>vrt.h</code> 中新增用于创建 <code>VCL_STRANDS</code> 的 C 宏：<code>TOSTRAND()</code> 和 <code>TOSTRANDS()</code>。</li>
+<li>在 <code>vdef.h</code> 中新增实用工具宏：<code>vmin[_t]</code>、<code>vmax[_t]</code> 和 <code>vlimit[_t]</code>。</li>
+<li><strong>过滤器与后端：</strong></li>
+<li>数据抓取与交付过滤器现在应通过 <code>VRT_AddFilter()</code> 和 <code>VRT_RemoveFilter()</code> 进行注册和注销。</li>
+<li>动态后端现在采用引用计数 (Reference-counted) 管理；VMOD 作者必须使用 <code>VRT_Assign_Backend()</code> 显式追踪赋值操作。</li>
+<li><strong>工作区与 VSL：</strong></li>
+<li><code>vtc.workspace_reserve()</code> 现在会将预留的内存清零。</li>
+<li>当开启 <code>+workspace</code> 调试标志时，工作区日志会与对应任务分组归档。</li>
+<li>新增 <code>vtc.vsl()</code> 和 <code>vtc.vsl_replay()</code>，用于在测试中生成任意日志行。</li>
+<li><code>http_IsHdr()</code> 现已作为 VMOD 严格应用二进制接口 (Application Binary Interface, ABI) 的一部分对外暴露。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Socket Options:</strong> <code>SO_RCVTIMEO</code> and <code>SO_SNDTIMEO</code> socket options are now required at build time.</li>
+<li><strong>Libunwind:</strong> Varnish will use <code>libunwind</code> by default when available at configure time (the <code>--without-unwind</code> flag falls back to <code>libexecinfo</code>).</li>
+<li><strong>Debugging &amp; Storage:</strong> Added a new debug storage backend for testing allocation bounds.</li>
+<li><strong>Macros:</strong> </li>
+<li>New C macros for <code>VCL_STRANDS</code> creation: <code>TOSTRAND()</code> and <code>TOSTRANDS()</code> in <code>vrt.h</code>.</li>
+<li>New utility macros <code>vmin[_t]</code>, <code>vmax[_t]</code>, and <code>vlimit[_t]</code> in <code>vdef.h</code>.</li>
+<li><strong>Filters &amp; Backends:</strong> </li>
+<li>Fetch and delivery filters should now be registered/unregistered via <code>VRT_AddFilter()</code> and <code>VRT_RemoveFilter()</code>.</li>
+<li>Dynamic backends are now reference-counted; VMOD authors must explicitly track assignments using <code>VRT_Assign_Backend()</code>.</li>
+<li><strong>Workspaces &amp; VSL:</strong> </li>
+<li><code>vtc.workspace_reserve()</code> will now zero memory.</li>
+<li>Workspace logs are grouped with the task when the <code>+workspace</code> debug flag is raised.</li>
+<li>Added <code>vtc.vsl()</code> and <code>vtc.vsl_replay()</code> to generate arbitrary log lines for testing.</li>
+<li><code>http_IsHdr()</code> is now exposed as part of the strict ABI for VMODs.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="_5">平台支持</h2>
+<blockquote>
+<h2 id="platform-support">Platform Support</h2>
+</blockquote>
+<h3 id="centos">CentOS</h3>
+<blockquote>
+<h3 id="centos_1">CentOS</h3>
+</blockquote>
+<ul>
+<li>随着 CentOS 8 生命周期结束 (End of Life, EOL)，el8 软件包现已基于 AlmaLinux 构建，目标兼容最早期版本的 el8 分支 (在 el8.5 上构建的软件包不保证能在 el8.1 上正常运行)。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Following the End of Life of CentOS 8, el8 packages are now built on AlmaLinux, targeting the oldest el8 branch (packages built for el8.5 are not guaranteed to work on el8.1).</li>
+</ul>
+</blockquote>
+<h3 id="systemd">systemd</h3>
+<blockquote>
+<h3 id="systemd_1">systemd</h3>
+</blockquote>
+<ul>
+<li>Varnish 服务的进程终止模式 (kill mode) 已从 <code>process</code> 变更为 <code>mixed</code>。这确保了当管理进程超时退出时，缓存工作进程也能一并被终止，从而防止在快速重启期间发生端口冲突。</li>
+</ul>
+<blockquote>
+<ul>
+<li>The kill mode of the Varnish service was changed from <code>process</code> to <code>mixed</code>. This ensures the cache process is terminated if the manager process times out, preventing port conflicts during rapid restarts.</li>
+</ul>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">Varnish</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">VCL</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">VMOD</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">缓存服务器</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">systemd</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>

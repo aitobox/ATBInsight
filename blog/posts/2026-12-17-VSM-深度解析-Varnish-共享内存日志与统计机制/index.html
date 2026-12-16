@@ -1,0 +1,736 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-17-VSM-%E6%B7%B1%E5%BA%A6%E8%A7%A3%E6%9E%90-Varnish-%E5%85%B1%E4%BA%AB%E5%86%85%E5%AD%98%E6%97%A5%E5%BF%97%E4%B8%8E%E7%BB%9F%E8%AE%A1%E6%9C%BA%E5%88%B6/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>VSM 深度解析：Varnish 共享内存日志与统计机制 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#vsm-varnish" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              VSM 深度解析：Varnish 共享内存日志与统计机制
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="vsm-varnish">VSM 深度解析：Varnish 共享内存日志与统计机制</h1>
+<blockquote>
+<h1 id="vsm-shared-memory-logging-and-statistics">VSM: Shared Memory Logging and Statistics</h1>
+</blockquote>
+<h3 id="_1">文章背景与核心概要</h3>
+<p>作为一款主打极致吞吐量的 HTTP 缓存加速引擎，Varnish 在导出运行参数、访问日志和性能统计数据时，并没有选择传统磁盘文件，而是采用了速度更快、开销更低的共享内存 (Shared Memory) 架构。这套名为 Varnish 共享内存 (Varnish Shared Memory, VSM) 的核心机制，通过巧妙的无锁只读设计与“稳定存储”冷却窗口，既保证了多线程写入的一致性，又彻底避免了外部日志采集工具因网络卡顿反过来阻塞主服务。本文将系统剖析 VSM 的底层数据结构、并发同步原理、在 Docker 与 Kubernetes 容器环境中的跨命名空间部署技巧，以及常见 <code>mlock()</code> 内存锁定告警的排查与解决方案。</p>
+<hr />
+<h2 id="_2">摘要</h2>
+<blockquote>
+<h2 id="summary">Summary</h2>
+</blockquote>
+<p>本文全面概述了 <strong>Varnish 共享内存 (Varnish Shared Memory, VSM)</strong> 这一核心机制——Varnish 正是依靠它来高效导出运行参数、日志记录与统计指标的。文中详细介绍了其底层架构、Varnish 如何在不依赖重型读锁的情况下确保线程安全的数据访问、在容器化环境中运行 VSM 的注意事项，以及内存锁定 (<code>mlock</code>) 告警的排查方法。</p>
+<blockquote>
+<p>This document provides an overview of <strong>Varnish Shared Memory (VSM)</strong>, the core mechanism Varnish uses to export parameters, logs, and statistics efficiently. It covers the underlying architecture, how Varnish ensures thread-safe data access without relying on heavy locking mechanisms for readers, considerations for running VSM in containerized environments, and troubleshooting memory locking (<code>mlock</code>) warnings.</p>
+</blockquote>
+<hr />
+<h2 id="_3">简介</h2>
+<blockquote>
+<h2 id="introduction">Introduction</h2>
+</blockquote>
+<p>Varnish 之所以选择共享内存来导出参数、日志和统计数据，是因为它的读写速度远胜于普通文件，系统开销也低得多。</p>
+<blockquote>
+<p>Varnish uses shared memory to export parameters, logging, and statistics because it is faster and much more efficient than regular files. </p>
+</blockquote>
+<p><strong>Varnish 共享内存 (VSM)</strong> 是负责管理整套共享内存文件集合的底层机制。每个共享内存文件内部由多个内存块 (chunk) 组成，每个内存块都通过一个二元组名称 <code>(class, ident)</code> 来唯一标识。</p>
+<blockquote>
+<p><strong>Varnish Shared Memory (VSM)</strong> is the overall mechanism maintaining sets of shared memory files. Each file consists of a chunk of memory identified by a two-part name: <code>(class, ident)</code>.</p>
+</blockquote>
+<ul>
+<li><strong>Class (类别)：</strong> 用于指明该内存块中存储的数据类型。常见示例包括：</li>
+<li><code>Arg</code>：用于建立与 <code>varnishd</code> 命令行接口 (CLI) 连接的启动参数。</li>
+<li><code>Stat</code>：统计计数器 (<code>VSC</code>)。</li>
+<li><code>Log</code>：日志记录 (<code>VSL</code>)。</li>
+<li><strong>Ident (标识符)：</strong> 主要配合统计计数器使用，用于区分动态生成的指标实例 (例如 <code>SMA.Transient.c_bytes</code>)。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Class:</strong> Indicates the type of data stored in the chunk. Examples include:</li>
+<li><code>Arg</code>: Command-line arguments useful for establishing a CLI connection to <code>varnishd</code>.</li>
+<li><code>Stat</code>: Statistics counters (<code>VSC</code>).</li>
+<li><code>Log</code>: Log records (<code>VSL</code>).</li>
+<li><strong>Ident:</strong> Primarily used with statistics counters to identify dynamic metrics (e.g., <code>SMA.Transient.c_bytes</code>).</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="_4">共享内存的并发难题</h2>
+<blockquote>
+<h2 id="shared-memory-trickery">Shared Memory Trickery</h2>
+</blockquote>
+<p>虽然共享内存在性能上远超普通文件，但它也带来了独特的并发同步挑战：</p>
+<blockquote>
+<p>While shared memory offers superior performance compared to regular files, it introduces unique synchronization challenges:</p>
+</blockquote>
+<ul>
+<li><strong>普通文件：</strong> 当以“追加 (append)”模式打开文件时，操作系统内核会自动保证新写入的内容不会覆盖已有数据。多个进程或线程可以各自独立地向同一个文件写入，无需额外协调。</li>
+<li><strong>共享内存：</strong> 操作系统内核对共享内存并不提供这种天然保护。写入方必须自行确保彼此之间不会互相覆盖数据，同时还要保证外部读取方能够安全、稳定地读取这些实时变化的内存内容。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Regular Files:</strong> When opening a file in “append” mode, the operating system guarantees that writes will not overwrite existing data. Multiple processes or threads can write to the same file independently without coordination.</li>
+<li><strong>Shared Memory:</strong> The kernel provides no such guarantees for shared memory. Writers must ensure they do not overwrite each other while simultaneously making data access safe and possible for readers.</li>
+</ul>
+</blockquote>
+<h3 id="_5">并发控制与锁机制</h3>
+<blockquote>
+<h3 id="concurrency-and-locking">Concurrency and Locking</h3>
+</blockquote>
+<ul>
+<li><strong><code>varnishd</code> 工作进程内部：</strong> 使用互斥锁 (Mutex) 来确保内存分配、日志条目写入以及统计计数器更新的一致性。</li>
+<li><strong>对于读取方 (例如 <code>varnishncsa</code>)：</strong> 为了防止缓慢的网络操作 (例如一条卡住的 SSH 连接) 反过来阻塞核心内容分发服务，读取方被严格设计为只读模式，完全不使用任何会影响 <code>varnishd</code> 进程运行的锁。</li>
+<li><strong>稳定存储 (Stable Storage)：</strong> VSM 借鉴了“稳定存储”的设计理念，确保读取方在任何时刻看到的都是合法一致的数据视图。当某条数据被移除时 (例如某个后端节点从配置中被下线)，系统会预留一段“冷却期”，让读取方有充足的时间察觉这一变更。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Inside <code>varnishd</code> (worker process):</strong> Mutexes guarantee consistency across allocations, log entries, and statistics counters.</li>
+<li><strong>For Readers (e.g., <code>varnishncsa</code>):</strong> To prevent slow network operations (like a stalled SSH connection) from blocking content delivery, readers are strictly read-only and do not use locks that affect the <code>varnishd</code> process. </li>
+<li><strong>Stable Storage:</strong> VSM relies on "stable storage" concepts to maintain a consistently valid view for readers at all times. When data is removed (such as a backend being taken out of the configuration), a "cooling off" period gives readers a chance to discover the change.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="varnish">Varnish 的工程实现之道</h2>
+<blockquote>
+<h2 id="the-varnish-way">The Varnish Way</h2>
+</blockquote>
+<ol>
+<li><strong>初始化：</strong> 当 <code>varnishd</code> 启动时，它会打开经过锁定的共享内存文件；如果需要在同一个工作目录下运行多个 Varnish 实例，官方建议通过不同的 <code>-n</code> 参数加以区分。</li>
+<li><strong>子进程隔离：</strong> 每个子进程都拥有自己独立的共享内存文件，因为工作进程重启本身就标志着运行状态的全新切换。</li>
+<li><strong>废弃旧文件：</strong> 在条件允许的情况下，旧的共享内存文件会通过将 <code>alloc_seq</code> 字段置零的方式被标记为“已废弃”，所有 VSM 读取方都应当持续监控该字段的状态变化。</li>
+<li><strong>链表结构与相对偏移量：</strong> 共享内存文件内部的各个内存块组织成一个链表，每当链表结构发生变化，<code>alloc_seq</code> 就会随之更新。元数据和链表指针均采用相对于内存映射 VSM 文件起始地址的偏移量来表示，这意味着它无需被映射到固定的内存地址也能正常工作。</li>
+<li><strong>内存分配与回收：</strong></li>
+<li>新分配的内存块无论实际处于文件中的哪个物理位置，都会被统一追加到链表末尾。</li>
+<li>被释放的内存块会从链表中移除，其长度字段被清零，同时更新 <code>alloc_seq</code>。但该块内存会保持原样且在 <strong>60 秒</strong>内不会被重新复用，以便订阅者有充分的时间感知这次释放操作。</li>
+</ol>
+<blockquote>
+<ol>
+<li><strong>Initialization:</strong> When <code>varnishd</code> starts, it opens locked shared memory files and advises using different <code>-n</code> arguments if multiple instances are run in the same working directory.</li>
+<li><strong>Child Processes:</strong> Each child process uses its own shared memory files, as a worker process restart marks a clean break in operations.</li>
+<li><strong>Abandoning Old Files:</strong> Where possible, old shared memory files are marked as abandoned by setting the <code>alloc_seq</code> field to zero. All VSM readers should monitor this field.</li>
+<li><strong>Linked Lists and Offsets:</strong> Chunks inside the shared memory file form a linked list. Whenever the list changes, <code>alloc_seq</code> is updated. Metadata and linked lists use offsets relative to the start address of the memory-mapped VSM file, meaning it does not need to be mapped at any particular fixed address.</li>
+<li><strong>Allocation and Deallocation:</strong> </li>
+<li>New chunks are appended to the list regardless of their physical location in the file.</li>
+<li>Freed chunks are removed from the linked list, their length is set to zero, and <code>alloc_seq</code> is updated. They remain untouched and un-reused for <strong>60 seconds</strong> to allow subscribers time to notice the deallocation.</li>
+</ol>
+</blockquote>
+<p><strong>API 参考：</strong> 头文件 <code>&lt;vapi/vsm.h&gt;</code> 提供了用于访问 VSM 文件的官方支持接口。</p>
+<blockquote>
+<p>💬 [原文引用 / Original Quote]:
+<strong>API Reference:</strong> The include file <code>&lt;vapi/vsm.h&gt;</code> provides the supported API for accessing VSM files.</p>
+</blockquote>
+<hr />
+<h2 id="vsm">VSM 与容器化环境</h2>
+<blockquote>
+<h2 id="vsm-and-containers">VSM and Containers</h2>
+</blockquote>
+<p>Varnish 共享内存模型能够很好地融入单一职责的容器架构中：</p>
+<blockquote>
+<p>The Varnish Shared Memory model integrates well into single-purpose containers:</p>
+</blockquote>
+<ul>
+<li>只要将 Varnish 的工作目录以只读方式挂载共享，VSM 读取方就可以与宿主机上的 <code>varnishd</code> 实例并排运行在各自独立的容器中。</li>
+<li><strong>进程命名空间：</strong> 在 Linux 环境下，如果 <code>varnishd</code> 与 VSM 读取方共享同一个进程命名空间 (PID Namespace)，读取方就可以依赖 <code>varnishd</code> 公布的进程号 (PID) 来确认管理进程和缓存进程是否依然存活。</li>
+<li><strong>跨命名空间部署：</strong> 当以数据卷 (Volume) 形式在不同容器之间共享 Varnish 工作目录时，跨命名空间的 PID 将不再具有对应意义。为了绕过基于 PID 的存活检查，必须在 VSM 读取方的环境变量中设置 <code>VSM_NOPID</code>。</li>
+</ul>
+<blockquote>
+<ul>
+<li>By sharing the Varnish working directory read-only, VSM readers can run in separate containers alongside <code>varnishd</code> instances on the same host.</li>
+<li><strong>Process Namespaces:</strong> On Linux, if <code>varnishd</code> and VSM readers share the same process namespace, readers rely on the PID advertised by <code>varnishd</code> to verify that manager and cache processes are alive.</li>
+<li><strong>Cross-Namespace Setups:</strong> When exposing the Varnish working directory as a volume across different containers, PIDs are no longer relevant across namespaces. To bypass PID-based liveness checks, the variable <code>VSM_NOPID</code> must be present in the environment of the VSM readers.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="mlock-vsm">告警排查：<code>mlock()</code> 锁定 VSM 失败</h2>
+<blockquote>
+<h2 id="warning-mlock-of-vsm-failed">Warning: <code>mlock()</code> of VSM Failed</h2>
+</blockquote>
+<p>为了发挥最佳性能，所有 VSM 数据都必须始终驻留在物理内存 (RAM) 中。在启动阶段，Varnish 会尝试将全部 VSM 区域锁定到内存里。如果系统对 <code>RLIMIT_MEMLOCK</code> 的限制设置得过于严格，该操作就会失败，并在标准错误输出或系统日志 (syslog) 中打印如下告警：</p>
+<blockquote>
+<p>For optimal performance, all VSM must reside in RAM at all times. At startup, Varnish attempts to lock all VSM into memory. If <code>RLIMIT_MEMLOCK</code> is configured too strictly, this operation fails, and a warning is logged to standard error or syslog:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code>Info: Child (814693) said Warning: mlock() of VSM failed: Cannot allocate memory (12)
+Info: Child (814693) said Info: max locked memory (soft): 1048576 bytes
+Info: Child (814693) said Info: max locked memory (hard): 1048576 bytes
+</code></pre></div>
+<p>如果你的系统配置已经确保虚拟内存绝不会被换出到磁盘 (paging)，通常可以忽略这条告警。不过，官方推荐的最佳实践依然是将 <code>RLIMIT_MEMLOCK</code> 设为 <code>unlimited</code> (无限制)，具体用法可参考 Shell 内置命令 <code>ulimit</code> 以及系统手册 <code>getrlimit(2)</code>。</p>
+<blockquote>
+<p>If your system configuration ensures virtual memory is never paged, this warning can generally be ignored. However, the recommended best practice is to set <code>RLIMIT_MEMLOCK</code> to <code>unlimited</code> (refer to the <code>ulimit</code> shell builtin and <code>getrlimit(2)</code> for details).</p>
+</blockquote>
+<h3 id="_6">容器环境与内存锁定配置</h3>
+<blockquote>
+<h3 id="containers-and-memory-locking">Containers and Memory Locking</h3>
+</blockquote>
+<p>在容器化环境中，往往需要显式调整配置来提高 <code>RLIMIT_MEMLOCK</code> 的上限：</p>
+<blockquote>
+<p>Containerized environments often require explicit configuration to raise <code>RLIMIT_MEMLOCK</code>:</p>
+</blockquote>
+<ul>
+<li><strong>Docker：</strong> 在命令行启动参数中添加 <code>--ulimit=memlock=-1</code>。</li>
+<li><strong>Kubernetes：</strong> 由于 Kubernetes 原生并不支持直接设置某些资源上限控制，你可以在容器的 <code>securityContext</code> 中添加 <code>CAP_IPC_LOCK</code> 权能 (Capability)，以此消除 <code>mlock()</code> 告警：</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Docker:</strong> Use the <code>--ulimit=memlock=-1</code> command-line argument.</li>
+<li><strong>Kubernetes:</strong> Since Kubernetes natively lacks support for setting certain resource controls, you can add <code>CAP_IPC_LOCK</code> to the container’s <code>securityContext</code> to resolve <code>mlock()</code> warnings:</li>
+</ul>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="nt">securityContext</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">capabilities</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">add</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">IPC_LOCK</span>
+</code></pre></div>
+<p><strong>注意：</strong> 添加这项权能所带来的额外安全风险微乎其微，尤其是在宿主机本身未配置交换空间 (Swap)、不会将内存换出到磁盘的情况下。</p>
+<blockquote>
+<p>💬 [原文引用 / Original Quote]:
+<strong>Note:</strong> Adding this capability introduces minimal additional risk, especially if the host system does not page memory due to a lack of configured swap space.</p>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">Varnish</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">共享内存</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">VSM</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">容器化</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">系统架构</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>

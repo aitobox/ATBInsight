@@ -1,0 +1,764 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-17-Varnish-7.0-%E5%8D%87%E7%BA%A7%E6%8C%87%E5%8D%97-PCRE2-%E8%BF%81%E7%A7%BB-%E5%86%85%E5%AD%98%E8%B0%83%E4%BC%98%E4%B8%8E%E5%BC%80%E5%8F%91%E8%80%85%E6%8E%A5%E5%8F%A3%E5%8F%98%E6%9B%B4/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>Varnish 7.0 升级指南：PCRE2 迁移、内存调优与开发者接口变更 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#varnish-70-pcre2" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Varnish 7.0 升级指南：PCRE2 迁移、内存调优与开发者接口变更
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="varnish-70-pcre2">Varnish 7.0 升级指南：PCRE2 迁移、内存调优与开发者接口变更</h1>
+<blockquote>
+<h1 id="upgrading-to-varnish-70">Upgrading to Varnish 7.0</h1>
+</blockquote>
+<h3 id="_1">文章背景与核心概要</h3>
+<p>作为一次重要的架构演进版本，Varnish 7.0 对正则表达式引擎、数值解析标准以及默认资源配额进行了大刀阔斧的调整。最引人注目的变化是将底层正则库从老旧的 PCRE 全面迁移至更加现代化的 PCRE2，同时引入了符合 RFC8941 规范的结构化字段数值处理，并调高了多项工作区与缓冲区的默认内存上限。此外，该版本还针对范围请求 (Range Requests) 校验、访问控制列表 (Access Control List, ACL) 行为以及 VMOD 底层接口带来了一系列破坏性变更。本文将为你逐一拆解从旧版本平滑迁移到 Varnish 7.0 所需关注的全部运维细节与代码适配要点。</p>
+<hr />
+<h2 id="_2">摘要</h2>
+<blockquote>
+<h2 id="summary">Summary</h2>
+</blockquote>
+<p>Varnish 7.0 引入了多项重大架构变更，其中最核心的改动包括：将正则表达式引擎从 PCRE 迁移至 PCRE2、采用更加严格的结构化字段 (Structured Fields) 数值处理规范、提高默认内存占用配额、更新范围请求的处理行为，以及优化访问控制列表 (ACL) 的默认配置。此外，该版本还为 VMOD 作者和底层开发者带来了若干破坏性的 API 与构建系统变更。</p>
+<blockquote>
+<p>Varnish 7.0 introduces major architectural changes, most notably the migration from PCRE to PCRE2 for regular expressions, stricter Structured Fields number handling, increased default memory footprints, updated range request behaviors, and refined Access Control List (ACL) defaults. Additionally, this release includes several breaking API and build changes for VMOD authors and developers.</p>
+</blockquote>
+<hr />
+<h2 id="1-pcre2">1. PCRE2 正则引擎迁移</h2>
+<blockquote>
+<h2 id="1-pcre2-migration">1. PCRE2 Migration</h2>
+</blockquote>
+<p>Varnish 已正式从传统的 PCRE 库迁移至 PCRE2，这带来了一系列运维配置和语法行为上的变化：</p>
+<blockquote>
+<p>Varnish has migrated from the legacy PCRE library to PCRE2, introducing several operational and behavioral changes:</p>
+</blockquote>
+<ul>
+<li><strong>构建与 JIT 依赖：</strong> PCRE2 现已成为强制依赖项。即时编译 (Just-In-Time, JIT) 功能默认处于开启状态 (由新参数 <code>pcre2_jit_compilation</code> 控制)，但也可以在构建时通过 <code>--disable-pcre2-jit</code> 参数关闭。</li>
+<li><strong>参数重命名：</strong> <code>pcre_match_limit</code> 和 <code>pcre_match_limit_recursion</code> 已分别更名为 <code>pcre2_match_limit</code> 和 <code>pcre2_depth_limit</code>。</li>
+<li><strong>更严格的语法检查：</strong> PCRE2 对转义序列的校验更加严格。此前在 PCRE 中会被直接忽略的未知转义序列 (例如 <code>"\T"</code>)，现在会直接触发语法错误，请改用普通的 <code>T</code>。</li>
+<li><strong>捕获组语法：</strong> 尽管 PCRE2 原生支持命名捕获组和全新的替换语法，但 VCL 的 <code>regsub()</code> 函数依然沿用传统的 <code>\1</code>、<code>\2</code> 捕获组写法。</li>
+<li><strong>持久化存储：</strong> 此前以已弃用的持久化存储格式保存的封禁规则 (Ban) 将不再兼容，必须彻底清理并重新构建。</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Build &amp; JIT Dependencies:</strong> PCRE2 is now required. JIT compilation is enabled by default (controlled by the new <code>pcre2_jit_compilation</code> parameter) but can be disabled via <code>--disable-pcre2-jit</code>.</li>
+<li><strong>Parameter Renaming:</strong> <code>pcre_match_limit</code> and <code>pcre_match_limit_recursion</code> have been renamed to <code>pcre2_match_limit</code> and <code>pcre2_depth_limit</code> respectively.</li>
+<li><strong>Stricter Syntax:</strong> PCRE2 is stricter regarding escape sequences. Unknown escape sequences (e.g., <code>"\T"</code>) that were previously ignored by PCRE will now throw syntax errors. Use <code>T</code> instead.</li>
+<li><strong>Capturing Syntax:</strong> While PCRE2 supports named groups and new substitution syntaxes, VCL’s <code>regsub()</code> still relies on the traditional <code>\1</code>, <code>\2</code> capture syntax.</li>
+<li><strong>Persistent Storage:</strong> Bans persisted in the deprecated persistent storage format are incompatible and must be rebuilt from scratch.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="2">2. 结构化字段数值规范</h2>
+<blockquote>
+<h2 id="2-structured-fields-numbers">2. Structured Fields Numbers</h2>
+</blockquote>
+<ul>
+<li>VCL 中的 <code>INTEGER</code> 和 <code>REAL</code> 类型现已直接映射至 RFC8941 结构化字段 (Structured Fields) 标准定义的整数与小数类型。</li>
+<li>任何超出结构化字段数值范围上限的数值，都将在编译阶段直接报错，或在通过 <code>vmod_std</code> 转换函数处理时中止当前事务。</li>
+<li>不再支持科学计数法写法 (例如 <code>12.34e+3</code> 必须改写为 <code>12340</code>)。</li>
+</ul>
+<blockquote>
+<ul>
+<li>VCL types <code>INTEGER</code> and <code>REAL</code> now map directly to RFC8941 Structured Fields integer and decimal numbers.</li>
+<li>Numbers outside Structured Fields bounds will fail compilation or abort transactions via <code>vmod_std</code> conversion functions.</li>
+<li>Scientific notation is no longer supported (e.g., <code>12.34e+3</code> must be written as <code>12340</code>).</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="3">3. 内存占用默认值调优</h2>
+<blockquote>
+<h2 id="3-memory-footprint-adjustments">3. Memory Footprint Adjustments</h2>
+</blockquote>
+<p>为了进一步提升运行性能并防止缓冲区耗尽，多个工作区和缓冲区的默认配额均已上调：</p>
+<blockquote>
+<p>To improve performance and prevent buffer exhaustion, default values for several workspaces and buffers have been increased:</p>
+</blockquote>
+<ul>
+<li><code>vsl_buffer</code>：提升至 <strong>16kB</strong>。</li>
+<li><code>workspace_client</code> 与 <code>workspace_backend</code>：均提升至 <strong>96kB</strong>。</li>
+<li><code>thread_pool_stack</code>：提升至 <strong>80kB</strong> (在 32 位系统上为 64kB)，以满足 PCRE2 JIT 编译对栈空间的更高需求。</li>
+<li><strong>HTTP/2 缓冲机制：</strong> HTTP/2 会话与客户端请求之间的请求体 (Request Body) 现已通过 <code>h2_rxbuf_storage</code> 进行缓冲，且 <code>h2_initial_window_size</code> 的默认值设为 <strong>65535B</strong>。</li>
+</ul>
+<blockquote>
+<ul>
+<li><code>vsl_buffer</code>: Increased to <strong>16kB</strong>.</li>
+<li><code>workspace_client</code> &amp; <code>workspace_backend</code>: Increased to <strong>96kB</strong>.</li>
+<li><code>thread_pool_stack</code>: Increased to <strong>80kB</strong> (64kB on 32-bit systems) to accommodate PCRE2 JIT requirements.</li>
+<li><strong>HTTP/2 Buffering:</strong> Request bodies are now buffered between the HTTP/2 session and the client request via <code>h2_rxbuf_storage</code>. <code>h2_initial_window_size</code> defaults to <strong>65535B</strong>.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="4">4. 范围请求行为更新</h2>
+<blockquote>
+<h2 id="4-range-requests">4. Range Requests</h2>
+</blockquote>
+<ul>
+<li><strong>透传事务 (Pass Transactions)：</strong> 对于走透传逻辑的请求，来自后端的 <code>Accept-Range</code> 响应头不再被自动剥离。你可以在 <code>vcl_deliver</code> 中通过检查 <code>obj.uncacheable</code> 来判断当前事务是否属于透传。</li>
+<li><strong>一致性校验：</strong> 当启用 <code>http_range_support</code> 时，Varnish 会严格校验后端返回的 <code>Content-Range</code> 头是否与客户端发起的 <code>Range</code> 请求相匹配。一旦发现不匹配或出现意外的头信息，将直接向客户端返回 <code>503</code> 错误响应。</li>
+<li>如果后端会返回多余或无效的响应头，可以在 VCL 中按如下方式绕过校验：</li>
+</ul>
+<blockquote>
+<ul>
+<li><strong>Pass Transactions:</strong> <code>Accept-Range</code> headers coming from the backend are no longer stripped for pass transactions. Use <code>obj.uncacheable</code> in <code>vcl_deliver</code> to check if a transaction was a pass.</li>
+<li><strong>Consistency Checks:</strong> When <code>http_range_support</code> is enabled, Varnish validates that the backend's <code>Content-Range</code> header matches the client's <code>Range</code> request. Mismatches or unexpected headers result in a <code>503</code> response. </li>
+<li>Spurious backend headers can be bypassed in VCL:</li>
+</ul>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="k">sub </span><span class="nf">vcl_backend_response</span><span class="p"> {</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="nv">bereq.http.range</span><span class="p">)</span><span class="w"> </span><span class="o">{</span>
+<span class="w">        </span><span class="k">unset</span><span class="w"> </span><span class="nv">beresp.http.content-range</span><span class="p">;</span>
+<span class="w">    </span><span class="o">}</span>
+<span class="o">}</span>
+</code></pre></div>
+<hr />
+<h2 id="5-acl">5. 访问控制列表 (ACL) 变更</h2>
+<blockquote>
+<h2 id="5-access-control-lists-acl">5. Access Control Lists (ACL)</h2>
+</blockquote>
+<ul>
+<li><code>acl</code> 关键字现在支持附加位标志：<code>log</code>、<code>pedantic</code> (默认启用) 以及 <code>table</code>。</li>
+<li>全局参数 <code>vcc_acl_pedantic</code> 已被移除；如今 ACL 在默认情况下处于<strong>严格模式且保持静默 (pedantic and quiet)</strong>，不再将匹配条目写入 <code>VCL_acl</code> 日志。</li>
+<li>如需恢复旧版本的日志记录行为，可以按如下方式声明：</li>
+</ul>
+<blockquote>
+<ul>
+<li>The <code>acl</code> keyword now accepts bit flags: <code>log</code>, <code>pedantic</code> (enabled by default), and <code>table</code>.</li>
+<li>Global parameter <code>vcc_acl_pedantic</code> has been removed; ACLs are now <strong>pedantic and quiet</strong> by default (not logging matched entries as <code>VCL_acl</code>).</li>
+<li>To restore legacy logging behavior:</li>
+</ul>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="n">acl</span><span class="w"> </span><span class="o">&lt;</span><span class="n">name</span><span class="o">&gt;</span><span class="w"> </span><span class="o">+</span><span class="n">log</span><span class="w"> </span><span class="o">-</span><span class="n">pedantic</span><span class="w"> </span><span class="o">{</span><span class="w"> </span><span class="o">...</span><span class="w"> </span><span class="o">}</span>
+</code></pre></div>
+<ul>
+<li>针对规模极其庞大的 ACL 列表，可以使用 <code>table</code> 标志来加快编译速度，但代价是会略微牺牲一些运行时查找性能。</li>
+</ul>
+<blockquote>
+<ul>
+<li>The <code>table</code> flag can be used to improve compilation times for massive ACLs at the cost of runtime performance.</li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="6-vmod">6. 面向开发者与 VMOD 作者的变更</h2>
+<blockquote>
+<h2 id="6-changes-for-developers-vmod-authors">6. Changes for Developers &amp; VMOD Authors</h2>
+</blockquote>
+<h3 id="_3">构建系统</h3>
+<blockquote>
+<h3 id="build-system">Build System</h3>
+</blockquote>
+<ul>
+<li>从源码编译构建时，现要求安装 <strong>Autoconf 2.69+</strong> 和 <strong>Automake 1.13+</strong>。</li>
+<li>新增 <code>--enable-workspace-emulator</code> 编译选项，可将稀疏内存分配与地址消毒器 (Address Sanitizer, ASan) 结合起来，帮助开发者排查内存越界等问题。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Requires <strong>Autoconf 2.69+</strong> and <strong>Automake 1.13+</strong> when building from source.</li>
+<li>Added <code>--enable-workspace-emulator</code> for sparse allocation combined with Address Sanitizer to help debug memory issues.</li>
+</ul>
+</blockquote>
+<h3 id="workspace-api">Workspace API</h3>
+<blockquote>
+<h3 id="workspace-api_1">Workspace API</h3>
+</blockquote>
+<ul>
+<li>已弃用的函数 <code>WS_Front()</code> 和 <code>WS_Inside()</code> 已被正式移除，请分别改用 <code>WS_Reservation()</code> 和 <code>WS_Allocated()</code>。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Deprecated functions <code>WS_Front()</code> and <code>WS_Inside()</code> have been removed in favor of <code>WS_Reservation()</code> and <code>WS_Allocated()</code>.</li>
+</ul>
+</blockquote>
+<h3 id="string_list"><code>STRING_LIST</code> 弃用</h3>
+<blockquote>
+<h3 id="string_list-deprecation"><code>STRING_LIST</code> Deprecation</h3>
+</blockquote>
+<ul>
+<li>VMOD 函数和对象方法不再支持 <code>STRING_LIST</code> 参数类型，请统一改用 <code>VCL_STRANDS</code>。</li>
+<li>与之相关的函数 (<code>VRT_String()</code>、<code>VRT_StringList()</code> 等) 及符号 (<code>vrt_magic_string_end</code>) 均已被移除。</li>
+<li>新增 <code>VRT_UnsetHdr()</code> 函数，用于替代此前借助 <code>STRING_LIST</code> 实现的请求头清除操作。</li>
+</ul>
+<blockquote>
+<ul>
+<li><code>STRING_LIST</code> arguments are no longer supported in VMOD functions or object methods; use <code>VCL_STRANDS</code> instead.</li>
+<li>Associated functions (<code>VRT_String()</code>, <code>VRT_StringList()</code>, etc.) and symbols (<code>vrt_magic_string_end</code>) are removed. </li>
+<li><code>VRT_UnsetHdr()</code> was introduced to replace unset operations previously handled via <code>STRING_LIST</code>.</li>
+</ul>
+</blockquote>
+<h3 id="libvarnishapi">libvarnishapi 变更</h3>
+<blockquote>
+<h3 id="libvarnishapi_1">libvarnishapi</h3>
+</blockquote>
+<ul>
+<li>已弃用的 <code>VSB_new()</code> 和 <code>VSB_delete()</code> 函数已被移除，动态库的 <code>soname</code> 版本号随之升级至 <strong>3.0.0</strong>。请改用 <code>VSB_init()</code> / <code>VSB_fini()</code> 或 <code>VSB_new_auto()</code> / <code>VSB_destroy()</code>。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Deprecated functions <code>VSB_new()</code> and <code>VSB_delete()</code> were removed, bumping the <code>soname</code> version to <strong>3.0.0</strong>. Use <code>VSB_init()</code> / <code>VSB_fini()</code> or <code>VSB_new_auto()</code> / <code>VSB_destroy()</code>.</li>
+</ul>
+</blockquote>
+<h3 id="vnum-vre">VNUM 与 VRE 接口更新</h3>
+<blockquote>
+<h3 id="vnum-vre-updates">VNUM &amp; VRE Updates</h3>
+</blockquote>
+<ul>
+<li><code>VNUMpfx()</code> 已被符合结构化字段标准的解析函数 (<code>SF_Parse_Number()</code>、<code>SF_Parse_Decimal()</code>、<code>SF_Parse_Integer()</code>) 所取代。</li>
+<li><strong>VRE (Varnish Regular Expression)</strong> 接口已围绕 PCRE2 的兼容性进行了全面重构。诸如 <code>VRE_exec()</code> 等旧函数已被替换为 <code>VRE_match()</code>、<code>VRE_capture()</code> 和 <code>VRE_sub()</code>。</li>
+</ul>
+<blockquote>
+<ul>
+<li><code>VNUMpfx()</code> was replaced by Structured Fields parsing functions (<code>SF_Parse_Number()</code>, <code>SF_Parse_Decimal()</code>, <code>SF_Parse_Integer()</code>).</li>
+<li>The <strong>VRE (Varnish Regular Expression)</strong> API has been overhauled for PCRE2 compatibility. Functions like <code>VRE_exec()</code> are replaced by <code>VRE_match()</code>, <code>VRE_capture()</code>, and <code>VRE_sub()</code>.</li>
+</ul>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">Varnish</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">升级指南</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">PCRE2</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">VMOD</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">性能优化</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>

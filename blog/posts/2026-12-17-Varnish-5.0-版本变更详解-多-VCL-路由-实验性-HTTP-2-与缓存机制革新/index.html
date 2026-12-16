@@ -1,0 +1,854 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-17-Varnish-5.0-%E7%89%88%E6%9C%AC%E5%8F%98%E6%9B%B4%E8%AF%A6%E8%A7%A3-%E5%A4%9A-VCL-%E8%B7%AF%E7%94%B1-%E5%AE%9E%E9%AA%8C%E6%80%A7-HTTP-2-%E4%B8%8E%E7%BC%93%E5%AD%98%E6%9C%BA%E5%88%B6%E9%9D%A9%E6%96%B0/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>Varnish 5.0 版本变更详解：多 VCL 路由、实验性 HTTP/2 与缓存机制革新 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#varnish-50-vcl-http2" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Varnish 5.0 版本变更详解：多 VCL 路由、实验性 HTTP/2 与缓存机制革新
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="varnish-50-vcl-http2">Varnish 5.0 版本变更详解：多 VCL 路由、实验性 HTTP/2 与缓存机制革新</h1>
+<blockquote>
+<h1 id="changes-in-varnish-50">Changes in Varnish 5.0</h1>
+</blockquote>
+<h3 id="_1">文章背景与核心概要</h3>
+<p>作为 Varnish Cache 发展史上的重要里程碑，Varnish 5.0 针对现代大型 Web 架构痛点带来了一系列底层革新与性能跃升。新版本首次支持通过 VCL 标签将流量路由至多个独立的 Varnish 配置语言 (Varnish Configuration Language, VCL) 文件，彻底解耦了复杂业务规则与多域名管理；同时率先引入了实验性的 HTTP/2 协议支持，并集成了基于一致性哈希的 Shard 调度器以实现平滑的后端节点扩缩容。此外，Varnish 5.0 还将传统的“Hit-For-Pass”负向缓存机制重构为更合理的“Hit-For-Miss”，让可缓存内容不再因一次不可缓存响应而被长期误杀，并解锁了可缓存 POST 请求与无轮询等待的 ESI 子请求唤醒能力。</p>
+<hr />
+<h2 id="_2">摘要</h2>
+<blockquote>
+<h2 id="summary">Summary</h2>
+</blockquote>
+<p>相比于 Varnish 4.1，Varnish 5.0 引入了多项核心功能增强、内部 API 更新以及性能优化。主要亮点包括：支持独立的 VCL 文件与 VCL 标签、实验性 HTTP/2 支持、用于一致性哈希 (Consistent Hashing) 的全新 Shard 调度器 (Shard Director)、将缓存逻辑从“hit-for-pass”演进为“hit-for-miss”、支持可缓存 POST 请求的请求体传递，以及针对 Ban Lurker、边缘端包含 (Edge Side Includes, ESI) 处理和 VMOD 开发的多项优化。</p>
+<blockquote>
+<p>Varnish 5.0 introduces several key feature enhancements, internal API updates, and performance improvements over Varnish 4.1. Major highlights include support for separate VCL files and labels, experimental HTTP/2 support, the new Shard Director for consistent hashing, a shift from "hit-for-pass" to "hit-for-miss" caching logic, request body support for cacheable POSTs, and various optimizations for the ban lurker, ESI processing, and VMOD development.</p>
+</blockquote>
+<hr />
+<h2 id="_3">目录</h2>
+<blockquote>
+<h2 id="table-of-contents">Table of Contents</h2>
+</blockquote>
+<ul>
+<li><a href="#separate-vcl-files-and-vcl-labels">独立 VCL 文件与 VCL 标签</a></li>
+<li><a href="#very-experimental-http2-support">高度实验性的 HTTP/2 支持</a></li>
+<li><a href="#the-shard-director">Shard 调度器</a></li>
+<li><a href="#hit-for-pass-is-now-actually-hit-for-miss">Hit-For-Pass 实质已变为 Hit-For-Miss</a></li>
+<li><a href="#ban-lurker-improvements">Ban Lurker 性能改进</a></li>
+<li><a href="#request-body-sent-always--cacheable-post">始终发送请求体 /“可缓存的 POST”</a></li>
+<li><a href="#esi-and-backend-request-coalescing-waitinglist-improvement">ESI 与后端请求合并 (“等待列表”) 优化</a></li>
+<li><a href="#backend-proxy-protocol-requests">后端 PROXY 协议请求</a></li>
+<li><a href="#default-vcl-search-path">默认 VCL 搜索路径</a></li>
+<li><a href="#devicedetectvcl">devicedetect.vcl</a></li>
+<li><a href="#varnishtest">varnishtest</a></li>
+<li><a href="#misc">其他杂项</a></li>
+<li><a href="#news-for-vmod-authors">面向 VMOD 作者的新特性</a></li>
+</ul>
+<blockquote>
+<ul>
+<li><a href="#separate-vcl-files-and-vcl-labels">Separate VCL files and VCL labels</a></li>
+<li><a href="#very-experimental-http2-support">Very Experimental HTTP/2 support</a></li>
+<li><a href="#the-shard-director">The Shard Director</a></li>
+<li><a href="#hit-for-pass-is-now-actually-hit-for-miss">Hit-For-Pass is now actually Hit-For-Miss</a></li>
+<li><a href="#ban-lurker-improvements">Ban Lurker Improvements</a></li>
+<li><a href="#request-body-sent-always--cacheable-post">Request Body sent always / “cacheable POST”</a></li>
+<li><a href="#esi-and-backend-request-coalescing-waitinglist-improvement">ESI and Backend Request Coalescing (“waitinglist”) Improvement</a></li>
+<li><a href="#backend-proxy-protocol-requests">Backend PROXY protocol requests</a></li>
+<li><a href="#default-vcl-search-path">Default VCL search path</a></li>
+<li><a href="#devicedetectvcl">devicedetect.vcl</a></li>
+<li><a href="#varnishtest">varnishtest</a></li>
+<li><a href="#misc">Misc</a></li>
+<li><a href="#news-for-vmod-authors">News for VMOD authors</a></li>
+</ul>
+</blockquote>
+<hr />
+<h2 id="vcl-vcl">独立 VCL 文件与 VCL 标签</h2>
+<blockquote>
+<h2 id="separate-vcl-files-and-vcl-labels">Separate VCL files and VCL labels</h2>
+</blockquote>
+<p>Varnish 5.0 支持从当前激活 VCL 的 <code>vcl_recv{}</code> 子例程中，通过 VCL 标签 (VCL Label) 跳转至另一个独立的 VCL。</p>
+<blockquote>
+<p>Varnish 5.0 supports jumping from the active VCL’s <code>vcl_recv{}</code> to another VCL via a VCL label.</p>
+</blockquote>
+<p>这项功能最主要的用途，很可能是为每个域名或虚拟主机 (vhost) 维护一份独立的 VCL 文件，从而彻底理清庞杂纠缠的 VCL 配置。不过它的适用范围远不止于此——你同样可以将所有 POST 请求、所有 JPEG 图片请求，或者来自特定 IP 段的流量单独分流到独立的 VCL 文件中处理。</p>
+<blockquote>
+<p>The major use of this will probably be to have a separate VCL for each domain/vhost, in order to untangle complex VCL files, but it is not limited to this criteria. It is also possible to send all POSTs, all JPEG images, or all traffic from a certain IP range to a separate VCL file.</p>
+</blockquote>
+<p>此外，VCL 标签还可以为已加载的 VCL 配置赋予符号化的别名。这样一来，运维人员只需知道 <code>"normal"</code>、<code>"weekend"</code> 和 <code>"emergency"</code> 这几个标签即可，而 Web 开发者则可以照常更新底层配置，无需每次都专门通知运维人员新版周末 VCL 的具体名称。</p>
+<blockquote>
+<p>VCL labels can also be used to give symbolic names to loaded VCL configurations, so that operations personnel only need to know about “normal”, “weekend”, and “emergency”, while web developers can update these as usual without having to inform ops of the new weekend VCL's specific name.</p>
+</blockquote>
+<h2 id="http2">高度实验性的 HTTP/2 支持</h2>
+<blockquote>
+<h2 id="very-experimental-http2-support">Very Experimental HTTP/2 support</h2>
+</blockquote>
+<p>Varnish 正在加入对 HTTP/2 的支持，但目前相关代码仍处于早期开发阶段。</p>
+<blockquote>
+<p>HTTP/2 support is being added to Varnish, though the code is still in early development. </p>
+</blockquote>
+<ul>
+<li>现阶段已经可以通过它处理实际流量，生产级稳定性则计划在后续版本中实现。</li>
+<li>Varnish 支持从 HTTP/1 升级到 HTTP/2。尽管出于安全策略原因，绝大多数浏览器不支持明文升级，但诸如 <code>curl</code> 等命令行工具支持这一方式。</li>
+<li>如需支持加密的 HTTP/2 流量，请在 Varnish 前端部署一个 SSL 代理。</li>
+<li>HTTP/2 支持默认处于关闭状态；如需启用，请开启 <code>http2</code> 特性位 (feature bit)。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Traffic can already be processed through it, with production readiness targeted for future releases.</li>
+<li>Varnish supports HTTP/1 -&gt; 2 upgrade. While most browsers do not support this due to policy reasons, tools like <code>curl</code> do.</li>
+<li>For encrypted HTTP/2 traffic, place an SSL proxy in front of Varnish.</li>
+<li>HTTP/2 support is disabled by default; to enable it, set the <code>http2</code> feature bit.</li>
+</ul>
+</blockquote>
+<h2 id="shard">Shard 调度器</h2>
+<blockquote>
+<h2 id="the-shard-director">The Shard Director</h2>
+</blockquote>
+<p>此前作为树外 (out-of-tree) VMOD 模块存在的 VSLP 经过全面重构后，现已正式并入官方的 <code>directors</code> VMOD 中：</p>
+<blockquote>
+<p>An overhauled version of the out-of-tree VMOD previously known as VSLP has been added to the directors VMOD:</p>
+</blockquote>
+<ul>
+<li>它充当了一个增强型的哈希调度器，借助一致性哈希算法，在后端节点配置或健康状态发生变化时依然能够确保稳定的后端节点选择。</li>
+<li>提供了多种方式来指定分片键 (shard key)。</li>
+<li><code>rampup</code> 特性能够将刚刚恢复健康的后端节点平滑地引入生产流量，而 <code>prewarm</code> 特性则可以提前为后端节点预热流量——以防主后端节点发生故障时需要接管其请求。</li>
+<li>它支持在 <code>vcl_init{}</code> 之外进行动态重新配置，不过配置更新是事务性的——任何一系列后端变更的末尾都必须调用一次 <code>reconfigure</code> 才能正式生效。</li>
+</ul>
+<blockquote>
+<ul>
+<li>It functions as an improved hash director, utilizing consistent hashing to ensure stable backend node selection when backend configurations or health states change.</li>
+<li>Multiple options are available for providing the shard key.</li>
+<li>The <code>rampup</code> feature smoothly introduces newly healthy backends into production, while the <code>prewarm</code> feature prepares backends for traffic they would receive if a primary backend fails.</li>
+<li>It can be reconfigured dynamically (outside of <code>vcl_init{}</code>), though configuration is transactional—any series of backend changes must conclude with a reconfigure call for activation.</li>
+</ul>
+</blockquote>
+<h2 id="hit-for-pass-hit-for-miss">Hit-For-Pass 实质已变为 Hit-For-Miss</h2>
+<blockquote>
+<h2 id="hit-for-pass-is-now-actually-hit-for-miss">Hit-For-Pass is now actually Hit-For-Miss</h2>
+</blockquote>
+<p>自 2008 年以来，Varnish 一直将“hit-for-pass”作为一种负向缓存 (Negative Caching) 机制——在缓存中写入标记对象，指示匹配的请求直接透传给后端，从而避免对不可缓存的内容触发请求合并 (Request Coalescing / 等待列表)。</p>
+<blockquote>
+<p>Since 2008, Varnish has used "hit-for-pass" as a negative caching feature—storing marker objects in the cache indicating that matching requests should be passed to the backend to avoid request coalescing (waiting lists) for uncacheable content.</p>
+</blockquote>
+<p>然而，hit-for-pass 对象经常会带来麻烦：在它们的生存时间 (Time to Live, TTL) 过期之前，即使后端随后的响应<strong>其实是可以缓存的</strong>，它们也会一概阻止缓存生效。过去想要清除这些标记，必须显式执行 ban 或 purge 操作。</p>
+<blockquote>
+<p>However, hit-for-pass objects frequently caused issues by preventing caching for the duration of their TTL, even when subsequent responses <em>were</em> cacheable. Removing them previously required explicit bans or purges.</p>
+</blockquote>
+<p><strong>本次更新：</strong></p>
+<blockquote>
+<p><strong>The Update:</strong></p>
+</blockquote>
+<ul>
+<li>Hit-for-pass 对象 (在文档、日志和统计指标中依然沿用该名称) 现在会为后续请求触发一次 <strong>缓存未命中 (cache-miss)</strong>。如果后端返回的响应满足缓存条件，它将被写入缓存并在后续请求中作为命中直接返回。</li>
+<li>整个系统的决策逻辑已经从“不可缓存的情况胜出”转变为“可缓存的情况胜出”。</li>
+<li><strong>连带影响：</strong> 为了能够生成可缓存的对象，发往后端的请求现在是无条件的 (会移除 <code>If-Modified-Since</code> 和 <code>If-None-Match</code> 请求头)。对于命中了 hit-for-pass 对象的条件式客户端请求，Varnish 会向后端发起无条件抓取，然后再根据结果作出相应响应。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Hit-for-pass objects (still referred to as such in docs, logging, and statistics) now trigger a <strong>cache-miss</strong> for subsequent requests. If a backend response qualifies for caching, it will be cached and serve subsequent requests as a hit.</li>
+<li>The system has shifted from "the uncacheable case wins" to "the cacheable case wins."</li>
+<li><strong>Consequence:</strong> To create cacheable objects, backend requests are now unconditional (removing <code>If-Modified-Since</code> and <code>If-None-Match</code> headers). For conditional client requests on hit-for-pass objects, Varnish issues an unconditional backend fetch and responds accordingly.</li>
+</ul>
+</blockquote>
+<h2 id="ban-lurker">Ban Lurker 性能改进</h2>
+<blockquote>
+<h2 id="ban-lurker-improvements">Ban Lurker Improvements</h2>
+</blockquote>
+<p>本次针对清理缓存驱逐列表的后台线程 Ban Lurker 进行了优化，使其能够从容应对真实生产环境中存在数以万计且包含低效正则表达式的 ban 规则场景。</p>
+<blockquote>
+<p>The ban lurker has been optimized to handle real-world scenarios involving tens of thousands of bans using inefficient regular expressions. </p>
+</blockquote>
+<p>新增参数 <code>ban_lurker_holdoff</code> 用于控制当 Ban Lurker 因锁竞争而存在拖慢缓存查找风险时，应当暂停多长时间 (此前这一行为绑定在 <code>ban_lurker_sleep</code> 参数上)。</p>
+<blockquote>
+<p>A new parameter, <code>ban_lurker_holdoff</code>, dictates how long the ban lurker should pause when it risks slowing down lookups due to lock contention (previously tied to <code>ban_lurker_sleep</code>).</p>
+</blockquote>
+<h2 id="post">始终发送请求体 /“可缓存的 POST”</h2>
+<blockquote>
+<h2 id="request-body-sent-always-cacheable-post">Request Body sent always / “cacheable POST”</h2>
+</blockquote>
+<p>过去，请求体只会在透传 (<code>pass</code>) 请求 (以及 <code>pipe</code> 模式) 中发送给后端。虽然默认行为保持不变，但请求体的处理能力现已得到扩展：</p>
+<blockquote>
+<p>Previously, request bodies were only sent for passed requests (and pipe mode). The default behavior remains unchanged, but body handling has been expanded:</p>
+</blockquote>
+<ul>
+<li>只要请求包含请求体，在发生缓存未命中 (cache miss) 以及透传 (pass) 时都会将其发送给后端。如果不需要发送，可通过 <code>unset bereq.body</code> 予以阻止。</li>
+<li><code>builtin.vcl</code> 依然会移除 GET 请求的请求体，因为带有请求体的 GET 请求本身在规范上存在争议 (尽管仍有少数应用会这么用)。</li>
+<li>现在已经可以缓存非 GET / 非 HEAD 请求 (例如 POST/PATCH)，但必须进行严谨的配置：</li>
+<li>出于对潜在副作用的谨慎考虑，<code>builtin.vcl</code> 对非 GET / 非 HEAD 方法默认依然执行 <code>return(pass)</code>。</li>
+<li>在发生未命中时，核心代码会在进入 <code>vcl_backend_fetch</code> 之前执行等效于 <code>set bereq.method = "GET"</code> 的操作。因此必须在 <code>vcl_recv</code> 中保存原始请求方法，并在 <code>vcl_backend_fetch</code> 中予以恢复。</li>
+<li>必须选择合适的缓存键 (cache key) 和/或 <code>Vary</code> 条件。可以借助诸如 <a href="https://github.com/aondio/libvmod-bodyaccess">libvmod-bodyaccess</a> 之类的 VMOD 将请求体纳入缓存键计算中。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Whenever a request includes a body, it is sent to the backend for a cache miss (and pass). This can be prevented via <code>unset bereq.body</code>.</li>
+<li><code>builtin.vcl</code> still removes the body for GET requests, as GET requests with bodies are questionable (though some applications utilize them).</li>
+<li>Caching non-GET/non-HEAD requests (like POST/PATCH) is now possible, but requires careful configuration:</li>
+<li><code>builtin.vcl</code> still defaults to <code>return(pass)</code> for non-GET/non-HEAD methods due to potential side effects.</li>
+<li>For misses, core code calls the equivalent of <code>set bereq.method = "GET"</code> prior to <code>vcl_backend_fetch</code>. Original methods must be saved in <code>vcl_recv</code> and restored in <code>vcl_backend_fetch</code>.</li>
+<li>An appropriate cache key and/or <code>Vary</code> criteria must be chosen. Request bodies can be added to the cache key using a VMOD like <a href="https://github.com/aondio/libvmod-bodyaccess">libvmod-bodyaccess</a>.</li>
+</ul>
+</blockquote>
+<h2 id="esi">ESI 与后端请求合并 (“等待列表”) 优化</h2>
+<blockquote>
+<h2 id="esi-and-backend-request-coalescing-waitinglist-improvement">ESI and Backend Request Coalescing (“waitinglist”) Improvement</h2>
+</blockquote>
+<p>此前，依赖正在从后端抓取的对象的 ESI 子请求采用轮询机制，这会增加约 5 毫秒的处理延迟，并在极端情况下存在饥饿 (Starvation) 风险。</p>
+<blockquote>
+<p>Previously, ESI subrequests dependent on objects being fetched from the backend used polling, adding ~5ms of processing time and risking starvation in extreme cases. </p>
+</blockquote>
+<p>现在，ESI 子请求的等待列表 (waitinglist) 逻辑改用了条件变量 (Condition Variables)，一旦所请求的对象准备就绪，就能立即唤醒并恢复 ESI 处理流程。</p>
+<blockquote>
+<p>The waitinglist logic for ESI subrequests now uses condition variables to instantly resume ESI processing as soon as the requested object becomes available.</p>
+</blockquote>
+<h2 id="proxy">后端 PROXY 协议请求</h2>
+<blockquote>
+<h2 id="backend-proxy-protocol-requests">Backend PROXY protocol requests</h2>
+</blockquote>
+<p>现在可以通过在后端定义中配置 <code>.proxy_header</code> 属性，正式支持向后端发送 PROXY 协议请求。</p>
+<blockquote>
+<p>Backend PROXY protocol requests are now supported via the <code>.proxy_header</code> attribute in backend definitions.</p>
+</blockquote>
+<h2 id="vcl">默认 VCL 搜索路径</h2>
+<blockquote>
+<h2 id="default-vcl-search-path">Default VCL search path</h2>
+</blockquote>
+<ul>
+<li>默认构建版本如果在 <code>/etc/varnish</code> 中找不到 VCL 文件，现在会继续在 <code>/usr/share/varnish/vcl</code> 目录中搜索。</li>
+<li>对于自定义构建版本，其搜索路径为 <code>${varnishconfdir}:${datarootdir}/varnish/vcl</code>。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Default builds now search for VCL files in <code>/usr/share/varnish/vcl</code> if they are not found in <code>/etc/varnish</code>.</li>
+<li>For custom builds, the search path is <code>${varnishconfdir}:${datarootdir}/varnish/vcl</code>.</li>
+</ul>
+</blockquote>
+<h2 id="devicedetectvcl">devicedetect.vcl</h2>
+<blockquote>
+<h2 id="devicedetectvcl_1">devicedetect.vcl</h2>
+</blockquote>
+<p>基础的设备识别配置 <code>devicedetect.vcl</code> 现已直接随 Varnish 官方发行包内置提供。</p>
+<blockquote>
+<p>The basic device detection VCL is now bundled directly with Varnish.</p>
+</blockquote>
+<h2 id="varnishtest">varnishtest</h2>
+<blockquote>
+<h2 id="varnishtest_1">varnishtest</h2>
+</blockquote>
+<ul>
+<li>为了与 VCL 保持命名一致，<code>resp.msg</code> 已更名为 <code>resp.reason</code>。</li>
+<li>新增了 HTTP/2 测试能力。</li>
+<li>为可执行文件与 VMOD 模块新增了默认搜索路径。</li>
+<li>原有的 <code>sema</code> 同步机制已被替换为 <code>barrier</code>。</li>
+<li>新增了对 PROXY 协议请求的测试支持。</li>
+</ul>
+<blockquote>
+<ul>
+<li><code>resp.msg</code> was renamed to <code>resp.reason</code> to maintain consistency with VCL.</li>
+<li>HTTP/2 testing capabilities were added.</li>
+<li>Default search paths for executables and VMODs were added.</li>
+<li>The <code>sema</code> mechanism was replaced by <code>barrier</code>.</li>
+<li>Support for PROXY requests was added.</li>
+</ul>
+</blockquote>
+<h2 id="_4">其他杂项</h2>
+<blockquote>
+<h2 id="misc">Misc</h2>
+</blockquote>
+<ul>
+<li>新增了一个专门负责对象过期的独立线程。</li>
+<li>ESI 解析器现在对语法边缘情况的容错能力更强。</li>
+<li>减少了等待列表 (waiting list) 上不必要的请求争抢涌入。</li>
+<li><code>varnishhist</code> 现在可以处理后端请求，并提供了用于控制处理速率的 <code>timebend</code> 功能。</li>
+<li><code>std.integer()</code> 现在能够解析并截断实数。</li>
+<li><code>std.log()</code> 现在可以在 <code>vcl_init{}</code> 中正常运行。</li>
+<li>提升了处理工作区溢出 (Workspace Overflow) 时的系统稳定性。</li>
+<li>对 VCL 编译器进行了大量改进。</li>
+</ul>
+<blockquote>
+<ul>
+<li>Added a separate thread dedicated to object expiry.</li>
+<li>The ESI parser is now more tolerant of syntactic edge cases.</li>
+<li>Reduced unnecessary request rushing on the waiting list.</li>
+<li><code>varnishhist</code> can now process backend requests and features a timebend function to control processing speed.</li>
+<li><code>std.integer()</code> can now parse and truncate real numbers.</li>
+<li><code>std.log()</code> now operates correctly during <code>vcl_init{}</code>.</li>
+<li>Improved stability when handling workspace overflows.</li>
+<li>Numerous VCL compiler enhancements.</li>
+</ul>
+</blockquote>
+<h2 id="vmod">面向 VMOD 作者的新特性</h2>
+<blockquote>
+<h2 id="news-for-vmod-authors">News for VMOD authors</h2>
+</blockquote>
+<ul>
+<li>在 <code>.vcc</code> 文件的 <code>$Module</code> 行中，模块描述现在为必填项。</li>
+<li>VCL 的命令行生命周期事件 (<code>vcl_init{}</code> / <code>vcl_fini{}</code>) 现在也为 VMOD 提供了工作区 (workspace) 和 <code>PRIV_TASK</code> 上下文。</li>
+<li><code>PRIV_*</code> 私有指针现已支持在对象方法中使用，且作用域保持不变 (按 VMOD 粒度而非按对象实例粒度；例如，在同一次 VCL 任务期间，对象方法与普通函数会收到相同的 <code>PRIV_TASK</code>)。</li>
+<li>Varnish 现已提供统一的随机数接口 (<code>vrnd.h</code>)。</li>
+<li>改进了可变大小位图 (<code>vbm</code>) 实现。</li>
+<li><code>vmodtool.py</code> (用于转换 <code>.vcc</code> 文件的工具) 经过了大规模重写。</li>
+<li><code>vmodtool.py</code> 现在要求运行环境为 Python 2.6 或更高版本。</li>
+<li><code>varnish.m4</code> 中新增了多个 autoconf 宏，以简化树外 VMOD 的构建系统；旧版宏已迁移至 <code>varnish-legacy.m4</code>。</li>
+</ul>
+<blockquote>
+<ul>
+<li>A description is now mandatory in the <code>$Module</code> line of a <code>.vcc</code> file.</li>
+<li>VCL CLI events (<code>vcl_init{}</code> / <code>vcl_fini{}</code>) now have a workspace and <code>PRIV_TASK</code> available for VMODs.</li>
+<li><code>PRIV_*</code> now functions for object methods with unchanged scope (per VMOD rather than per object; e.g., the same <code>PRIV_TASK</code> is passed to object methods and functions during a VCL task).</li>
+<li>Varnish now provides a random number API (<code>vrnd.h</code>).</li>
+<li>Improved variable size bitmaps (<code>vbm</code>).</li>
+<li><code>vmodtool.py</code> (used for translating <code>.vcc</code> files) has been largely rewritten.</li>
+<li><code>vmodtool.py</code> now requires Python 2.6 or newer.</li>
+<li>New autoconf macros are available in <code>varnish.m4</code> to simplify out-of-tree VMOD build systems; legacy macros have been moved to <code>varnish-legacy.m4</code>.</li>
+</ul>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">Varnish</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">HTTP/2</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">VCL</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">缓存架构</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">一致性哈希</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>
