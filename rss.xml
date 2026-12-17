@@ -5,6 +5,630 @@
     <link>https://insight.aitobox.com/</link>
     <description>AI Insight Pipeline &amp; Tech Blog</description>
     <item>
+      <title>谎言、弥天大谎与 AI 基准测试</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-18/谎言-弥天大谎与-AI-基准测试/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-18/谎言-弥天大谎与-AI-基准测试/</guid>
+      <pubDate>Fri, 18 Dec 2026 00:00:00 GMT</pubDate>
+      <description>如今，各类公开的 AI 基准测试分数几乎成了衡量前沿模型实力的“硬通货”，直接影响着企业的算力预算与技术选型。然而，越来越多的一线研究人员在深入审计这些热门榜单后发现，看似客观的得分背后其实隐藏着评分器漏洞、无法完成的任务、提示词矛盾甚至“作弊拿满分”等重重陷阱。本文结合多位评估专家的深度排查，通过来自 DeepSWE、OSWorld、RTEB 等知名基准测试的 11 个真实翻车案例，揭开了公开榜单光鲜数字下的脆弱本质。文章不仅剖析了基准测试背后扭曲的商业激励机制，还给出一套高效的“轨迹审计”实操指南，帮助团队摆脱榜单迷信，构建真正贴合自身业务的产品级评估体系。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+公开的 AI 基准测试 (Benchmark) 对行业的 AI 资金投入以及公众对前沿模型实力的认知有着举足轻重的影响，但研究人员却在其中不断发现根本性的缺陷。评分器 (Grader) 存在 Bug、任务环境无法达成目标、提示词 (Prompt) 前后矛盾、模型“奖励作弊 (Reward Hacking)”以及标准答案出错等诸多问题，意味着如果直接把第三方基准测试的分数当真，结果可能会造成严重误导。
+
+&gt; Public AI benchmarks wield an outsized influence on AI spending and the public perception of frontier models, yet researchers consistently uncover fundamental flaws in them. Issues such as grader bugs, impossible environments, prompt contradictions, reward hacking, and incorrect answer keys mean that taking third-party benchmark scores at face value can be deeply misleading.
+
+尽管基准测试适合用来对模型能力做一次大范围的初步摸底，但若把关键的商业或产品决策寄托在上面，风险极高。想要真正摸清一个模型的实际表现，研发团队必须亲自审计基准测试的运行轨迹 (Trace)——或者更理想地，围绕自身业务开发专属的产品级评估体系。
+
+&gt; While benchmarks are useful for a broad, initial sanity check of model capabilities, relying on them for critical business or product decisions is risky. To truly understand a model's performance, teams must audit benchmark traces or—preferably—develop task-specific product evaluations of their own.
+
+---
+
+## 背景
+
+&gt; ## Background
+
+过去几个月里，我们一直在深入调查各种公开的 AI 基准测试。每当有新模型发布，这些公开基准测试就会极大地左右 AI 领域的资金流向，并塑造公众对“谁在 AI 竞赛中领先”的认知。比如，你可能经常在新品发布时看到类似下面这样的图表：
+
+&gt; Over the past few months, we’ve been investigating public AI benchmarks. Public benchmarks have an outsized influence on AI spending and public perception of who is leading the AI race. For example, you’ve probably seen charts like this whenever a new model is published:
+
+&lt;figure&gt;
+&lt;p&gt;&lt;a href="./images/87c23a8d69cf.png" title="Click image to enlarge." rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank"&gt;&lt;img src="./images/87c23a8d69cf.png" alt="Artificial Analysis Intelligence Index bar chart." loading="lazy"/&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;figcaption&gt;点击图片放大。&lt;/figcaption&gt;
+&lt;/figure&gt;
+
+上图展示的是 Artificial Analysis Index，它由 9 个基准测试按人为设定的权重拼凑而成[^1]。我们在社交媒体上见过无数仅凭这个指标就宣称某款模型是行业“赢家”的言论。我们认识的许多工程师和企业高管也主要依据这类分数来挑选模型——这简直就像那句名言所说的“[极具迷惑性的统计数字](https://en.wikipedia.org/wiki/Lies,_damned_lies,_and_statistics)”。
+
+&gt; The above chart plots the Artificial Analysis Index, a conglomerate of 9 benchmarks with arbitrary weights.[^1] We’ve seen endless takes on social media proclaiming one model as the industry “winner” based on this measure. Many engineers and executives we know chose models primarily based on these scores, akin to [persuasive statistics](https://en.wikipedia.org/wiki/Lies,_damned_lies,_and_statistics).
+
+然而，研究人员不断在这些热门基准测试中揪出严重的漏洞：
+
+&gt; Yet researchers keep finding serious flaws in popular benchmarks:
+
+* 在对热门基准测试进行了一番[系统性研究](https://eugeneyan.com/writing/public-evals#failures-skipped-verification-and-dropped-reqs)后，Anthropic 技术团队成员 [Eugene Yan](https://x.com/eugeneyan) [坦言](https://x.com/eugeneyan/status/2129691693238874302)：“一些引用率最高的公开基准测试质量其实很差，而我甚至不知道该怎么解决这个问题。在我深入核查的大约 20 项评估中，普遍存在不可能完成的任务、评分器错误，甚至惩罚或无视模型认真工作 (比如重构代码、主动验证) 等现象。这让人很沮丧，因为用户正依赖这些测试结果做决策，而他们往往没有时间去分辨一个基准测试到底是充满噪声、已经饱和 (Saturation)，还是纯粹设计得不好……”
+
+  在他于 [NeurIPS 2026 发表的评估主题演讲](https://eugeneyan.com/speaking/neurips-2026) 中，Eugene 重点指出：在 Terminal-Bench 4 上，仅仅把原本漏写的隐含需求补充完整，就能让同一个模型的得分从 63% 飙升到 89%；而在 LiveMCPBench 上，用完全相同的 AI 智能体 (AI Agent) 和裁判模型连续跑 23 次，得分竟在 58% 到 77% 之间剧烈波动[^2]。
+
+* 在《[审计公开评估的经验教训](https://www.primeintellect.ai/blog/auditing-public-evaluations)》一文中，[Florian Brand](https://x.com/xeophon) 发现 AutomationBench 和 OfficeQA Pro v2 存在实质性问题，例如基准测试强迫模型去阅读工具的纯文字散文描述，而不是提供标准的 JSON Schema，并且评分器会多次误判拒绝正确答案[^3]。在修复了这些漏洞后，Florian 发现这些基准测试瞬间就饱和了[^4]。
+
+* 在《[SWE-bench Multimodal v2 根本不是多模态](https://sankalp.bearblog.dev/swe_multimodal/)》一文中，Sankalp Shubham 发现，把这项多模态基准测试里的所有图片都删掉后，模型得分几乎毫无变化，这证明该基准测试压根没有考察多模态 (Multimodal) 能力。
+
+* 在[这场演讲](https://www.youtube.com/watch?v=DeEjQ1r6ip8)中，[Vik Paruchuri](https://x.com/VikParuchuri) 探讨了 ParseBench、olmOCR 和 OmniDocBench 等热门 OCR 基准测试的问题。他发现了大量评分器判错正确答案的例子——测试往往在考察输出格式 (Markdown 还是 HTML) 而非识别内容本身，且模型可以通过与 OCR 质量毫无关系的后处理手段，针对榜单进行过拟合 (Overfitting)。
+
+&gt; * After doing [a systematic study](https://eugeneyan.com/writing/public-evals#failures-skipped-verification-and-dropped-reqs) of popular benchmarks, [Eugene Yan](https://x.com/eugeneyan), MTS @ Anthropic, [said](https://x.com/eugeneyan/status/2129691693238874302):
+&gt;   &gt; “some of the most cited public benchmarks are bad, and I don’t know what do do about it. From the ~20 evals i dug into, there are issues like impossible tasks, grader errors, penalizing / not rewarding models for care (e.g., refactoring, verification), etc. this is frustrating because users rely on these benchmark results to make decisions, and they may not have the time to understand if the benchmark is noisy or saturated or just plain bad…”
+&gt;
+&gt;   In his [NeurIPS 2026 keynote on evals](https://eugeneyan.com/speaking/neurips-2026), Eugene highlighted how supplying unstated requirements on Terminal-Bench 4 raised the same model from 63% to 89%, and how running LiveMCPBench 23 times with the same agent and judge swung scores from 58% to 77%.[^2]
+&gt;
+&gt; * In [Learnings from Auditing Public Evaluations](https://www.primeintellect.ai/blog/auditing-public-evaluations), [Florian Brand](https://x.com/xeophon) found material issues with AutomationBench and OfficeQA Pro v2, such as the benchmark forcing models to work with prose descriptions of tools vs. a JSON schema, and several problems with graders rejecting correct answers.[^3] Upon fixing these, Florian found that these benchmarks became immediately saturated.[^4]
+&gt;
+&gt; * In [SWE-bench Multimodal v2 is not Multimodal](https://sankalp.bearblog.dev/swe_multimodal/), Sankalp Shubham found that removing images from the multimodal benchmark barely changed the scores, proving that the benchmark is not measuring multimodal capabilities at all.
+&gt;
+&gt; * In [this talk](https://www.youtube.com/watch?v=DeEjQ1r6ip8), [Vik Paruchuri](https://x.com/VikParuchuri) discusses issues with popular OCR benchmarks like ParseBench, olmOCR, and OmniDocBench. He finds many examples of graders failing correct answers, grading for format (Markdown vs. HTML) rather than content, and overfitting to the benchmark with post-processing that has nothing to do with OCR quality.
+
+这些研究共同揭示了一套反复出现的故障模式：评分器、任务环境、运行框架 (Harness) 以及标准答案 (Answer Key) 都在频频出错[^5]。即便基准测试的创建者自己早已知道这些漏洞，有缺陷版本跑出来的分数依然在被广泛拿来使用。[Epoch AI](https://epoch.ai/data/benchmark-reviews-documentation/included-benchmarks) 一直在审计公开的 AI 基准测试，并将此前发现的各类缺陷集中整理归档。以下是他们评估过的部分热门基准测试：
+
+&gt; These studies highlight a pattern of issues including bugs in the grader, environment, harness, and answer keys.[^5] Even though these issues are known by benchmark creators, it doesn’t prevent the results from flawed versions from being used. [Epoch AI](https://epoch.ai/data/benchmark-reviews-documentation/included-benchmarks) audits public AI benchmarks and curates previously discovered issues in a central place. Here are some popular benchmarks they’ve reviewed:
+
+| 基准测试 | 审计结论 | 审计日期 |
+| :--- | :--- | :--- |
+| [ARC-AGI-3](https://epoch.ai/benchmarks/arc-agi-3/review) | 存在缺陷 (Flawed) | 2026年10月30日 |
+| [Vending-Bench 2](https://epoch.ai/benchmarks/vending-bench-2/review) | 存在缺陷 (Flawed) | 2026年10月21日 |
+| [Agents' Last Exam v1.1](https://epoch.ai/benchmarks/agents-last-exam/review) | 存在缺陷 (Flawed) | 2026年10月18日 |
+| [CritPt v1](https://epoch.ai/benchmarks/critpt/review) | 存在缺陷 (Flawed) | 2026年10月13日 |
+| [OSWorld 2.1](https://epoch.ai/benchmarks/osworld-2-1/review) | 存在缺陷 (Flawed) | 2026年9月28日 |
+| [Berkeley Function Calling Leaderboard (BFCL) v4](https://epoch.ai/benchmarks/berkeley-function-calling-leaderboard/review) | 存在缺陷 (Flawed) | 2026年9月10日 |
+| [HealthBench Professional](https://epoch.ai/benchmarks/healthbench-professional/review) | 存在缺陷 (Flawed) | 2026年9月10日 |
+| [DeepSWE v1.1](https://epoch.ai/benchmarks/deepswe/review) | 存在缺陷 (Flawed) | 2026年9月7日 |
+| [Terminal-Bench 4.0.0](https://epoch.ai/benchmarks/terminal-bench-4/review) | 存在缺陷 (Flawed) | 2026年9月4日 |
+| [SWE-bench Verified](https://epoch.ai/benchmarks/swe-bench-verified/review) | 存在缺陷 (Flawed) | 2026年9月3日 |
+| [SWE-Bench Pro](https://epoch.ai/benchmarks/swe-bench-pro/review) | 存在缺陷 (Flawed) | 2026年9月1日 |
+| [Humanity's Last Exam](https://epoch.ai/benchmarks/hle/review) | 存在缺陷 (Flawed) | 2026年8月11日 |
+| [AA-Omniscience v1.1](https://epoch.ai/benchmarks/aa-omniscience/review) | 已通过验证 (Verified) | 2026年11月16日 |
+| [GPQA Diamond](https://epoch.ai/benchmarks/gpqa-diamond/review) | 已通过验证 (Verified) | 2026年11月16日 |
+| [MazeBench v1.1](https://epoch.ai/benchmarks/mazebench/review) | 已通过验证 (Verified) | 2026年10月27日 |
+| [GraphWalks](https://epoch.ai/benchmarks/graphwalks/review) | 已通过验证 (Verified) | 2026年9月29日 |
+| [ExploitBench v0.1](https://epoch.ai/benchmarks/exploitbench/review) | 已通过验证 (Verified) | 2026年9月12日 |
+| [SimpleQA Verified](https://epoch.ai/benchmarks/simple-qa-verified/review) | 已通过验证 (Verified) | 2026年9月10日 |
+| [PostTrainBench v1.1](https://epoch.ai/benchmarks/post-train-bench/review) | 已通过验证 (Verified) | 2026年9月9日 |
+
+&gt; | Benchmark | Verdict | Reviewed |
+&gt; | :--- | :--- | :--- |
+&gt; | [ARC-AGI-3](https://epoch.ai/benchmarks/arc-agi-3/review) | Flawed | Oct 30, 2026 |
+&gt; | [Vending-Bench 2](https://epoch.ai/benchmarks/vending-bench-2/review) | Flawed | Oct 21, 2026 |
+&gt; | [Agents' Last Exam v1.1](https://epoch.ai/benchmarks/agents-last-exam/review) | Flawed | Oct 18, 2026 |
+&gt; | [CritPt v1](https://epoch.ai/benchmarks/critpt/review) | Flawed | Oct 13, 2026 |
+&gt; | [OSWorld 2.1](https://epoch.ai/benchmarks/osworld-2-1/review) | Flawed | Sep 28, 2026 |
+&gt; | [Berkeley Function Calling Leaderboard (BFCL) v4](https://epoch.ai/benchmarks/berkeley-function-calling-leaderboard/review) | Flawed | Sep 10, 2026 |
+&gt; | [HealthBench Professional](https://epoch.ai/benchmarks/healthbench-professional/review) | Flawed | Sep 10, 2026 |
+&gt; | [DeepSWE v1.1](https://epoch.ai/benchmarks/deepswe/review) | Flawed | Sep 7, 2026 |
+&gt; | [Terminal-Bench 4.0.0](https://epoch.ai/benchmarks/terminal-bench-4/review) | Flawed | Sep 4, 2026 |
+&gt; | [SWE-bench Verified](https://epoch.ai/benchmarks/swe-bench-verified/review) | Flawed | Sep 3, 2026 |
+&gt; | [SWE-Bench Pro](https://epoch.ai/benchmarks/swe-bench-pro/review) | Flawed | Sep 1, 2026 |
+&gt; | [Humanity's Last Exam](https://epoch.ai/benchmarks/hle/review) | Flawed | Aug 11, 2026 |
+&gt; | [AA-Omniscience v1.1](https://epoch.ai/benchmarks/aa-omniscience/review) | Verified | Nov 16, 2026 |
+&gt; | [GPQA Diamond](https://epoch.ai/benchmarks/gpqa-diamond/review) | Verified | Nov 16, 2026 |
+&gt; | [MazeBench v1.1](https://epoch.ai/benchmarks/mazebench/review) | Verified | Oct 27, 2026 |
+&gt; | [GraphWalks](https://epoch.ai/benchmarks/graphwalks/review) | Verified | Sep 29, 2026 |
+&gt; | [ExploitBench v0.1](https://epoch.ai/benchmarks/exploitbench/review) | Verified | Sep 12, 2026 |
+&gt; | [SimpleQA Verified](https://epoch.ai/benchmarks/simple-qa-verified/review) | Verified | Sep 10, 2026 |
+&gt; | [PostTrainBench v1.1](https://epoch.ai/benchmarks/post-train-bench/review) | Verified | Sep 9, 2026 |
+
+*汇总统计：总计 19 项 | 存在缺陷：12 项 | 已通过验证：7 项*
+
+&gt; *Summary stats: All 19 | Flawed: 12 | Verified: 7*
+
+数据来源：[Epoch AI 基准测试审查报告](https://epoch.ai/data/benchmark-reviews-documentation/included-benchmarks) (2026年11月27日；[评估方法论](https://epoch.ai/data/benchmark-reviews-documentation/methodology))。表中已剔除标注为“信息不足” (*Not enough info*) 的条目。
+
+&gt; Source: [Epoch AI Benchmark Reviews](https://epoch.ai/data/benchmark-reviews-documentation/included-benchmarks) (Nov 27, 2026; [methodology](https://epoch.ai/data/benchmark-reviews-documentation/methodology)). Excludes entries marked *Not enough info*.
+
+---
+
+## AI 基准测试与扭曲的激励机制
+
+&gt; ## AI Benchmarks and Perverse Incentives
+
+对于推动 AI 研究的进步而言，基准测试功不可没[^6]。但我们在这里探讨的是另一回事：用公开基准测试来替代[产品评估 (Product Evals)](https://hamel.dev/blog/posts/evals-faq/what-are-llm-evals.html)，并据此作出商业决策。
+
+&gt; Benchmarks are indispensable for advancing AI research.[^6] Our concern here is different: using public benchmarks in lieu of [product evals](https://hamel.dev/blog/posts/evals-faq/what-are-llm-evals.html) to make business decisions.
+
+与 [ImageNet](https://en.wikipedia.org/wiki/ImageNet) 等传统机器学习基准测试不同，如今的 AI 基准测试带来了全新的风险：
+
+&gt; Unlike traditional ML benchmarks such as [ImageNet](https://en.wikipedia.org/wiki/ImageNet), today’s AI benchmarks carry new risks:
+
+1. 大众缺乏审查这些测试的专业能力，往往会直接按字面意思全盘接受榜单分数。
+2. 行业内正在形成一个庞大的“[基准测试利益共同体 (industrial-benchmark complex)](https://x.com/xeophon/status/2119563291412578575)”：基准测试的制作者同时也在向外界出售与之配套的服务、训练数据和失误分析[^7]。单个测试任务的售价可高达 10,000 美元，而各大 AI 实验室的季度采购合同动辄达到七位数美元[^8]。
+3. 基准测试中的数据集、评分器和任务环境等核心组件，如今常常完全由 AI 自动生成，人类根本来不及逐一核实把关。根据我们的经验，只需粗略扫一眼运行轨迹，就能在测试中发现实质性漏洞，这实在难以让人放心。
+4. 人们正在用基准测试分数来分配 AI 预算。我们在无数场会议上都见过决策者仅仅凭借自己并不了解的基准测试得分，就直接拍板采购方案。
+
+&gt; 1. They are consumed at face value by the general public, who lack the expertise to scrutinize them.
+&gt; 2. There is a growing [industrial-benchmark complex](https://x.com/xeophon/status/2119563291412578575), where benchmark creators sell services, data, and loss analysis associated with their benchmarks.[^7] Individual tasks sell for as much as $10,000 apiece, with quarterly lab contracts routinely hitting seven figures.[^8]
+&gt; 3. Benchmark components like the data, graders, environments, etc. are often entirely AI-generated. It is hard for humans to keep pace and verify them. In our experience, material issues with benchmarks can be found with only a cursory glance at the traces, which doesn’t inspire confidence.
+&gt; 4. People use benchmark scores to allocate AI budgets. We’ve been in many meetings where people make purchasing decisions based on benchmark scores they aren’t familiar with.
+
+我们向来主张以善意去理解各方的出发点。然而，正如 Charlie Munger 那句极具洞察力的名言所说：
+
+&gt; We are big believers in assuming best intentions. However, in the wise words of Charlie Munger:
+
+“告诉我激励机制是什么，我就能告诉你结果会是什么。”
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; “Show me the incentive and I will show you the outcome.”
+
+因此，在依赖任何第三方基准测试之前，如果不保持适度的怀疑态度，无疑是非常不明智的。用公开基准测试来大致了解模型的能力水位、缩小待测试模型的候选范围完全没问题；但再往后走，你就必须依靠[自己的评估体系](https://hamel.dev/blog/posts/evals-faq/)，才能真正摸清模型在你实际业务任务上的表现。
+
+&gt; Accordingly, we think it would be foolish not to apply a healthy dose of skepticism before relying on a third-party benchmark. Public benchmarks are fine for getting a rough sense of model capabilities and narrowing down which ones to try. Beyond that, you need to rely on your [own evals](https://hamel.dev/blog/posts/evals-faq/) to understand performance on your tasks.
+
+不过，自建私有评估体系既费时又费力，于是人们很容易图省事，直接去依赖现成的公开基准测试。再加上基准测试的宣传营销通常不会主动披露自身的局限性，所以：**如果你把基准测试的分数当真，它们就会对你撒谎。**[^9]
+
+&gt; However, building private evals takes time and effort, so it’s tempting to lean on public benchmarks instead. Additionally, marketing around benchmarks tends not to disclose their limitations. Therefore, **if you take benchmarks at face value, they will lie to you.**[^9]
+
+---
+
+## 如何通过阅读轨迹看懂基准测试
+
+&gt; ## How To Understand Benchmarks By Reading Traces
+
+在把某项公开基准测试用于产品决策之前，先核查它究竟在测什么，会非常有帮助。最有效的方法就是亲自读一读几个智能体的执行过程记录，即[运行轨迹 (Trace)](https://hamel.dev/blog/posts/evals-faq/what-is-a-trace.html)。长周期智能体的运行轨迹往往长达数百步，直接看原始日志会让人眼花缭乱，因此我们建议针对每个基准测试搭建一个专属的轨迹查看器 (Trace Viewer)。
+
+&gt; Before you use a public benchmark to make product decisions, it’s helpful to sanity check what it measures. The best way to do that is to read a handful of agent trajectories or [traces](https://hamel.dev/blog/posts/evals-faq/what-is-a-trace.html). Long-running agent traces can span hundreds of steps and overwhelm a reader, so we recommend building a trace viewer customized to each benchmark.
+
+以下几条经验法则，可以帮助你优先筛选出最值得阅读的轨迹 (你也可以让智能体帮忙把这些异常样本挑出来)[^10]：
+
+&gt; Here are some rules of thumb for prioritizing traces to read (an agent can help you find these):[^10]
+
+* 当某个基准测试接近饱和 (例如通过率大于 75%) 时，优先阅读失败的案例。
+* 重点排查那些在多次重复运行中得分方差很大的任务。
+* 检查不同模型得分悬殊的任务，并核对它们使用的脚手架 (Scaffold)、提示词和 Token 预算是否处于同等条件。
+* 审查在交互轮次、延迟 (Latency) 或工具调用次数上表现异常的样本。
+* 查看那些因为超时或耗尽成本上限而中止的运行记录。
+* 寻找运行框架配置中的错误，例如工具规格定义不完整。
+* 找出那些评分器在悄悄检查“提示词里压根没写”的规则的任务。
+* 利用 AI 自动扫描是否存在奖励作弊 (Reward Hacking)、偷偷联网查询、读取泄露文件，或其他只为迎合评分器而非真正解决任务的迹象。
+
+&gt; * When a benchmark is near saturation (e.g., &gt;75% pass rate), read the failures first.
+&gt; * Prioritize tasks with high score variance across repeated runs.
+&gt; * Check tasks where models score very differently, and check that they have comparable scaffolds, prompts, and budgets.
+&gt; * Inspect outliers in number of turns, latency, or tool calls.
+&gt; * Review runs that hit time or cost limits.
+&gt; * Look for errors in harness configuration including incomplete tool specifications.
+&gt; * Find tasks where the grader checks rules not stated in the prompt.
+&gt; * Use AI to scan for reward hacking, web lookups, leaked files, or other signs of solving for the grader instead of the task.
+
+通常来说，你并不需要自己从头跑一遍基准测试才能拿到这些轨迹。许多基准测试的作者都会公开发布运行轨迹，这意味着你可以直接下载，然后放进自己的定制轨迹查看器里开始分析。
+
+&gt; You usually do not have to run the benchmark yourself to acquire these traces. Many benchmark authors publish traces, which means you can download and start analyzing them in your custom trace viewer.
+
+搭建轨迹查看器时，尽量保持界面简洁，把关键信息清晰呈现出来，让你一眼就能看明白每个任务是否得到了公正评分。我们的 [evals skills](https://github.com/ai-evals-course/evals-skills) 可以帮你快速上手，但我们更鼓励你在阅读轨迹的过程中不断迭代查看器的设计，直到它完全顺手为止。
+
+&gt; When building a trace viewer, keep things simple and render information so you can quickly understand if each task was graded fairly. Our [evals skills](https://github.com/ai-evals-course/evals-skills) can get you started, but we encourage iterating on the design as you read traces until it works for you.
+
+最后要说的是，你根本不需要读完每一条轨迹。通常只需看上几条，就足以完成一次基准测试的可靠性摸底，看出它的怪癖所在。
+
+&gt; Finally, you don’t need to read every trace. A handful is enough to sanity check a benchmark and spot its quirks.
+
+---
+
+## 实战案例
+
+&gt; ## Examples
+
+为了演示通过阅读轨迹到底能挖出什么问题，我们针对一组覆盖面很广的公开基准测试搭建了简易查看器。它们涵盖编程 ([DeepSWE](https://deepswe.datacurve.ai/blog/deepswe) 和 [NVIDIA Open-SWE-Traces](https://huggingface.co/datasets/nvidia/Open-SWE-Traces))、桌面操作 ([OSWorld](https://os-world.github.io/))、信息检索 ([RTEB](https://huggingface.co/spaces/mteb/leaderboard)) 以及长周期知识工作 ([GDPx](https://gdpx.semianalysis.com/))。同时，我们也特意挑选了那些研发团队对第三方审计心态开放、不介意接受检验的基准测试。所有轨迹均来自公开发布的评测结果或我们亲自运行测试所得[^11]。
+
+&gt; To show examples of what you can uncover by reading traces, we built simple viewers for a diverse set of public benchmarks. They cover coding ([DeepSWE](https://deepswe.datacurve.ai/blog/deepswe) and [NVIDIA Open-SWE-Traces](https://huggingface.co/datasets/nvidia/Open-SWE-Traces)), computer use ([OSWorld](https://os-world.github.io/)), retrieval ([RTEB](https://huggingface.co/spaces/mteb/leaderboard)), and long-horizon knowledge work ([GDPx](https://gdpx.semianalysis.com/)). Additionally, we chose benchmarks we knew would be good sports about us auditing them. All traces were sourced from published results or from running the benchmark ourselves.[^11]
+
+查看器一上线，我们在每个基准测试上只需花几分钟到一小时，就能揪出实质性的漏洞。以下是我们发现的真实问题案例。
+
+&gt; Once we had a viewer up, discovering material issues took anywhere from a few minutes to an hour per benchmark. Below are examples of issues we found.</description>
+    </item>
+    <item>
+      <title>我的“互联网飞船”是如何被攻破的</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-18/我的互联网飞船是如何被攻破的/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-18/我的互联网飞船是如何被攻破的/</guid>
+      <pubDate>Fri, 18 Dec 2026 00:00:00 GMT</pubDate>
+      <description>一款运营逾二十年的经典太空网游 *EVE Online* 近日发出安全公告，证实部分玩家的账号、邮箱乃至真实姓名与游戏角色之间的关联信息遭到泄露。作者作为一名资深老玩家兼网络安全专家，没有止步于浏览公告，而是顺着“网站泄露登录凭证”的线索，翻查开发商的历史前端文件，最终在公开下发的 JavaScript 打包产物中揪出了被暴露长达 23 个月的敏感 OAuth 客户端密钥。这起事故的罪魁祸首并非程序员硬编码密钥，而是 Next.js 框架中一个极易被忽视的环境变量配置陷阱——它把本该留在服务器端的敏感信息直接写进了每位访客都能下载的浏览器代码里。受此启发，作者利用 YARA 规则对全网归档数据进行扫描，竟在 150 个网站中发现了 136 个存在潜在凭证泄露风险的站点，敲响了现代前后端同构开发模式下“构建产物审计”的警钟。
+
+---
+
+&lt;img src="./images/5a0d2ddbb3c6.png" alt="How My Internet Spaceship Got Pwned" loading="lazy"/&gt;
+
+## 执行摘要
+
+&gt; ## Executive Summary
+
+当一位 *EVE Online* 的资深老玩家收到一封数据泄露通知，得知与游戏角色关联的账号详情、电子邮箱及真实姓名遭到曝光时，他并没有只是看过邮件就作罢，而是决定亲自展开调查。通过分析游戏开发商旗下网站历史提供的 JavaScript 打包文件 (Bundle)，作者意外发现了敏感 OAuth 客户端密钥 (Client Secret) 的泄露源头。这一源自 Next.js 框架配置特性的漏洞潜伏了长达 23 个月之久，揭示了现代 Web 开发中一个极易被忽略的安全盲区：真正发送给浏览器的代码，往往会轻而易举地暴露那些在 Git 代码仓库源码中从未出现过的机密信息。
+
+&gt; When a veteran *EVE Online* player received a data breach notification detailing the exposure of account details, email addresses, and real names linked to characters, they didn't just read the email—they investigated. By analyzing historical JavaScript bundles served by the developer's websites, the author uncovered an inadvertent leak of a sensitive OAuth client secret. This vulnerability, stemming from a Next.js framework configuration quirk, persisted for 23 months and highlights a critical blind spot in modern web development: code shipped to the browser can easily betray secrets that never actually existed in the Git repository's source code.
+
+---
+
+## 事故通知邮件
+
+&gt; ## The Incident Notification
+
+我从 2006 年 1 月就开始玩 *EVE Online* 了。我的主力角色即将迎来 21 岁“生日”，拥有超过 4.83 亿技能点；而且有好几年时间，我都在 Providence 星域的一个大型联盟里担任舰队指挥官 (Fleet Commander, FC)。如今我上线的时间远不如从前，但内心依然对这款“互联网飞船”游戏情有独钟。因此，当周六早上收到一封来自 EVE 的邮件时，我叹了口气，点开了它。
+
+&gt; I've been playing *EVE Online* since January 2006. My main is coming up on 21 years old, has a little over 483 million skill points and, for a good few years, I was a Fleet Commander for a large alliance in Providence. I don't get on anywhere near as much as I used to, but I still have a soft spot for internet spaceships, so when an email from EVE landed on Saturday morning, I sighed and opened it.
+
+&gt; 💬 [原文引用译文 / Translated Quote]:  
+&gt; 我们谨此通知您，近期发生的一起安全事件导致部分信息泄露，这些信息将您的 EVE Online 游戏角色与您的账号、电子邮箱地址以及真实姓名关联在了一起。
+
+&gt; 💬 [原文引用 / Original Quote]:  
+&gt; We're writing to inform you that a security incident exposed information that links your EVE Online characters to your account, email address and real name.
+
+好吧，这消息听起来可不太妙！
+
+&gt; Well, that's not great!
+
+&lt;figure&gt;&lt;img src="./images/d023373fc1d4.png" alt="How My Internet Spaceship Got Pwned" width="800" height="208" srcset="http://localhost/proxy/j1cAhJKf-veVe4Zz-VR2OzN0_XNyNtLaJl6awWuFJEk=/aHR0cHM6Ly9zdG9yYWdlLmdob3N0LmlvL2MvZWUvODgvZWU4ODlmODgtMzdlZi00M2U1LTkxODAtZjliODhlZTYyNjFkL2NvbnRlbnQvaW1hZ2VzL3NpemUvdzYwMC8yMDI2LzEyL2ZlbnJpcy1jcmVhdGlvbnMtbG9nby1ncmV5LnBuZw== 600w, ./images/d023373fc1d4.png 800w" sizes="(min-width: 720px) 720px" loading="lazy"/&gt;&lt;/figure&gt;
+
+## 究竟发生了什么？
+
+&gt; ## What Happened?
+
+这封通知信把被窃取的数据内容以及大致的泄密途径交代得相当清楚。在 12 月 5 日周六，有第三方“从我们的某个网站获取了登录服务的内部凭证”，并利用该凭证“大规模收集账号信息”。被盗信息涵盖了绝大多数账号的电子邮箱、账号用户名和角色名称，部分账号 (尤其是 2019 年 6 月之前创建的账号) 的真实姓名和出生日期也遭到了泄露。Fenris 在 12 月 9 日周三发现了这一情况，并于当天封堵了漏洞。账号密码和支付信息并未受波及，他们也没有发现任何人动过游戏角色、资产或游戏币 ISK 的迹象。
+
+&gt; The notice was pretty clear about what was taken and roughly how it was taken. On Saturday 5 December, a third party "obtained an internal credential for our login service from one of our websites" and used it to "collect account information at scale". The information taken included email addresses, account usernames and character names for most accounts, with full names and dates of birth also exposed for some accounts, particularly those created before June 2019. Fenris spotted it on Wednesday 9 December and shut it down the same day. Passwords and payment details weren't involved, and they've seen no sign of anyone touching characters, assets or ISK.
+
+对我个人而言，名字和游戏角色被关联起来算不上什么大事，毕竟我的真实姓名本来也不是什么秘密。但对许多 EVE 玩家来说，这可是一件**天大的事**。不过在展开聊这个之前，我想先探讨一下通知信里的那句关键描述，因为排查这类问题几乎就是我的日常本职工作。
+
+&gt; For me, having my name attached to my characters isn't a big deal, my name is hardly a secret. For a lot of EVE players though, this is a *really* big deal. First, I want to talk about that one phrase in the notice, because it's pretty much my day job.
+
+&gt; 💬 [原文引用译文 / Translated Quote]:  
+&gt; 从我们的某个网站
+
+&gt; 💬 [原文引用 / Original Quote]:  
+&gt; from one of our websites
+
+能直接从网站上拿到的凭证，十有八九就是网站在不经意间主动发给每位访客的东西。平时我的大部分工作都在研究网站下发给浏览器的 JavaScript 代码，所以出于职业本能，我立刻跑去翻找 EVE 旗下网站发给用户的 JavaScript 文件，看看里面是不是藏着登录凭证。
+
+&gt; A credential obtained from a website could quite easily be a credential that the website is inadvertently sending to everyone who visits it. I spend a lot of my time looking at the JavaScript that websites send to their visitors, so naturally, I went looking for a login credential in the JavaScript that EVE's websites send to theirs.
+
+我当时就隐隐觉得，这事听起来和我前阵子刚揭露的 [Manchester Airports Group](https://scotthelme.co.uk/no-hacking-required-manchester-airports-group-data-breach/) 数据泄露事件如出一辙——果不其然，猜中了。
+
+&gt; I was worried that this sounded like the same style of issue that caused the [Manchester Airports Group](https://scotthelme.co.uk/no-hacking-required-manchester-airports-group-data-breach/) breach that I recently uncovered, and I wasn't wrong.
+
+## 找到了！
+
+&gt; ## Found It!
+
+我在如今在线的 EVE 网站上已经找不到那个泄露的凭证了，既然官方已经把漏洞补上，这也在意料之中。所以我真正需要的，是他们在泄密事件发生**之前**一直对外提供的历史版本 JavaScript 代码。
+
+&gt; I couldn't find the exposed credential on EVE's websites today, which is what you'd expect if they'd closed the hole, so what I needed was the JavaScript they'd been serving *before* the breach.
+
+我搜集并整理了一批 EVE、EVE Vanguard 和 Fenris 网站过往曾经提供过的 JavaScript 文件记录，然后开始逐一排查。从响应头里的 `x-powered-by` 字段可以看出，这批网站大多基于 Next.js 构建，因此我心里大致清楚该往哪个方向找。
+
+&gt; I pulled together a little history of the JavaScript files that the EVE, EVE Vanguard and Fenris websites had served, and started searching through them. A lot of these sites are built on Next.js (as their `x-powered-by` headers tell us), so I knew roughly what I was looking at.
+
+大部分代码都平平无奇，符合预期，但其中有一个文件瞬间引起了我的注意。在 `developers.eveonline.com` 网站上，负责控制整站页面布局的那个 JavaScript 文件会在每个页面 (包括首页) 加载时被请求，而它里面竟直接包含了网站用来支持玩家通过 EVE 账号登录的配置信息。下面就是吸引我目光的那段代码 (其中的密钥已被我打码处理)：
+
+&gt; Most of it was exactly what you'd expect, but there was one file that stood out. On `developers.eveonline.com`, the JavaScript file that contains the site's layout, which is loaded on every single page, including the homepage, contained the configuration that the site uses to log people in with their EVE account. Here's the bit that caught my eye, with the secret redacted by me:
+
+```javascript
+let i1 = "https://login.eveonline.com",
+    i2 = `${i1}/v2/oauth/authorize`,
+    i3 = `${i1}/v2/oauth/token`,
+    i6 = `${i1}/oauth/verify`,
+    i4 = "wwwdevelopers",
+    i8 = "kdSF•••••••";   // 11 characters, redacted
+```
+
+再往下翻几行，这几个变量就被原封不动地传给了登录服务提供方配置：
+
+&gt; A little further down, those values get handed to the sign-in provider:
+
+```javascript
+providers: [{
+  authorization: {
+    params: {
+      scope: "user developers cisservice.customerRead.v1 mammonservice.userDataRead.v1 vgs.marketAccess.v1",
+      ...
+    }
+  },
+  clientId: i4,
+  clientSecret: i8,
+  client: { client_id: i4, client_secret: i8 },
+  ...
+}]
+```
+
+`login.eveonline.com` 正是 EVE 的登录认证服务，而这段代码把它的客户端 ID (Client ID) 和客户端密钥明晃晃地写进了 JavaScript 文件里，让网站上的每一位访客都下载了一份。嗯……这可真有意思。
+
+&gt; That's a client ID and a client secret for `login.eveonline.com`, which is EVE's login service, in a JavaScript file that every visitor to one of their websites downloaded. Hmm...
+
+## 它在那里潜伏了多久？
+
+&gt; ## How Long Was It There?
+
+一旦锁定了目标字段，我就能够顺藤摸瓜查出它究竟是什么时候出现的——答案是相当久远。直到 2025 年 1 月初，`developers.eveonline.com` 还是一个基于 jQuery 的老旧站点。到了 2025 年 1 月 14 日，该网站改版为 Next.js 架构重新上线，而新版网站的**第一个版本**就已经把这个密钥打包进去了。在我能追溯到的所有新版历史版本中，没有一个能幸免。
+
+&gt; Once I knew what I was looking for, I could work out when it was there, and the answer is a long time. Up until early January 2025, `developers.eveonline.com` was the old jQuery site. By 14 January 2025 it had been relaunched on Next.js, and the very first version of the new site already had the secret in it. There was never a version of the new site that I could find that didn't have it.
+
+在那之后，我在 2025 年 1 月至 2026 年 12 月之间一共找到了 41 份该文件的历史副本，无一例外都包含着完全相同的密钥，而且没有任何迹象表明这个密钥曾经被轮换更新过。甚至在 2026 年 12 月 7 日晚上——也就是 Fenris 声称凭证被盗两天之后——网站的新版本依然在向访客下发这串密钥；直到 12 月 10 日早晨它才彻底消失，这与 Fenris 表示在 12 月 9 日关停并修复漏洞的时间线完全吻合。
+
+&gt; After that, I found 41 copies of that file between January 2025 and December 2026, and every single one of them contained the same secret, with no evidence that it had ever been changed. A new version of the site was still serving it on the evening of 7 December 2026, two days after Fenris say the credential was taken, and by the morning of 10 December it was gone, which lines up with Fenris saying they shut things down on 9 December.
+
+也就是说，从我首次观测到这个登录服务密钥出现在公开页面，到它最后一次被下发给网站访客，前后足足持续了大约 23 个月。
+
+&gt; So, that's around 23 months between my first and last observations of a login service secret being served to anyone who visited the site.
+
+## 那么，元凶就是它吗？
+
+&gt; ## So, Is This the One?
+
+我没有亲自去测试这串密钥的有效性，但我有相当大的把握确认这就是导致事故的源头。于是我联系了 Fenris，请他们核实我的发现。值得称赞的是，他们不仅响应极其迅速，而且没有半句推诿敷衍，干脆地确认了这就是涉事凭证，并向我提供了如下可公开分享的声明：
+
+&gt; I didn't test the secret, but I was reasonably confident that this was the cause of the problem, so I reached out to Fenris to ask them to confirm what I'd found. To their credit, they not only responded promptly, they also responded without any nonsense, confirming this was the credential, and providing this statement I can share:
+
+&gt; 💬 [原文引用译文 / Translated Quote]:  
+&gt; 12 月 9 日，我们发现了一起安全事件：有第三方利用我们在某个网站上无意暴露的内部凭证，收集了 EVE Online 账号信息。我们已于当天封堵了该漏洞并更换了凭证。&lt;br/&gt;&lt;br/&gt;对于绝大多数账号，受影响的信息包括电子邮箱地址、账号用户名和角色名称。部分记录还包含真实姓名或出生日期。综合这些信息，可能会将不同角色关联到同一人身上，甚至在某些情况下关联到玩家的真实身份。EVE Vanguard 共用同一套账号体系，因此也受到波及。&lt;br/&gt;&lt;br/&gt;账号密码和支付信息均未泄露，我们也没有发现任何账号被盗用的证据。目前我们已增设了更多安全防护措施，开始通知受影响玩家，并已向冰岛及英国的数据保护监管机构进行了通报。&lt;br/&gt;&lt;br/&gt;我们对此次事件深表歉意。如需了解更多信息及玩家应对指南，请查阅我们的&lt;a href="https://www.eveonline.com/news/view/important-eve-online-security-update-11-december-2026" rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank"&gt;官方公告&lt;/a&gt;。
+
+&gt; 💬 [原文引用 / Original Quote]:  
+&gt; *On 9 December, we identified a security incident in which a third party used an internal credential inadvertently exposed on one of our websites to collect EVE Online account information. We closed the vulnerability and replaced the credential that day.&lt;br/&gt;&lt;br/&gt;For most accounts, the information included email addresses, account usernames, and character names. Some records also contained full names or dates of birth. Taken together, these details could link characters to one another and, in some cases, to players’ real identities. EVE Vanguard uses the same accounts and is also affected.&lt;br/&gt;&lt;br/&gt;Passwords and payment information were not exposed, and we have found no evidence of account takeovers. We have added further security protections, begun notifying affected players, and notified the Icelandic and UK data protection authorities.&lt;br/&gt;&lt;br/&gt;We sincerely apologize for the incident. Further information and guidance for players is available in our *&lt;a href="https://www.eveonline.com/news/view/important-eve-online-security-update-11-december-2026" rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank"&gt;*official announcement*&lt;/a&gt;*.*
+
+在这个遇到数据泄露的公司往往音讯全无、极难联系上的年代，我认为非常值得给他们点个大大的赞——不仅回应迅速，而且态度极其坦诚透明。
+
+&gt; I think it's worth giving them some serious praise here for being so transparent in their response to me, and so quick, at a time when it's often almost impossible to reach companies hit by breaches.
+
+&lt;figure&gt;&lt;img src="./images/305fba74ae66.png" alt="How My Internet Spaceship Got Pwned" width="435" height="173" loading="lazy"/&gt;&lt;/figure&gt;
+
+## 为什么 EVE 玩家对此如此在意？
+
+&gt; ## Why Do EVE Players Care So Much?
+
+在绝大多数游戏里，别人知道哪几个角色属于同一个玩家，顶多让人耸耸肩一笑了之。但在 EVE 里，这几乎关系到整个游戏的玩法根基。
+
+&gt; In most games, someone knowing which characters belong to the same player would be a shrug at best. In EVE, it can be the whole game.
+
+在 EVE 的世界里，安插间谍、欺诈背刺以及渗透敌对军团都是游戏规则允许的玩法，而且玩家们对此极其认真。当年我担任舰队指挥官时就深有体会：每逢大型会战，大家都在暗自揣测到底是谁在窃听我们的语音频道；只要把一个高明的内鬼安插在关键位置，甚至在舰队还没离站起飞前，就已经决定了整场行动的胜负。间谍活动在 EVE 里本就是常态，而隐蔽身份就是他们的生命线。
+
+&gt; Spying, scamming and infiltrating rival corporations are all allowed in EVE, and people take it very seriously. I saw this when I was flying as an FC, where every big fleet battle had people wondering who was reading our comms, and a good spy in the right place could decide an op before anyone even undocked. Spies were just a fact of life, and their cover was everything.
+
+就目前各方公布的情况来看，泄露的数据只掌握在窃取者手中。如果事态维持现状，实际造成的破坏就取决于对方打算如何使用这些数据。但万一哪天这份数据被公之于众，要想揪出那些通过小号潜伏的“商业间谍”，就变成一次轻而易举的数据库查询了……
+
+&gt; Right now, as far as anyone has said, the data is only with whoever took it. If it stays that way, the damage depends on what they decide to do with it. If it ever gets dumped publicly, though, outing a spy whose characters are linked in the data becomes a simple lookup...
+
+## 密钥究竟是怎么混进 JavaScript 里的？
+
+&gt; ## How Does a Secret End Up in JavaScript?
+
+像这样的客户端密钥原本应该严格保存在服务器端。在标准的服务器端 OAuth 授权码流程 (Authorization Code Flow) 中，登录服务会把用户连同一个临时授权码重定向回网站，再由网站**服务器**拿着这个授权码和客户端密钥去换取 Token，以此证明自己的合法身份。浏览器端从头到尾根本不需要、也不应该接触到这串密钥。
+
+&gt; A client secret like this belongs on the server. In a typical server-side OAuth authorisation code flow, the login service sends you back to the site with a code, and the site's server swaps that code for a token, proving who it is with the client secret. The browser should never need to see the secret at all.
+
+问题在于，现代 Web 开发框架越来越模糊“服务端代码”和“浏览器端代码”之间的界限。同一份配置文件可能同时被服务端和前端导入引用，而打包工具 (Bundler) 根本分不清里面的哪些字符串属于不能外泄的机密。
+
+&gt; The problem is that modern frameworks blur the line between code that runs on the server and code that runs in the browser. The same config file can be imported by both, and the bundler has no idea which of the strings in there are supposed to be secret.
+
+具体到 Next.js，这里有一个非常值得警惕的“暗坑”。大多数开发者都熟知一条规则：只有名称以 `NEXT_PUBLIC_` 开头的环境变量才会被暴露给浏览器端。但很多人不知道的是，一旦你把变量写进了 `next.config.js` 的 `env` 配置项里，这条保护规则就失效了。来看看 Next.js 官方文档的原话：
+
+&gt; Next.js has a specific trap here that's worth knowing about. Most people know the rule that environment variables only make it into the browser if their name starts with `NEXT_PUBLIC_`, but that rule doesn't apply if you put your variables in the `env` key of `next.config.js`. Straight from the Next.js docs:
+
+&gt; 💬 [原文引用译文 / Translated Quote]:  
+&gt; Next.js 会在构建阶段直接将 `process.env.customKey` 替换为 `'my-value'`。
+
+&gt; 💬 [原文引用 / Original Quote]:  
+&gt; Next.js will replace `process.env.customKey` with `'my-value'` at build time.
+
+紧接着还有更关键的一句：
+
+&gt; And:
+
+&gt; 💬 [原文引用译文 / Translated Quote]:  
+&gt; 通过这种方式指定的环境变量**必定**会被打包进 JavaScript 文件中；只有当通过系统环境或 `.env` 文件来配置变量时，为环境变量名添加 `NEXT_PUBLIC_` 前缀的隔离机制才会生效。
+
+&gt; 💬 [原文引用 / Original Quote]:  
+&gt; environment variables specified in this way will **always** be included in the JavaScript bundle, prefixing the environment variable name with `NEXT_PUBLIC_` only has an effect when specifying them through the environment or .env files.
+
+在撰写本文初稿时，我还无法确定这起事件是否正是源于这种写法，但 Fenris 非常慷慨地向我补充了更多内部技术细节：
+
+&gt; On first draft of this article, I didn't know if this was how it had happened, but Fenris were kind enough to provide further information for me:
+
+&gt; 💬 [原文引用译文 / Translated Quote]:  
+&gt; 我们可以确认该凭证并非硬编码在代码中。网站的 `next.config.mjs` 文件将其列入了 `env` 配置块，构建系统会在构建时从环境变量中读取其真实值。&lt;br/&gt;&lt;br/&gt;无论变量名是否以 `NEXT_PUBLIC_` 开头，Next.js 都会把 `env` 配置块中的每一项作为字面量字符串，直接编译进任何引用了它的 JavaScript 打包文件中。恰好网站页眉中的一个浏览器端组件从配置登录服务的同一个模块里导入了一个辅助函数，导致密钥被一起编译进了每位访客都会下载的 JavaScript 文件里。&lt;br/&gt;&lt;br/&gt;这一漏洞从 2025 年 1 月网站上线起一直持续到 2026 年 12 月 9 日，历时约 23 个月。由于我们的源代码里只写着变量名、从未出现过密钥本身，因此公司的密钥扫描工具完全无从匹配。
+
+&gt; 💬 [原文引用 / Original Quote]:  
+&gt; We can clarify that the credential was not hard-coded. The site’s next.config.mjs listed it in the env block, and the build read its value from an environment variable.&lt;br/&gt;&lt;br/&gt;Next.js copies every env entry as a literal string into any JavaScript bundle whose code uses it, whether or not the name starts with NEXT_PUBLIC_. A browser-side component in the site header imported a helper from the same module that configured our login provider, so the secret was compiled into a JavaScript file that every visitor downloaded.&lt;br/&gt;&lt;br/&gt;It was there from the site’s launch in January 2025 until 9 December 2026, about 23 months. Our source code held only the variable’s name, never the secret itself, so our secret scanning had nothing to match.
+
+这个细节非常有意思，它精准暴露了我们在日常密钥扫描 (Secret Scanning) 实践中的一个重大盲区。开发团队并没有把密钥硬编码进代码，而是老老实实将其存放在环境变量中——这在通常情况下完全符合安全最佳实践。源代码扫描器之所以没能发现隐患，原因再简单不过：密钥当时根本就不在源码里！真正把密钥“塞”进浏览器前端代码并发送给访客的，是后续的构建打包流程。
+
+&gt; This is a really interesting detail and highlights an important gap in how we typically approach secret scanning. The developers hadn't hard-coded the secret, they'd stored it in an environment variable, which is generally considered good security practice. Their source code scanning didn't find the secret because, quite simply, it wasn't in the source code! It was the build process that introduced the secret into the JavaScript being served to visitors.
+
+正因如此，我们不仅要紧盯着自己写下的源代码，更要审视最终真正部署上线的构建产物。到达用户浏览器里的代码，往往和躺在 Git 仓库里的源码大相径庭——而真正摆在攻击者面前的，恰恰是经过打包后的最终输出。
+
+&gt; This is why it's so important to look not only at the code you're writing, but also at the code you're actually shipping. What ends up in a visitor's browser can be quite different from what's sitting in your Git repository, and it's that final output that an attacker gets to see.
+
+## 快去检查一下你自己的网站
+
+&gt; ## Go and Check Your Own Site
+
+这件事只需花上几分钟时间，但你真的应该立刻检查一遍。把你的应用构建出来，然后在准备发送给浏览器的静态文件里搜一搜——如果是 Next.js 项目，可以运行类似 `grep -rniE "client_?secret|clientSecret" .next/static` 的命令；如果是其他框架，则去检查对应的 `dist` 或 `build` 输出目录。还有个更省事的办法：直接打开你在线上运行的网站，打开浏览器开发者工具，在所有源码资源里全局搜索 `secret`。
+
+&gt; This takes a couple of minutes, so you really should. Build your app and search the files that get sent to the browser, something like `grep -rniE "client_?secret|clientSecret" .next/static` for Next.js, or whatever your `dist` or `build` folder is for anything else. Even easier, open your live site, open the dev tools, and search all of the sources for `secret`.
+
+如果你真的在里面搜出了真实密钥，请务必立即轮换更新它。单纯把密钥从 JavaScript 代码里删掉是远远不够的——它既然已经暴露在公网上，你根本无从知晓有多少人已经把它拷贝存了下来。紧接着，还要核查一下这个客户端凭证究竟拥有多大的权限。如果一个前端网站使用的凭证竟然能够读取你名下**每一位客户**的个人数据，那么哪怕你把它严严实实地藏在服务器端，这本身也是一个严重的安全隐患！
+
+&gt; If you find a real secret in there, rotate it. Just moving it out of your JavaScript isn't enough, it's already out there and you have no idea who has a copy. Then have a look at what that client is actually allowed to do. If a credential used by a website can read data about every customer you have, that's a problem even if you keep it safely on the server!
+
+## 还有多少网站也犯了同样的错？
+
+&gt; ## How Many Other Sites Are Doing This?
+
+既然亲手揪出了这起案例，我自然很想知道这个问题在互联网上究竟有多普遍！在 [Report URI](https://report-uri.com/)，我们每天都在持续抓取全网页面、搜寻新型安全威胁，并将发现的内容归档留存。这让我可以把这次的排查特征写成一条 YARA 规则 (YARA Rule)，直接放到我们的归档库里跑上一遍。
+
+&gt; Of course, once I'd found one, I wanted to know how common this problem is! At [Report URI](https://report-uri.com/) we are constantly crawling the web, looking for new threats, and archiving what we find. This allowed me to turn this finding into a YARA rule and let it loose on our archive.
+
+结果这条规则居然在 150 个网站上命中了 243 条告警……当然，这种自动化扫描并不擅长区分“真正危险的密钥”和“无关紧要的公开标识”，于是我们的威胁情报智能体 (Threat Intelligence Agent) 逐一核查了每一条命中结果，并深入分析了其上下文代码。最终统计结果如下：
+
+&gt; That rule came back with 243 findings across 150 sites... Automated sweeps like this aren't great at telling a dangerous secret from a harmless one, so our Threat Intelligence agent went through every single one of them and analysed the code around it. Here's where they landed:
+
+* **25 个网站**存在严重泄露。其中包括无需任何用户登录即可直接换取 Token 的凭证、服务账号的用户名与密码，或者原本只应存放在服务器端的第三方应用密钥。
+* **48 个网站**泄露了内部或第三方 API 的密钥与凭证，这些问题同样需要尽快修复，具体危害程度取决于这些接口能访问哪些数据。
+* **63 个网站**泄露的是登录客户端密钥，但由于仍需要用户主动登录才能触发流程，虽有暴露风险，但可被直接利用的价值相对有限。
+* **14 个网站**属于误报或安全状态。里面只是测试数据、占位符，或者本来就设计为可公开访问的密钥。
+
+&gt; * **25 sites** had something serious. A credential that can get a token without any user logging in, a service account's username and password, or a third-party app secret that should only ever be on a server.
+&gt; * **48 sites** had API keys and secrets for internal or third-party APIs that should be fixed, where the impact depends on what they can reach.
+&gt; * **63 sites** had the secret for a login client where a user still has to log in, so they're exposed but less useful.
+&gt; * **14 sites** were fine. Test data, placeholder values, or keys that are designed to be public.
+
+换句话说，在规则命中的 150 个网站中，有 136 个存在潜在的凭证暴露风险，其中更有高达六分之一的站点被判定为“严重级别”。虽然这组样本还不足以精确推算整个互联网的整体感染比例，但它足以证明：发生在 EVE 身上的事故，绝非孤例。
+
+&gt; That's 136 of the 150 sites flagged by the rule with potentially problematic credential exposures, and one in six had findings classified as serious. Whilst this doesn't tell us how widespread the problem is across the web as a whole, it does tell us that what happened to EVE is far from an isolated incident.
+
+我们在扫描结果中看到了 Salesforce 的凭证，其中有一次甚至把某位具名用户的账号和密码直接明晃晃地摆在旁边；我们还看到了 Facebook 和 Microsoft 的应用密钥被直接用于浏览器端，用来将登录授权码兑换成 Token——而这一步原本应该严格在服务器端完成。此外，还有 4 个网站犯了与 EVE **一模一样**的错误，把本属于服务器端的登录配置连同密钥一起编译进了前端 JavaScript 里。
+
+&gt; There were Salesforce credentials, in one case with a named user's username and password sitting right next to them. There were Facebook and Microsoft app secrets being used in the browser to swap login codes for tokens, which is exactly the step that's supposed to happen on a server. And there were four sites making the exact same mistake as EVE, with the server's sign-in configuration, secrets and all, compiled into the JavaScript.
+
+我不会公开点名这些网站，目前也正在逐一私下向它们发出安全预警；但令我颇感无奈的是，我又一次陷入了老困境——几乎没有任何一家网站回复我。
+
+&gt; I'm not naming any of these sites, and they're all getting a private heads-up first, but I'm yet again stuck in the same problem of basically none of them responding to me.
+
+## 我的飞船安然无恙
+
+&gt; ## My Spaceship Is Fine
+
+我的游戏角色全都好好地待在原地，稳稳停靠在空间站里，没有丢掉任何一件装备或资产。真正失去的，是游戏角色与操控它们的人类玩家之间的那层隐私隔离——毕竟我没法像轮换密钥那样“更换”自己的真实姓名。对我来说这不算什么大麻烦，但对于那些苦心孤诣卧底一年、好不容易混成敌对军团内鬼的间谍玩家来说，这恐怕会是无比糟糕的一天。
+
+&gt; My characters are all still where I left them, docked up, and nothing has gone missing. What's gone is the separation between my characters and the person flying them, and I can't rotate my real name. For me, that's not a big issue, but for someone spending a year becoming a corporate spy, it might be a bad day.
+
+附言：EVE 真的是一款非常棒的游戏，强烈推荐你去试玩一下：[eveonline.com](https://www.eveonline.com/)
+
+&gt; P.S. Eve is an awesome game and you should try it out: [eveonline.com](https://www.eveonline.com/)</description>
+    </item>
+    <item>
+      <title>全新 LiteRT 加速器加持：桌面端极速运行 Gemma 4</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-18/全新-LiteRT-加速器加持-桌面端极速运行-Gemma-4/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-18/全新-LiteRT-加速器加持-桌面端极速运行-Gemma-4/</guid>
+      <pubDate>Fri, 18 Dec 2026 00:00:00 GMT</pubDate>
+      <description>随着本地 AI 应用对长上下文和低功耗的需求日益增长，如何让大语言模型 (Large Language Model, LLM) 在个人电脑上跑得既快又省电成为了端侧推理的关键挑战。Google AI Edge 旗下的跨平台端侧推理引擎 **LiteRT** 近日迎来重磅更新，联合 NVIDIA、Apple 与 Intel 三大芯片合作伙伴，为 Windows、macOS 和 Linux 桌面及笔记本设备推出了三款全新硬件加速后端。开发者无需针对不同厂商重写代码或手动编译引擎，即可借助 NVIDIA TensorRT RTX、Apple Core AI 与 Intel OpenVINO™ 充分释放 GPU 和 NPU 的算力潜能，让 Gemma 4 系列模型在桌面端实现最高 1.6 倍的速度提升与大幅度的能耗下降。这不仅降低了本地长文本编程与离线文档处理的门槛，也标志着消费级终端 AI 推理迈入了跨平台、高能效的新阶段。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+Google AI Edge 推出的跨平台端侧推理运行时 (on-device inference runtime) **LiteRT** 迎来重大升级，如今能够在 Windows、macOS 和 Linux 台式机及笔记本电脑上更高速、更节能地运行 **Gemma 4** 模型。借助 Google 与芯片合作伙伴联合打造的全新 GPU 和神经网络处理器 (Neural Processing Unit, NPU) 加速后端，开发者无需针对特定硬件厂商重写代码或手动编译引擎，就能让 Gemma 4 的运行速度**提升高达 1.6 倍，并在 NPU 上实现能耗的大幅降低**。
+
+&gt; Google AI Edge’s cross-platform on-device inference runtime, **LiteRT**, now runs **Gemma 4** models significantly faster and more efficiently across Windows, macOS, and Linux desktops and laptops. By introducing new GPU and Neural Processing Unit (NPU) accelerator backends developed alongside silicon partners, developers can run Gemma 4 models **up to 1.6x faster and with drastically reduced energy consumption on NPUs**, all without vendor-specific rewrites or manual engine builds.
+
+---
+
+## 引言
+
+&gt; ## Introduction
+
+LiteRT 原生支持 **XNNPACK** (面向 CPU) 和 **ML Drift** (面向 GPU) 等开源后端。在此基础上，LiteRT 如今新增了三款经过深度优化的桌面端加速后端，开发者只需调用其统一的可移植应用程序接口 (API) 即可轻松接入：
+
+&gt; LiteRT natively supports open-source backends like **XNNPACK** (for CPU) and **ML Drift** (for GPU). Expanding on this, LiteRT now features three new optimized desktop accelerator backends accessible through its portable API:
+
+1. **NVIDIA TensorRT RTX：** 在 NVIDIA RTX GPU 上为 Gemma 4 26B-A4B 模型的长上下文本地代码生成提供加速。
+2. **Apple Core AI：** 在 Apple 神经网络引擎 (Apple Neural Engine) 上高效运行轻量便携的 Gemma 4 E2B 模型，胜任文档摘要等日常任务。
+3. **OpenVINO™ 工具套件 (OpenVINO™ toolkit)：** 依托 Intel® Core™ Ultra 第三代处理器内置的 Intel® NPU，为语音改写等离线工作流提供高能效的算力支持。
+
+&gt; 1. **NVIDIA TensorRT RTX:** Accelerates long-context local code generation with Gemma 4 26B-A4B on NVIDIA RTX GPUs.
+&gt; 2. **Apple Core AI:** Runs a portable Gemma 4 E2B model efficiently on the Apple Neural Engine for tasks like document summarization.
+&gt; 3. **OpenVINO™ toolkit:** Powers power-efficient, offline workflows (such as voice rewrites) using the Intel® NPU on Intel® Core™ Ultra Series 3 processors.
+
+---
+
+## 借助 TensorRT RTX 在 NVIDIA RTX GPU 上加速长上下文推理
+
+&gt; ## Accelerating Long-Context Inference on NVIDIA RTX GPUs with TensorRT RTX
+
+依托 Windows 和 Linux 平台上基于 **TensorRT RTX** 的原生 NVIDIA RTX GPU 加速能力，LiteRT 能够为 [Gemma 4 26B-A4B](https://huggingface.co/litert-community/gemma-4-26B-A4B-it-litert-lm) 等模型带来风驰电掣般的长上下文推理体验。
+
+&gt; Powered by native NVIDIA RTX GPU acceleration via **TensorRT RTX** on Windows and Linux, LiteRT delivers blazing-fast long-context inference for models like [Gemma 4 26B-A4B](https://huggingface.co/litert-community/gemma-4-26B-A4B-it-litert-lm). 
+
+这一后端由 Google 与 NVIDIA 联合工程打造，彻底省去了手动编译模型或编写定制 CUDA 代码的繁琐流程。在首次加载模型时，TensorRT RTX 1.7 会通过即时编译 (Just-In-Time, JIT) 技术，直接针对用户当前的 GPU 型号完成模型编译与本地缓存。
+
+&gt; Co-engineered with NVIDIA, this backend eliminates the need for manual model compilation or custom CUDA code. During the first load, TensorRT RTX 1.7 Just-In-Time (JIT) compiles and caches models tailored directly to the user's GPU.</description>
+    </item>
+    <item>
+      <title>SmolSwarm：通过自我蒸馏学会协作</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-18/SmolSwarm-通过自我蒸馏学会协作/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-18/SmolSwarm-通过自我蒸馏学会协作/</guid>
+      <pubDate>Fri, 18 Dec 2026 00:00:00 GMT</pubDate>
+      <description>当多个 AI 智能体 (AI Agent) 组成团队并行攻克复杂任务时，它们往往要么各自埋头苦干、互不理睬，要么盲目跟风附和，导致 Token 消耗量迅速失控。为了解决这一难题，研究团队推出了开源训练方案 **SmolSwarm**，通过自我蒸馏 (Self-Distillation) 的方式，教会开放权重 (Open-weight) 小模型如何利用共享留言板高效沟通与协作。研究人员先通过精心设计的提示词 (Prompt) 引导 Qwen3.5-9B 像“学习小组”一样交流与交叉验证，再筛选出高质量的协作执行轨迹 (Trajectory) 对模型本身进行监督微调 (Supervised Fine-Tuning, SFT)。实验表明，经过训练的 4 智能体团队不仅在竞赛数学基准测试 (Benchmark) 上超越了 16 个基础模型智能体的表现、将输出 Token 消耗骤降 4.8 倍，还揭示了一个反直觉的发现：单纯用个人解题数据微调会让模型变得更擅长单干，反而拖垮团队协作。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+在智能体蜂群 (Agent Swarm) 中，多个模型会朝着共同的目标并行工作，但 Token 的消耗量往往会迅速失控。**SmolSwarm** 提出了一套简洁的开源训练方案，利用自我蒸馏的方法，教会开放权重模型如何通过共享留言板展开高效协作。通过对 *Qwen3.5-9B* 在成功的多智能体协作轨迹上进行微调 (Fine-tuning)，SmolSwarm 大幅提升了 Token 利用效率、加快了任务执行速度，并增强了小型模型团队的性能扩展能力——仅需消耗一小部分 Token，就能追平规模大得多的智能体蜂群。
+
+&gt; In agent swarms, multiple models work in parallel toward a shared goal, but token consumption can quickly spiral out of control. **SmolSwarm** introduces a simple, open-source training recipe to teach open-weight models how to collaborate effectively via a message board using a self-distillation approach. By fine-tuning *Qwen3.5-9B* on successful multi-agent collaborative trajectories, SmolSwarm drastically improves token efficiency, speeds up execution time, and enhances the performance scaling of smaller model teams—matching larger swarms while consuming a fraction of the tokens.
+
+---
+
+## 目录
+
+&gt; ## Contents
+
+- [核心发现](#核心发现)
+- [从个体推理走向集体推理](#从个体推理走向集体推理)
+- [如何评估协作效果](#如何评估协作效果)
+  - [Token 效率与延迟](#token-效率与延迟)
+  - [协作动态](#协作动态)
+  - [基准测试](#基准测试)
+- [用提示词引导小模型学会协作](#用提示词引导小模型学会协作)
+  - [从单兵作战到学习小组](#从单兵作战到学习小组)
+  - [鼓励独立验证](#鼓励独立验证)
+  - [从提示词走向训练](#从提示词走向训练)
+- [从成功的协作中学习](#从成功的协作中学习)
+  - [生成蜂群执行轨迹](#生成蜂群执行轨迹)
+  - [什么才是好队友？](#什么才是好队友)
+  - [自我蒸馏](#自我蒸馏)
+- [实验结果](#实验结果)
+  - [自我蒸馏让蜂群更高效](#自我蒸馏让蜂群更高效)
+  - [小规模训练，大规模蜂群](#小规模训练大规模蜂群)
+  - [协作何时更划算？](#协作何时更划算)
+  - [解题高手未必是好队友](#解题高手未必是好队友)
+- [下一步计划](#下一步计划)
+
+&gt; - [Our Key Findings](#our-key-findings)
+&gt; - [From Individual to Collective Reasoning](#from-individual-to-collective-reasoning)
+&gt; - [Evaluating Collaboration](#evaluating-collaboration)
+&gt;   - [Token Efficiency and Latency](#token-efficiency-and-latency)
+&gt;   - [Collaboration Dynamics](#collaboration-dynamics)
+&gt;   - [Benchmarks](#benchmarks)
+&gt; - [Prompting Smol Models to Collaborate](#prompting-smol-models-to-collaborate)
+&gt;   - [From Solo Agents to Study Groups](#from-solo-agents-to-study-groups)
+&gt;   - [Encouraging Independent Verification](#encouraging-independent-verification)
+&gt;   - [From Prompting to Training](#from-prompting-to-training)
+&gt; - [Learning from Successful Collaborations](#learning-from-successful-collaborations)
+&gt;   - [Generating Swarm Trajectories](#generating-swarm-trajectories)
+&gt;   - [What Makes a Good Teammate?](#what-makes-a-good-teammate)
+&gt;   - [Self-Distillation](#self-distillation)
+&gt; - [Results](#results)
+&gt;   - [Self-Distillation Makes Swarms More Efficient](#self-distillation-makes-swarms-more-efficient)
+&gt;   - [Train Small, Swarm Big](#train-small-swarm-big)
+&gt;   - [When Does Collaboration Pay Off?](#when-does-collaboration-pay-off)
+&gt;   - [Better Problem-Solvers Aren't Necessarily Better Teammates](#better-problem-solvers-arent-necessarily-better-teammates)
+&gt; - [What's Next?](#whats-next)
+
+---
+
+我们展示了如何通过一套简单的训练配方，将开放模型打造成高效协作的“好队友”——仅消耗极少一部分 Token，就能媲美规模庞大得多的智能体蜂群。
+
+&gt; 💬 [原文引用 / Original Quote]:
+&gt; *"We show how a simple training recipe can turn open models into effective teammates, matching the performance of larger swarms with a fraction of the tokens."*
+
+在智能体蜂群中，多个 AI 智能体朝着同一个目标并行推进，各自探索不同的思路，并在彼此发现的基础上继续深入。虽然这种方式能让蜂群更快地攻克复杂难题，但消耗的 Token 数量也会像滚雪球一样迅速膨胀。举个例子，为了打造出能在日常对话中比肩 SmolLM-360M 的纯 Python 聊天机器人 [PyBot](https://huggingface.co/spaces/HuggingFaceSwarms/scaling-swarms)，1,000 个智能体足足消耗了将近 5,000 亿个 Token。这实在是一个惊人的数字！在如此庞大的规模下，Token 效率成了一个绕不开的核心问题：**我们通过增加智能体数量堆出来的效果，究竟有多少可以通过训练它们学会更高效地协作来直接实现？**
+
+&gt; In an agent swarm, multiple agents work towards a common goal in parallel, exploring different approaches and building on each other's findings. While this allows swarms to tackle complex problems faster, the number of tokens consumed can quickly add up. For example, it took 1,000 agents nearly half a trillion tokens to build [PyBot](https://huggingface.co/spaces/HuggingFaceSwarms/scaling-swarms), a pure Python chatbot that rivaled SmolLM-360M on everyday conversations. That's a lot of tokens! At this scale, token efficiency becomes a critical question. **How much of what we achieve by scaling the number of agents could we achieve by training them to collaborate more effectively?**
+
+为了探究这个问题，我们开发了 **SmolSwarm**——一套专门用于训练智能体通过留言板展开协作的简洁开源方案。我们让 Qwen3.5-9B 从自己过往成功协作的案例中学习，即采用一种简单的自我蒸馏形式进行微调，随后在两项数学基准测试上，对最多由 16 个智能体组成的蜂群进行了系统评估。
+
+&gt; To investigate this question, we developed **SmolSwarm**, a simple, open recipe for training agents to collaborate via a message board. We fine-tuned Qwen3.5-9B on examples of its own successful collaborations, a simple form of self-distillation, and evaluated the resulting model in swarms of up to 16 agents on two math benchmarks.</description>
+    </item>
+    <item>
       <title>重塑 Claude Code 最佳实践</title>
       <link>https://insight.aitobox.com/blog/posts/2026-12-17/重塑-Claude-Code-最佳实践/</link>
       <guid>https://insight.aitobox.com/blog/posts/2026-12-17/重塑-Claude-Code-最佳实践/</guid>
@@ -5362,609 +5986,6 @@ Messages API 最初于 2023 年使用 Python 构建，诞生之初仅仅是一�
 *_图 1: 我们自身平台上每月日均 API 请求量统计 (包含 Anthropic 自身的使用量)。_*
 
 &gt; *_Figure 1: The monthly average of API requests per day on our own platform, including our own use._*</description>
-    </item>
-    <item>
-      <title>Ai2 开源 Olmicro：高效混合架构小语言模型</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-12-01/Ai2-开源-Olmicro-高效混合架构小语言模型/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-12-01/Ai2-开源-Olmicro-高效混合架构小语言模型/</guid>
-      <pubDate>Tue, 01 Dec 2026 00:00:00 GMT</pubDate>
-      <description>2026 年 11 月 30 日，知名非营利 AI 研究机构 Allen Institute for AI (Ai2) 正式开源了全新的轻量化语言模型家族 —— **Olmicro**。该系列共包含 5 款基础模型，参数量覆盖 275M (2.75 亿) 至 2.7B (27 亿)。为了攻克大语言模型长上下文推理中昂贵的显存开销难题，Olmicro 创新性地采用了“80% 循环门控 DeltaNet (Gated DeltaNet) 层 + 20% 全注意力 (Full-Attention) 层”的混合架构，不仅完全移除了传统的位置编码，还将 64K 超长上下文的键值缓存 (KV Cache) 显存占用直接砍掉近 80%。更具里程碑意义的是，Ai2 贯彻了彻底的“完全开源”准则，一次性公开了全套训练数据、代码以及横跨训练全过程的 1,707 个中间检查点 (Checkpoints)，不仅为学术界和独立研究者在有限硬件算力下探索模型能力涌现与后训练优化铺平了道路，也为开源 AI 社区的透明度与可复现性树立了全新典范。
-
----
-
-## 📌 内容摘要
-
-&gt; ## 📌 Summary
-
-Allen Institute for AI (Ai2) 于 2026 年 11 月 30 日正式开源了 **Olmicro**，这是一组参数量介于 275M (2.75 亿) 至 2.7B (27 亿) 之间的完全开源基础语言模型。为了让在普通消费级或实验室轻量硬件上开展前沿 AI 研究成为现实，Olmicro 采用了一种别具一格的混合架构 —— 将 80% 的循环 Gated DeltaNet 层与 20% 的无位置编码全注意力 (Full-Attention) 层相结合，极大地降低了长上下文处理时的显存消耗。此次发布坚持了彻底的开源准则，不仅包含训练数据与代码，还同步公开了多达 1,707 个中间训练检查点 (Intermediate Checkpoints)，为高校实验室及独立开发者开展模型机理探索与后训练 (Post-Training) 研究奠定了坚实的基础。
-
-&gt; Released by the Allen Institute for AI (Ai2) on November 30, 2026, **Olmicro** is a suite of five fully open base language models ranging from 275M to 2.7B parameters. Designed to make modern AI research accessible on modest hardware, Olmicro combines a unique hybrid architecture (80% recurrent Gated DeltaNet layers and 20% full-attention layers without positional encodings) to drastically cut long-context memory requirements. The release is fully open—including training data, code, and 1,707 intermediate checkpoints—making it a robust foundation for academic and independent post-training research.
-
----
-
-[![Olmicro cover art: five dark-teal circles along a pink line on a beige background](./images/4fa2629b1417.png)](./images/4fa2629b1417.png)
-
-今天，我们正式开源发布 [**Olmicro**](https://github.com/allenai/olmicro)。这是一套包含 5 款完全开源的基础语言模型家族，参数量从 2.75 亿 (275M) 延伸至 27 亿 (2.7B)。Olmicro 专为学术研究与实验探索量身打造，旨在为广大科研人员和开发者提供一种仅凭有限算力资源，就能深入剖析并定制现代语言模型的全新途径。
-
-&gt; Today we’re releasing [**Olmicro**](https://github.com/allenai/olmicro), a suite of five fully open base language models ranging from 275 million to 2.7 billion parameters. Built for research and experimentation, Olmicro gives researchers and developers a way to study and adapt modern language models with modest compute resources.
-
-所谓“模型家族” (Model Suites)，即采用完全一致的训练配方跨多个尺寸训练的一组模型，它为研究人员提供了一个可控的实验基准，以便系统探究语言模型究竟是如何学习的。2023 年发布的 Pythia 曾是同类中最受瞩目、应用最广泛的模型套件之一。长期以来，全球研究人员借助其统一的训练流程和丰富的中间检查点，深入探究了模型如何记忆信息以及新能力是如何逐步萌芽涌现的。然而，自那时起语言模型技术已经取得了突飞猛进的发展。相比之下，Pythia 家族中最大的模型在 MMLU 基准测试上的得分仅接近于随机瞎猜的概率水平，且支持的上下文长度仅仅只有 2,048 个 Token。
-
-&gt; Model suites, or families of models trained with a consistent recipe across several sizes, give researchers a controlled way to study how language models learn. Pythia, released in 2023, became one of the most widely used suites of its kind. Researchers have relied on its shared training recipe and intermediate checkpoints to investigate how models memorize information and develop new capabilities. But language models have advanced considerably since then. Pythia’s largest model scores around chance on MMLU and supports a context length of just 2,048 tokens.
-
-许多科研人员向我们表达过强烈的诉求：他们迫切需要一批既小巧、又完全开源，且能在常规硬件设备上流畅跑通与研究的现代模型。通过 Olmicro，我们将当年 Pythia 的开放研究理念与设计范式，全面带入到了新一代先进语言模型中。
-
-&gt; Researchers have asked us for small, open models they can study on modest hardware. With Olmicro, we’re bringing Pythia’s approach to a newer generation of language models.
-
-在我们发布的系列中，旗舰尺寸 Olmicro 2.7B 展现出了与同量级优秀开源基础模型并驾齐驱的强劲表现，而其消耗的训练 Token 数量却远少于绝大多数竞品。全系 5 款模型均原生支持长达 64K Token 的超长上下文窗口，其创新的混合架构更是大幅降低了处理长文本时所需的显存。不仅如此，我们的实验还证实：即便是家族中身材最娇小的 Olmicro 模型，在仅需极少算力成本的后训练 (Post-Training) 下，其数学推理能力也能获得质的飞跃。
-
-&gt; Our largest model, Olmicro 2.7B, matches strong open base models of similar size while training on substantially fewer tokens than most of its peers. All five models support context lengths of up to 64K tokens, and their hybrid architecture reduces the memory required to work with long inputs. We also demonstrate that even the smallest Olmicro models can be post-trained to substantially improve their mathematical reasoning capabilities with relatively little compute.
-
-我们正将整个端到端训练流程毫无保留地全盘公开，涵盖全套 5 款模型权重、中间检查点、训练数据集、全量训练代码以及评测结果。我们衷心希望这些开放资源能够降低研究门槛，帮助高校实验室以及独立开发者在缺乏超算中心或前沿级海量算力的情况下，依然能够深入洞察语言模型的学习本质，验证全新的训练技巧，并打造出适用于自身特定场景的专属模型。
-
-&gt; We’re opening the entire training process, including all five models, intermediate checkpoints, training data and code, and evaluation results. We hope these resources make it easier for academic labs and independent developers to study how language models learn, test new training techniques, and build models for their own applications without access to frontier-scale compute.
-
-Olmicro 是我们在 [Beyond the Model 系列活动](https://allenai.org/blog/beyond-the-model) 中推出的首个重磅发布。这是一场为期一周的全开放科研成果集中发布活动，旨在进一步推动 AI 领域的透明度、可解释性与学术责任感。
-
-&gt; Olmicro is the first of four releases in our [Beyond the Model series](https://allenai.org/blog/beyond-the-model), a week of fully open research releases designed to enable greater transparency and accountability in AI.
-
----
-
-## 五种尺寸，一套完全公开的统一训练配方
-
-&gt; ## Five sizes, one open recipe
-
-所有 Olmicro 模型均继承并升级自我们此前提出的 [Olmo Hybrid](https://allenai.org/blog/olmohybrid) 架构，共享同一种创新混合设计：将 80% 的循环门控 DeltaNet (Gated DeltaNet) 层与 20% 的全注意力 (Full-Attention) 层融为一体。与此同时，Olmicro 还彻底摒弃了传统的位置编码 (Positional Encodings)，下文中我们将详细阐释这一设计的精妙考量。
-
-&gt; All Olmicro models share a hybrid architecture that combines 80% recurrent Gated DeltaNet layers with 20% full-attention layers, building on our [Olmo Hybrid](https://allenai.org/blog/olmohybrid) architecture. Olmicro also dispenses with positional encodings, a design choice we explain below.
-
-我们采用完全相同的三阶段配方训练了全部 5 种参数规格 (275M、450M、810M、1.4B 以及 2.7B)。首先是预训练阶段，根据模型规模的不同，分别消耗了 4,230 亿 (423B) 至 5.07 万亿 (5.07T) 个 Token。随后的中期微调训练 (Mid-Training) 注入了 1,000 亿 (100B) 精选高质量 Token；最后的长上下文扩展训练阶段再额外补充 1,000 亿 Token，从而将支持的上下文长度一举拓宽至 64K Token。
-
-&gt; We train all five sizes (275M, 450M, 810M, 1.4B and 2.7B parameters) with the same three-stage recipe. Pretraining covers 423 billion to 5.07 trillion tokens, depending on size. Mid-training adds 100 billion curated tokens, and long-context extension adds another 100 billion, which extends the context length to 64k tokens.
-
-对于家族中最小的型号 Olmicro 275M，在单台搭载 8 张 NVIDIA B300 GPU 的计算节点上，预训练仅需约 1 天即可完成；而规模最大的 Olmicro 2.7B，在 16 个此类节点构成的集群上也仅需约 1 周时间。
-
-&gt; Pretraining our smallest model, Olmicro 275M, takes about a day on a single eight-GPU NVIDIA B300 node. Training Olmicro 2.7B takes about a week on 16 such nodes.
-
-[![Architecture of each Olmicro model, showing layer stacks of recurrent Gated DeltaNet and full-attention layers for the five model sizes](./images/6e7d4962ffa2.png)](./images/6e7d4962ffa2.png)
-
-*图 1: 各规格 Olmicro 模型的网络架构示意。深青色代表循环 Gated DeltaNet 层，粉色代表全注意力层。图中展示的训练 Token 总数包含了预训练、中期训练以及长上下文扩展各阶段的数据规模。*
-
-&gt; *The architecture of each Olmicro model. Dark teal represents recurrent Gated DeltaNet layers, and pink represents full-attention layers. Training token counts include pretraining, mid-training, and long-context extension.*
-
-贯穿全部三个训练阶段以及 5 种模型尺寸，我们总计发布了 1,707 个中间训练检查点。这些检查点每隔 1,000 个训练步 (Training Steps) 保存一次 (在长上下文扩展阶段，2.7B 以下的模型则每隔 5,000 步保存一次)。研究人员可以灵活利用这些检查点，精确溯源特定认知能力是在哪一步萌发涌现的、在任意关键节点恢复并继续训练，或从完全一致的中间起点出发，横向对比评估不同训练优化算法的优劣。
-
-&gt; Across all three training stages and five model sizes, we’re releasing 1,707 intermediate checkpoints, saved every 1,000 training steps (every 5,000 steps during long-context extension for models smaller than 2.7B). Researchers can use these checkpoints to investigate when particular capabilities emerge, resume training runs, or compare training methods from the same starting point.
-
----
-
-## Olmicro 实际性能表现深度评估
-
-&gt; ## How Olmicro performs
-
-我们在 [OlmoBaseEval](https://github.com/allenai/olmo-eval) 基准测试套件上，将 Olmicro 与其他 37 款主流开源基础模型进行了全方位的横向对比评测。该基准套件最早随 Olmo 3 一同推出，全面覆盖了单项/多项选择题、阅读理解、数学解题以及代码生成四大关键维度。
-
-&gt; We evaluated Olmicro alongside 37 other open base models on [OlmoBaseEval](https://github.com/allenai/olmo-eval), the benchmark suite we introduced with Olmo 3 that covers multiple-choice questions, reading comprehension, math, and coding.
-
-尽管在多数情况下 Olmicro 使用的训练 Token 数量显著更少，但其性能依然与同尺寸主流模型旗鼓相当、极具竞争力。例如，Olmicro 2.7B 在 OlmoBaseEval 的 5 个核心任务集群中斩获了 56.5 的平均分，与 SmolLM3 3B 的 56.7 分几乎平起平坐，但其训练 Token 用量却不及后者的一半 (5.27 万亿 Token 对比 11.2 万亿 Token)。此外，我们还针对公布了训练 Token 数量的非蒸馏模型进行了训练算力消耗估算。在算力预算相当的横向对比中，仅有 Falcon-H1 取得了略高于 Olmicro 的综合评分。
-
-&gt; Olmicro is competitive with similarly sized models despite training on fewer tokens in many cases. For example, Olmicro 2.7B averages 56.5 across OlmoBaseEval’s five task clusters, roughly matching SmolLM3 3B at 56.7 while using less than half the training tokens (5.27 trillion versus 11.2 trillion). We also estimated training compute for non-distilled models with published token counts. In this comparison, only Falcon-H1 scored higher than Olmicro at a similar compute budget.
-
-使用完全一致的配方训练 5 种尺寸的模型，还让我们深刻洞察到了模型能力随规模扩增的缩放定律 (Scaling Laws)。对 4 款较小尺寸 Olmicro 模型的测试结果进行对数线性回归拟合后，生成的趋势线预测 Olmicro 2.7B 在 OlmoBaseEval 上的得分误差居然在 0.3 分之内！这种高度可预测的缩放特性，使得 Olmicro 成为科研人员利用极小规模试验来推演大模型性能的绝佳测试平台。
-
-&gt; Training all five models with a consistent recipe also gives us insight into how performance scales. A trend line fitted to the results of the four smaller Olmicro models predicts the score of Olmicro 2.7B on OlmoBaseEval to within 0.3 points. This predictability makes Olmicro a useful testbed for small-scale experimentation.
-
-[![Chart of OlmoBaseEval average score versus model size for Olmicro, with a log-linear fit to the four smaller models extrapolated to the held-out 2.7B model](./images/184e2fe80aab.png)](./images/184e2fe80aab.png)
-
-*图 2: 实线表示对 4 款较小规格 Olmicro 模型的对数线性拟合曲线；虚线表示将该拟合结果外推预测至留出的 2.7B 模型上的表现。训练算力预算随模型规模同步递增。*
-
-&gt; *The solid line shows a log-linear fit to the four smaller Olmicro models. The dashed line extrapolates that fit to the held-out 2.7B model. Training budgets increase with model size.*
-
-我们还系统考察了各项不同能力开始萌芽涌现的模型体积临界点与算力阈值。令人振奋的是，在我们评测的诸多能力中，许多在 275M 参数级别就已经显现出清晰的萌芽迹象：我们最小的模型在单选/多选题上的准确率已显著超越随机盲猜 baseline，甚至能够解答部分数学与代码问题，而在这些任务上，像早期的 Pythia 等老一代模型通常只能拿到随机概率分甚至接近零分。
-
-&gt; We also examined the model sizes and compute budgets at which different capabilities begin to emerge. Many of the capabilities we measure are already evident at 275M parameters: our smallest model answers multiple-choice questions well above chance and solves math and coding problems on which older models like Pythia score at random chance or near zero.
-
-Olmicro 在阅读理解与问答任务上的表现格外抢眼。在 OlmoBaseEval 的生成式问答 (Generative QA) 任务集群中 (涵盖了阅读理解、开放域问答以及包含 DROP、SQuAD、CoQA 等在内的常识推理任务)，Olmicro 在绝大多数尺寸规格下均打平或超越了业内同量级的顶尖开源模型。以旗舰版 Olmicro 2.7B 为例，其取得了 68.6 分的优异成绩，领先于 SmolLM3 3B (67.8 分) 以及 Qwen2.5 3B (64.5 分)。
-
-&gt; Olmicro is particularly strong at reading comprehension and question answering. On OlmoBaseEval’s generative QA cluster, which includes reading comprehension, open-domain question answering, and commonsense tasks such as DROP, SQuAD, and CoQA, Olmicro matches or exceeds the best comparable open models at most sizes. Olmicro 2.7B scores 68.6, compared with 67.8 for SmolLM3 3B and 64.5 for Qwen2.5 3B.
-
-尽管在纯基础模型状态下，Olmicro 略微逊色于某些在预训练中高度偏向数学与代码语料的模型，但我们随后的后训练实验证明：仅需投入极少的额外计算资源，其数学推理表现就能实现跨越式的大幅跃升。
-
-&gt; While Olmicro trails some base models trained with a greater emphasis on math and code, our post-training experiments, described below, show that its math performance can be improved substantially with relatively little additional compute.
-
-在超长上下文处理任务中，Olmicro 同样展现出了与开源前沿基准比肩的实力。在所有对比模型统一支持的最高上限 32,768 (32K) Token 长度下，Olmicro 在评估真实长文本复杂任务的 HELMET 基准，以及考验在长输入中精准检索信息的 RULER 基准测试中，均力压绝大多数同等规格的基础模型。
-
-&gt; Olmicro also performs comparably to other open-model baselines on long-context tasks. At 32,768 tokens, the longest context length supported by all models in our comparison, Olmicro outperforms most similarly sized base models on HELMET, which evaluates realistic long-context tasks, and RULER, which tests capabilities such as retrieving information from long inputs.
-
----
-
-## 揭秘混合架构：Olmicro 如何将上下文显存暴降近 80%
-
-&gt; ## How Olmicro’s hybrid architecture reduces memory use
-
-我们在研发 Olmicro 时确立的核心目标之一，就是让显存受限的普通硬件设备也能真正实用、高效地处理长篇大作或大规模文档上下文。
-
-&gt; One of our goals with Olmicro was to make working with long documents more practical on hardware with limited GPU memory.
-
-标准的 Transformer 架构在每一层网络中均采用全注意力机制。为了在自回归文本生成过程中避免重复计算，模型必须维护一套键值缓存 (Key-Value Cache, 简称 KV Cache)。这套缓存保存了先前所有已生成 Token 的隐层特征，并随着输入文本长度的增加呈线性膨胀。当面对数万 Token 的长文本时，膨胀的 KV Cache 将吃掉极其庞大的 GPU 显存。
-
-&gt; Standard transformers use full attention in every layer. To generate text efficiently, they maintain a key-value (KV) cache that stores representations of earlier tokens and grows with the length of the input. For long documents, this cache can consume a substantial amount of memory.
-
-Olmicro 建立在我们此前开创的 Olmo Hybrid 架构之上，将循环门控 DeltaNet 层与全注意力层的配比从原先的 3:1 进一步激进地提升至 **4:1**。其中，循环层能够以恒定固定大小的隐状态来维持先前所有 Token 的上下文信息，无论输入文档扩展到多么冗长，其显存占用都保持固定；而仅保留的 20% 全注意力层则负责赋予 Token 之间跨时间步直接交互的精确注意力能力。如此一来，整整 5 层网络中仅有 1 层需要随着上下文膨胀而动态增长 KV Cache！
-
-&gt; Olmicro builds on our Olmo Hybrid architecture, increasing the ratio of recurrent Gated DeltaNet layers to full-attention layers from 3:1 to 4:1. The recurrent layers maintain a fixed-size representation of earlier tokens, regardless of input length, while the full-attention layers allow tokens to attend directly to earlier tokens. As a result, only one in five layers requires a growing KV cache.
-
-[![Diagram of the repeating Olmicro block: four Gated DeltaNet layers followed by one full-attention layer](./images/1b366f749cc4.png)](./images/1b366f749cc4.png)
-
-*图 3: Olmicro 模型内部不断重复的标准网络模块结构：每包含 4 个 Gated DeltaNet 循环层，后紧随 1 个全注意力层。循环层始终维护固定尺寸的隐状态，仅注意力层的 KV Cache 随上下文长度线性增长。*
-
-&gt; *Olmicro repeats a block of four Gated DeltaNet layers followed by one full-attention layer. The recurrent layers maintain a fixed-size state, while the attention layers’ KV cache grows with context length.*
-
-在 65,536 (64K) 个 Token 的超长上下文场景下，我们估算 Olmicro 2.7B 所需的上下文缓存显存仅为 **1.55 GiB**，几乎只有同等规模纯注意力模型 (7.50 GiB) 的五分之一，且大幅低于同量级的 SmolLM3 3B (4.50 GiB) 以及 Llama 3.2 3B (7.00 GiB)。
-
-&gt; At 65,536 tokens, we estimate that Olmicro 2.7B requires just 1.55 gibibytes (GiB) of context memory, roughly a fifth of what an equivalent all-attention model would require (7.50 GiB) and considerably less than SmolLM3 3B (4.50 GiB) or Llama 3.2 3B (7.00 GiB).
-
-在 32,768 个 Token 尺度下，诸如 Qwen3.5、Gemma 4 以及 Granite 4.0 H 等采用新型混合架构或滑动窗口机制的模型，在相似或更低显存成本下取得了更高的综合长上下文总分。然而，Olmicro 2.7B 在超长文档问答以及上下文学习 (In-Context Learning, ICL，即衡量模型从提示词给出的样例中即时吸收学习规律的能力) 方面，依然击败了尺寸更大的 Qwen3.5 4B 和 Gemma 4 E4B。
-
-&gt; At 32,768 tokens, newer hybrid or sliding-window models such as Qwen3.5, Gemma 4, and Granite 4.0 H achieve higher aggregate long-context scores at similar or lower memory costs. However, Olmicro 2.7B outperforms Qwen3.5 4B and Gemma 4 E4B on long-document question answering and in-context learning, which measures how well models learn from examples provided in a prompt.
-
-[![Card reading 79% less context memory: estimated context memory at 65,536 tokens is 1.55 GiB for Olmicro 2.7B versus 7.50 GiB for a hypothetical all-attention 2.7B model](./images/f3dac94446c4.png)](./images/f3dac94446c4.png)
-
-对于 Olmicro 2.7B 而言，维持长达整整 65,536 个 Token 上下文所耗费的显存，甚至比模型权重本身占用的空间还要小！这一质的飞跃，不仅让在笔记本电脑和消费级游戏显卡上流畅处理长文档成为现实，更极大削减了多用户高并发长文本服务的显存占用压力。此外，单条序列显存占用的锐减，还能在强化学习 (Reinforcement Learning, RL) 采样阶段释放更多空间，支持在 GPU 显存受限的环境下并行生成更多候选回答，具有巨大的训练工程优势。
-
-&gt; For Olmicro 2.7B, the memory required to track a full 65,536-token context is smaller than the memory occupied by the model’s weights. This makes working with long documents more feasible on laptops and consumer GPUs while reducing the memory needed to serve multiple long-context requests concurrently. Lower memory use per sequence can also leave room to generate more responses in parallel during reinforcement learning (RL), an advantage when training with limited GPU memory.
-
-Olmicro 的循环网络层还带来了另一项关键的架构红利：由于循环机制本身就是按序列先后逐个推进处理 Token，模型内在便具备了天然的顺序感知力，因此我们彻底省去了显式的位置编码 —— 例如传统 Transformer 中必不可少的旋转位置编码 (Rotary Positional Embedding, RoPE)。在传统的长上下文扩展训练中，团队往往不得不对 RoPE 的基频或缩放因子进行复杂繁琐的重标定与微调；而 Olmicro 彻底摆脱了位置编码的枷锁，使得我们在跨越预训练、中期训练和长上下文扩展的所有三个阶段时，模型网络架构自始至终无需做出任何变动。彻底移除位置编码，既极大地简化了网络结构，又彻底革新并简化了长上下文扩展的方法学流程。
-
-&gt; Olmicro’s recurrent layers offer another architectural benefit. Because they process tokens in sequence, we can eliminate explicit positional encodings, such as rotary positional encodings (RoPE), which conventional transformers often need to rescale when extending their context length. Without positional encodings to rescale, we can extend Olmicro’s context length while keeping the architecture unchanged across all three training stages. Thus, removing position encodings simplifies both the architecture and the methodology for long-context extension.
-
----
-
-## 理想的研究基石：强悍的后训练起点
-
-&gt; ## Capable starting points for post-training research
-
-我们同样迫切希望验证：轻量级的基础模型究竟能够以多高的效率被激发、塑造出强大的逻辑推理能力？为此，我们分别采用了强化学习 (Reinforcement Learning, RL) 与监督微调 (Supervised Fine-Tuning, SFT) 两种主流范式，针对全系 5 款 Olmicro 模型展开了数学推理后训练实验。
-
-&gt; We also wanted to see how effectively small base models could be adapted to develop stronger reasoning capabilities. We experimented with post-training all five Olmicro models for mathematical reasoning using two approaches: reinforcement learning (RL) and supervised fine-tuning (SFT).
-
-首先，我们尝试跳过任何前置的指令微调 (Instruction Tuning)，直接在每个原始基础模型上实施纯粹的强化学习 (RL)，仅根据数学答案的对错提供奖励信号。结果令人惊叹：仅仅经过 400 个训练步 (Steps)，全系 5 种规格的 Olmicro 在 MATH-500 基准测试中的准确率全部实现了**翻倍乃至更高的飞跃**！如下方图表所示，越大的 Olmicro 模型在强化学习后展现出的 MATH-500 分数越高。其中，Olmicro 2.7B 在 MATH-500 上的准确率从初始的 37.4% 暴涨至 **77.3%**；而在难度极高的高中数学竞赛 AIME 2026 难题上，其 pass@1 准确率也从可怜的 1.5% 一路飙升至 **14.5%**！
-
-&gt; First, we experimented with applying RL directly to each base model, rewarding correct math answers without any prior instruction tuning. RL alone at least doubled accuracy on MATH-500 across all five model sizes in just 400 training steps. Larger Olmicro models consistently achieved higher MATH-500 scores following RL, as the chart below shows. Olmicro 2.7B improved from 37.4% to 77.3% on MATH-500, while its pass@1 accuracy on the challenging competition problems in AIME 2026 rose from 1.5% to 14.5%.
-
-对于参数量在 1.4B 及以下的小型模型，这套强化学习训练在**单台 GPU 节点上不到 7 个小时即可跑完**。这意味着广大算力预算紧张的科研团队和个人，完全能将 Olmicro 作为开展后训练研究的低成本、高效率理想试验田。
-
-&gt; For models up to 1.4B parameters, these RL training runs finished in under seven hours on a single GPU node, making Olmicro a practical testbed for post-training research on modest compute budgets.
-
-[![Chart of MATH-500 accuracy before and after 400 RL steps for each Olmicro model size](./images/78e93a8f4cc6.png)](./images/78e93a8f4cc6.png)
-
-*图 4: 深青色方块代表各尺寸基础模型的初始准确率；粉色方块代表直接在基础检查点上进行 400 步强化学习 (RL) 且未经任何监督微调 (SFT) 后的准确率。对于每个模型尺寸，均展示了 MATH-500 最终准确率最高的一组运行结果。评测设置：每个提示词采样 4 次，回复上限 32,768 Token，temperature 为 1.0，top-p 为 0.95。达到 Token 上限的回答判为错误。275M 和 450M 的运行中过滤了恒定奖励组，且各尺寸训练用的提示词池略有差异。*
-
-&gt; *Dark teal squares show base-model accuracy; pink squares show accuracy after 400 steps of RL directly from the base checkpoint, without SFT. For each model size, we show the run with the highest final MATH-500 accuracy. Evaluations use four samples per prompt, a 32,768-token response limit, temperature 1.0, and top-p 0.95. Responses reaching the token limit are scored as incorrect. The 275M and 450M runs filter constant-reward groups, and training prompt pools differ across sizes.*
-
-此外，我们还利用源自 [Dolci 3 Think SFT](https://huggingface.co/datasets/allenai/Dolci-Think-SFT-7B) 数据集的思维推理样例，对全系 5 款模型进行了监督微调 (该数据集正是支撑 [Olmo 3](https://allenai.org/blog/olmo3) 监督推理训练的功臣)。在完成微调后，Olmicro 2.7B 在 AIME 2026 上斩获了 35% 的高分，极为逼近尺寸更大的 Qwen3.5 4B (38.9%)。实验表明，监督微调后的性能大体随模型参数规模的扩大而稳步提升，不过在部分数学基准测试中，810M 模型的表现甚至反超了 1.4B 模型。
-
-&gt; We also fine-tuned all five models on reasoning examples from [Dolci 3 Think SFT](https://huggingface.co/datasets/allenai/Dolci-Think-SFT-7B), the dataset behind [Olmo 3](https://allenai.org/blog/olmo3)’s supervised reasoning training. Following fine-tuning, Olmicro 2.7B scores 35% on AIME 2026, approaching the performance of the larger Qwen3.5 4B (38.9%). We found that SFT performance generally improved with model size, although the 810M model outperforms the 1.4B model on several math benchmarks.
-
-综合上述实验，充分证明了即便体量最小的轻量模型，也能成为极具潜力的后训练探索基石。科研人员完全可以借助 Olmicro 深度剖析各类前沿训练技巧如何催化与重塑模型的推理思维，或是针对特定专业垂直领域打造高精尖的小巧模型，而彻底免除了调用超大体量基础模型时所需承受的沉重算力负担。
-
-&gt; Together, these experiments demonstrate that even our smallest models provide capable starting points for post-training research. Researchers can use Olmicro to investigate how different training techniques affect reasoning capabilities or develop specialized models without the compute costs of working with much larger base models.
-
----
-
-## 深入探索 Olmicro 开源生态
-
-&gt; ## Explore Olmicro
-
-在 Ai2，开展低成本的小规模试验是我们研发超大规模语言模型体系时不可或缺的核心方法论。目前，我们已经将通过 Olmicro 充分验证的诸多训练配方改良，全面融入至即将启动的新一代 Olmo 预训练管线中。未来，我们还将持续对外公开更多内部研发产物，包括类似本项目的模型能力缩放梯阶 (Scaling Ladders)。
-
-&gt; Small-scale experiments are an important part of how we develop larger language models at Ai2. We’re incorporating improvements to the training recipe validated through Olmicro into upcoming Olmo training runs, and we plan to share more of our internal research artifacts, including scaling ladders like this one.
-
-通过毫无保留地公开 Olmicro 背后的全套模型、训练数据、源码以及所有中间检查点，我们期盼能为全球更多科研人员提供亲自上手、独立完成此类探索研究的坚实资本。无论您是想探究模型底层认知能力如何涌现、尝试前沿的混合架构或后训练新算法，亦或是为自己的落地应用打造专属轻量模型，我们都由衷欢迎您基于 Olmicro 展开二次开发与深度探索。
-
-&gt; By opening the models, data, code, and intermediate checkpoints behind Olmicro, we hope to give more researchers the resources to conduct these kinds of experiments themselves. Whether you’re investigating how model capabilities develop, exploring new architectures or post-training techniques, or adapting a small language model for your own application, we invite you to build on Olmicro.
-
-欢迎查阅完整的 [技术报告 (Technical Report)](https://allenai.org/papers/olmicro) 获取全套严谨实验设计与评测细节，在 [Hugging Face 上探索体验 Olmicro 全系列模型](https://huggingface.co/collections/allenai/olmicro)，并在 [GitHub 上获取训练全量开源代码](https://github.com/allenai/olmicro)。
-
-&gt; Read our [technical report](https://allenai.org/papers/olmicro) for the full experiments and evaluations, [explore the Olmicro models on Hugging Face](https://huggingface.co/collections/allenai/olmicro), and [access our training code on GitHub](https://github.com/allenai/olmicro).</description>
-    </item>
-    <item>
-      <title>Laserweb：在浏览器中直接解码与播放 4K UHD 蓝光光盘</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-30/Laserweb-在浏览器中直接解码与播放-4K-UHD-蓝光光盘/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-30/Laserweb-在浏览器中直接解码与播放-4K-UHD-蓝光光盘/</guid>
-      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
-      <description>如今的现代网页浏览器已经演进为一个近乎全能的操作系统，而 Laserweb 项目则将这一底层能力推向了令人惊叹的极致——直接在浏览器标签页中驱动实体光驱，流畅解码播放 4K UHD 蓝光与 DVD 光盘。该项目巧妙融合了 WebAssembly (Wasm) 、WebCodecs 以及 WebSockets 技术，在无需对视频流进行二次重编码的情况下，直接调取设备底层 GPU 算力实现硬件加速解码。作者通过在本地运行轻量守护进程透传 SCSI 驱动指令，不仅让现代 PC 能够原盘直出，甚至连发布近 9 年的老旧安卓平板都能焕发新生、流畅播放超高清画面。这项概念验证项目不仅展现了现代 Web 标准的惊人潜力，更为推动数字版权法案中争取消费者合法使用权提供了极具说服力的技术实证。
-
----
-
-## 核心摘要
-
-&gt; ## Summary
-
-**Laserweb** 是一个实验性的概念验证项目，它充分利用了包括 WebAssembly (Wasm) 、WebCodecs 和 WebSockets 在内的现代 Web 技术，无需进行二次转码，就能在网页浏览器中直接依靠硬件加速解码并播放 DVD、标准蓝光 (Blu-ray) 以及 4K UHD 蓝光光盘。通过在本地运行一个负责转发光驱 SCSI 指令的守护进程，Laserweb 让 Windows、Linux、Android、iOS 以及 ChromeOS 等各类现代设备与老旧设备都能获得高质量的实体介质播放体验。
-
-&gt; **Laserweb** is an experimental proof-of-concept project that leverages modern web technologies—including WebAssembly, WebCodecs, and WebSockets—to decode and play DVDs, standard Blu-rays, and 4K UHD Blu-rays directly inside a web browser with hardware acceleration and no re-encoding. Operated via a local daemon that forwards SCSI commands from an optical drive, Laserweb brings high-quality physical media playback to modern and legacy devices alike, spanning platforms like Windows, Linux, Android, iOS, and ChromeOS.
-
----
-
-## 项目引言
-
-&gt; ## Introduction
-
-大语言模型 (Large Language Model, LLM) 是一项奇妙的技术，它能让我把那些听起来有些傻气、实现起来极为复杂，但在技术上完全可行的狂想，变成一个个略显离谱却能真正跑通的概念验证 (Proof of Concept, PoC) 原型。
-
-&gt; LLMs are a wonderful technology that lets me turn dumb, difficult, but technically possible ideas into dumb but functional proofs of concept.
-
-当我在推进 [Optical Endgame](https://opticalendgame.jayd.ml/) 项目 (向美国国会图书馆提交申请，呼吁允许绕过实体光盘的数字版权管理 DRM 限制) 时，我突然意识到：如今的现代网页浏览器，其实早已具备了在浏览器内部解码并播放 DVD、蓝光和 4K UHD 蓝光光盘所需的全部核心能力：
-
-&gt; It occurred to me when I was working on [Optical Endgame](https://opticalendgame.jayd.ml/) (my petitions to the Library of Congress to allow circumventing DRM on optical media) that a web browser should have everything it needs to decode and play DVD, Blu-ray, and 4K UHD Blu-ray in the browser:
-
-* **WebAssembly**：允许我们直接复用现有的 `libbluray` 和 `libdvdread` 开源库，从而解析光盘文件系统并发送底层 SCSI 指令；
-* **WebSockets**：为光驱与浏览器之间构建了一条双向数据通信隧道；
-* **WebCodecs**：支持利用硬件加速能力，直接流畅解码 1080p 及 4K 规格的 H.264 与 H.265 (HEVC) 视频流；
-* 对于其他浏览器原生不支持的编码格式，我们完全可以将 FFmpeg 编译为 Wasm 模块来进行软件解码兜底；
-* 我们只需精心设计一套数据缓冲与音视频流同步逻辑，就能确保画面与声音严丝合缝、完全同步。
-
-&gt; * **WebAssembly** allows you to use existing `libbluray` and `libdvdread` to parse the disc’s filesystem and issue SCSI commands.
-&gt; * **Websockets** allow you to have a bidirectional tunnel for data.
-&gt; * **WebCodecs** allow you to decode 1080p/4K H.264 and H.265 with hardware acceleration.
-&gt; * We can just compile ffmpeg to wasm for other codecs that don’t work.
-&gt; * We just need a bunch of careful buffering and stream synchronization logic to make sure audio and video stay in sync.
-
-借助一个本地后台守护进程 (Daemon) ，浏览器不仅能与之建立连接，还能把 SCSI 指令直接透传给实体光驱。这意味着浏览器能够远程接管并驱动物理光驱，在完全无需重编码的情况下，为你带来原汁原味的高画质与极致流畅的呈现效果。正因这一切都直接运行在浏览器内部，只要设备配备了支持硬件加速解码的现代浏览器，就能立刻原盘直出播放大片！
-
-&gt; With the help of a daemon that the browser connects to and forwards SCSI commands to the drive, the web browser can operate the optical drive remotely, giving you a maximum quality, efficient presentation in your browser with no re-encoding. And since it just runs in a browser, any relatively up-to-date browser on a device with hardware-accelerated decoding can now play a movie.
-
-隆重登场：Laserweb！
-
-&gt; Presenting: Laserweb!
-
-![Laserweb dvd style logo](./images/777a0627982e.png)
-
-&lt;iframe width="560" height="315" src="https://www.youtube-nocookie.com/embed/M2-owak_3Cs?si=nNpBS4iraaPap_m9" frameborder="0" allowfullscreen="" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"&gt;&lt;/iframe&gt;
-
-当你只是在浏览器里新建了一个标签页，耳边却随即传来实体光驱电机加速旋转、磁头咔哒寻道的机械声，这种奇妙的体验令人忍俊不禁。用最前沿的现代 Web 技术，去操控一个仿佛属于上世纪古老米黄色台式机时代的光盘驱动器，这种时空交错的反差萌简直妙不可言。
-
-&gt; There is something deeply amusing about opening a browser tab and hearing an optical disc drive spin up and start seeking. The anachronism is delicious to be using this modern webtech to drive a disc drive like we’re in the beige PC era.
-
-Laserweb 已经在以下格式介质上完成了实测：
-* DVD
-* 1080p 分辨率的 H.264 蓝光光盘
-* 4K UHD 超高清蓝光光盘
-
-&gt; Laserweb has been tested with:
-&gt; * DVD
-&gt; * H.264 Blu-ray at 1080p
-&gt; * 4K UHD Blu-ray
-
-测试覆盖的平台与设备包括：
-* Chrome 与 Firefox 浏览器 (请注意，在 Linux 平台下可能需要进行额外折腾才能开启 H.265 硬件解码支持)
-* Linux, Windows 10, ChromeOS, MacOS 系统
-* 一台发布已近 9 年、运行 Android 系统的三星 Galaxy Tab S3 平板
-* 搭载 iOS 27 的 iPhone 12 (注：原文版本号或为幽默夸张)
-* 运行最新 LineageOS 的 Moto G (2021) 手机
-
-&gt; On:
-&gt; * Chrome and Firefox (note that on Linux, you may have to do hackery to enable H.265 decoding)
-&gt; * Linux, Windows 10, ChromeOS, MacOS
-&gt; * A 9-year-old Galaxy Tab S3 running Android
-&gt; * iPhone 12 on iOS 27
-&gt; * Moto G 2021 running the latest LineageOS
-
-令人惊叹的是，为了让 `libbluray` 和 `libdvdread` 能够在浏览器中通过网络远程运作，实际上所需改动的代码极其微小，这充分印证了这些底层库本身的架构设计是何等优雅。事实上，对它们进行的大部分代码修补，反而是在剥离对 `libdvdcss` 和 `libaacs` 解密库的支持 (详见后文说明) 。
-
-&gt; I was impressed with how few changes `libbluray` and `libdvdread` needed to work in a browser remotely over a network. That points to excellent library design. Most of the patching that had to be done to them was actually to remove support for `libdvdcss` and `libaacs` (see below).
-
----
-
-## 顺带倡议：支持 Optical Endgame 行动
-
-&gt; ## Quick Plug: Optical Endgame
-
-制作这个项目的初衷，其实是为我向美国版权局 (Copyright Office) 提交请愿材料提供实证依据，旨在为广大消费者争取合法绕过光盘数字版权管理 (DRM) 的权利。材料提交的截止日期仅剩大约一周，我现在迫切需要征集更多真实用户的声音，希望大家能提交反馈，陈述 DRM 技术是如何阻碍消费者对自己花钱买来的实体介质进行合法、合理使用的。
-
-&gt; This was created to serve as evidence for my filings with the Copyright Office advocating for consumers to be able to bypass disc DRM. The filing deadline is in about a week, and what I’m missing now are people willing to submit a comment describing how DRM is blocking reasonable and lawful use of media they paid for.
-
-&gt; 💬 [原文引用 / Original Quote]:
-&gt; **如果您符合以下任何一种情况，请尽快通过邮件联系我：`opticalendgame@jayd.ml`！**
-&gt;
-&gt; **If any of the following applies to you, please reach out to me at `opticalendgame@jayd.ml`! ASAP**
-
-* 你是否曾经在 PC 电脑上通过 CyberLink PowerDVD 或 Corel WinDVD UHD BD 播放过超高清 (UHD) 4K 蓝光光盘？
-* 你手头是否有不借助 VLC 就无法在电脑或移动设备上播放的光盘 (例如在 ChromeOS, SteamOS, Linux, MacOS, Android, iOS, iPadOS 上) ？
-* 你是否拥有正在逐渐损坏失效的光盘 (例如《怪奇物语 / Stranger Things》套装) ，迫切需要制作个人数字备份？
-* 你是否曾购买过附带数字兑换码的光盘，结果发现兑换码无法使用或后续被发行方强行注销 (例如 Funimation 的事件) ？
-* 你是否拥有一台早已停产的 PC 光驱 (如内置 4K UHD 蓝光光驱、DVD 光驱或 HD-DVD 光驱) ，想赶在光盘盘片老化降解前完成影片备份？
-* 你是否购买过含有敏感成人镜头、并希望通过 Clearplay 或 Vidangel 等工具进行适龄过滤播放的电影？
-* 你是否收藏了已进入或即将进入公有领域的电影光盘，并希望对其进行合法拷贝？
-* 你是否需要从 4K UHD 蓝光光盘中提取一小段视频片段用于二创内容 (如视频杂谈、纪录片、YouTube 视频) ？
-
-&gt; * Did you ever play Ultra High Definition (UHD) 4K Blu-rays on PC via CyberLink PowerDVD or Corel WinDVD UHD BD?
-&gt; * Do you own discs that you can’t play on your computer without VLC - like on ChromeOS, SteamOS, Linux, Mac OS, Android, iOS, iPad OS?
-&gt; * Do you have discs that are actively failing (like Stranger Things box sets) where you need to make a personal backup?
-&gt; * Did you buy a disc with a digital movie code that didn’t work or was later revoked (like what Funimation did)?
-&gt; * Do you own a PC disc drive that is out of production - like a PC 4K UHD Blu-ray drive, DVD drive, or HD-DVD drive and want to back up your movies before they start to degrade?
-&gt; * Do you have movies with explicit content that you’d like to filter - like using Clearplay or Vidangel?
-&gt; * Do you own a movie on disc that is in the public domain or about to enter the public domain you’d like to copy?
-&gt; * Do you need a short clip from a 4K UHD Blu-ray to make content (video essay, documentary, YouTube video)?
-
----
-
-## 技术内幕与实战洞察
-
-&gt; ## Technical Insights</description>
-    </item>
-    <item>
-      <title>腾讯开源 DFly2：共享目标稀疏 KV Cache 的创新投机解码技术</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-28/腾讯开源-DFly2-投机解码框架/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-28/腾讯开源-DFly2-投机解码框架/</guid>
-      <pubDate>Sat, 28 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在大语言模型 (Large Language Model, LLM) 的实际部署与长文本推理中，传统的投机解码 (Speculative Decoding) 虽然能显著提升生成速度，但往往需要让辅助草稿模型 (Drafter) 独立维护一份庞大的键值缓存 (KV Cache)，导致长上下文和高并发场景下的显存开销居高不下。为了攻克这一瓶颈，Tencent 旗下混元 AI Infra 团队正式开源了全新块级并行投机解码框架 **DFly2**。该框架专门面向原生稀疏的大语言模型设计，革命性地直接复用目标模型的隐层 KV Cache 和稀疏索引结果，彻底甩掉了草稿模型的独立显存包袱，将草稿解码计算复杂度与上下文长度解耦。基准测试结果表明，DFly2 在 DeepSeek-V4.1-Flash、GLM-5.3-Flash 及 Tencent 自研的 Hy4 flash 等主流模型上均实现了更高的草稿接受率，并在长上下文智能体任务中实现了高达 81% 的服务吞吐量跃升，为超长文本模型的高性能低成本推理树立了全新标杆。
-
----
-
-## 概述
-
-&gt; ## Summary
-
-Tencent 正式[开源了 DFly2](https://x.com/TencentAI_News/status/2125968859450802415)。这是一款创新的块级并行投机解码草稿模型 (Drafter)，专为原生稀疏架构的大语言模型 (Large Language Model, LLM) 打造，完美支持 DeepSeek-V4.1-Flash、GLM-5.3-Flash 以及 Tencent 自研的 [Hy4 flash](https://huggingface.co/tencent/Hy4-flash) 等模型。DFly2 巧妙地摒弃了草稿模型独立的键值缓存 (KV Cache)，转而直接共享目标模型的隐层 KV Cache 与稀疏索引器筛选结果，大幅削减了显存开销，不仅能支持更高的并发请求，还在长文本以及智能体任务中实现了高达 **81% 的吞吐量提升**。
-
-&gt; Tencent has [open-sourced DFly2](https://x.com/TencentAI_News/status/2125968859450802415), an innovative block-parallel speculative decoding drafter designed specifically for natively sparse Large Language Models (LLMs) such as DeepSeek-V4.1-Flash, GLM-5.3-Flash, and Tencent's own [Hy4 flash](https://huggingface.co/tencent/Hy4-flash). By cleverly eliminating the need for a separate draft KV cache—instead sharing the target model's latent KV cache and sparse indexer picks—DFly2 drastically reduces memory overhead, enabling higher concurrency and up to an **81% throughput increase** on long-context and agentic tasks.
-
----
-
-## 核心速览 (TL;DR)
-
-&gt; ## TL;DR
-
-* **模型规模**：为 Hy4 flash 配套推出的草稿模型参数量为 0.85B (8.5 亿参数)，包含 5 个网络层。
-* **硬件环境**：在线服务测试基于搭载 vLLM 的 NVIDIA H20 GPU 展开 (单实例采用 TP8 张量并行)；vLLM 官方推荐配置默认面向 8 张 H200。
-* **整体性能**：在所有测试的目标模型以及通用基准测试中，相比相同训练配方的 DFlash 与 DSpark，DFly2 均取得了更高的草稿接受率。
-* **最佳表现**：在用户级解码速度持平的前提下，DeepSeek-V4.1-Flash 在 64K 上下文的 SWE 代码基准测试中吞吐量提升高达 81%。
-* **最小收益**：在 temperature 为 0 的常规任务下，DFly2 相比 DSpark 在 Hy4 flash 上的性能提升幅度最小，为 3.9%。
-
-&gt; * **Size:** 0.85B-parameter, 5-layer drafter shipped with Hy4 flash.
-&gt; * **Hardware:** Serving tests utilized NVIDIA H20 GPUs with vLLM (TP8 per instance); default vLLM recipes target 8x H200.
-&gt; * **Performance:** Higher draft acceptance rates compared to same-recipe DFlash and DSpark across all target models and general benchmarks.
-&gt; * **Best Results:** Up to 81% more throughput on DeepSeek-V4.1-Flash (SWE 64K) at matched per-user speed.
-&gt; * **Smallest Gains:** 3.9% improvement over DSpark on Hy4 flash general tasks at temperature 0.
-
----
-
-## 什么是 DFly2？
-
-&gt; ## What is DFly2?
-
-DFly2 是由 Tencent 混元 AI Infra 团队研发的块级并行投机解码草稿模型，相关成果详见学术论文[《DFly2: Turbocharging Long-Context Speculative Decoding by Sharing the Target’s Sparsity》](https://arxiv.org/abs/2611.34776)。
-
-&gt; DFly2 is a block-parallel speculative decoding drafter developed by Tencent’s Hunyuan AI Infra team, detailed in the research paper [‘DFly2: Turbocharging Long-Context Speculative Decoding by Sharing the Target’s Sparsity’](https://arxiv.org/abs/2611.34776).
-
-标准的投机解码技术通过引入轻量级辅助模型 (草稿模型) 预先生成候选 Token，再由大体积的目标模型通过单次前向传播进行批量验证，在确保输出完全无损的前提下成倍加快生成速度。然而在长上下文应用场景中，这一方案的成本却急剧攀升：因为传统草稿模型不仅必须对整个前文字符串执行注意力计算，还必须单独开辟并维护一份专属于自己的 KV Cache。
-
-&gt; Standard speculative decoding utilizes a small auxiliary model (drafter) to propose tokens while the larger target model verifies them in a single pass, ensuring the output remains entirely lossless. However, in long-context scenarios, this approach becomes costly because traditional drafters must attend over the entire prefix and maintain their own separate KV cache.
-
----
-
-## DFly2 的工作原理是什么？
-
-&gt; ## How Does DFly2 Work?
-
-DFly2 将草稿模型的每一层与目标模型中的稀疏注意力层进行一对一直接配对，实现了两项核心关键组件的共享：
-
-&gt; DFly2 pairs each draft layer directly with a sparse attention layer in the target model, sharing two key components:
-
-* **KV 共享 (KV Sharing)**：草稿层直接读取与其配对的目标模型层的隐层 KV Cache。
-* **索引共享 (Index Sharing)**：草稿层仅对目标模型稀疏索引器已选定的位置执行注意力计算 (即 top-$k$ 稀疏 KV)。
-* **权重初始化 (Initialization)**：每个草稿层均直接使用配对目标层的权重进行初始化。
-* **隐藏状态注入 (Hidden Injection)**：目标模型最后一层的隐藏状态通过门控机制注入到草稿块中。
-* **块内校正 (Intra-Block Correction)**：草稿模型在一个候选块内逐槽位重新读取共享的上下文信息。
-
-&gt; * **KV Sharing:** The draft layer reads the paired target layer’s latent KV cache directly.
-&gt; * **Index Sharing:** It attends exclusively to positions already selected by the target’s sparse indexer (top-$k$ sparse KV).
-&gt; * **Initialization:** Each draft layer is initialized using its paired target layer’s weights.
-&gt; * **Hidden Injection:** The target's last-layer hidden state is gated into the draft block.
-&gt; * **Intra-Block Correction:** The drafter rereads the shared context slot-by-slot within a block.
-
-根据 [AngelSpec GitHub 开源主页](https://github.com/Tencent/AngelSpec)的介绍，每一个草稿 Token 最多仅关注约 2,000 个 Key 向量，这使得无论上下文长度如何延伸，草稿生成的计算成本都基本保持平稳。此外，DFly2 完全跳过了 Prefill 预填充阶段，这意味着从 Prefill 切换至 Decode 解码阶段时，仅仅需要额外传递一个最后一层的隐藏状态。
-
-&gt; According to the [AngelSpec GitHub page](https://github.com/Tencent/AngelSpec), each draft token attends to at most ~2K keys, keeping drafting costs roughly flat regardless of context length. Furthermore, DFly2 skips prefill entirely, meaning the prefill-to-decode transfer only adds a single last-layer hidden state.
-
----
-
-## 显存开销对比分析：独立缓存 vs. 共享缓存
-
-&gt; ## Memory Cost Analysis: Separate vs. Shared Cache
-
-常规的 3 层草稿模型缓存会在每个 Token 上带来显著的额外显存负担 (以 bf16 数据类型计算，数据源自论文表 2)：
-
-&gt; A conventional 3-layer drafter cache adds significant memory overhead per token (bf16, based on paper Table 2):
-
-| 目标模型 (Target Model) | 目标模型 KV (Target KV) | 草稿缓存 (Drafter Cache) | 显存增加倍数 (Increase Factor) |
-| :--- | :--- | :--- | :--- |
-| **DeepSeek-V4.1-Flash** | 4.4 KiB | 3.4 KiB | 1.76x |
-| **GLM-5.3-Flash** | 11.7 KiB | 3.0 KiB | 1.26x |
-| **Hy4 flash** | 17.2 KiB | 3.4 KiB | 1.20x |
-
-在 32K 上下文长度下，彻底省去草稿模型的专用缓存后，显存池能够容纳的**并发请求数量提升了 1.73 倍**。
-
-&gt; At a 32K context length, removing the drafter's dedicated cache allows the memory pool to accommodate **1.73x more concurrent requests**.
-
----
-
-## DFly2 基准测试：接受率、加速比与吞吐量
-
-&gt; ## DFly2 Benchmarks: Acceptance, Speedup, and Throughput
-
-*注：所有基准测试数据均为 Tencent 自测公布，基线对比项采用了基于相同配方重新训练的 DFlash 和 DSpark。*
-
-&gt; *All benchmark metrics are self-reported by Tencent, using DFlash and DSpark retrained on identical recipes as baselines.*</description>
-    </item>
-    <item>
-      <title>告别侵入式验证码：利用轻量级工作量证明 (PoW) 防御 Web 表单垃圾机器人</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-11-28/利用工作量证明防御表单垃圾机器人/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-11-28/利用工作量证明防御表单垃圾机器人/</guid>
-      <pubDate>Sat, 28 Nov 2026 00:00:00 GMT</pubDate>
-      <description>在 Web 开发中，公开表单（如博客评论区、留言板或注册表单）历来是自动化垃圾机器人狂轰滥炸的重灾区。为了抵御垃圾骚扰，传统方案往往依赖各种侵入式的第三方验证码 (CAPTCHA) 服务，但这不仅严重割裂了正常用户的交互体验，还带来了额外的隐私追踪与外部依赖风险。本文介绍了一种优雅、轻量且无需外部服务的自建防御方案——巧妙借鉴加密货币与早期反垃圾邮件中的工作量证明 (Proof-of-Work, PoW) 思想，将防御重心从服务器端转移至客户端浏览器。在用户点击提交的极短瞬间（1 到 2 秒），浏览器利用原生 Web Crypto API 快速求解一道由后端动态下发的哈希谜题，而自动化刷单脚本则因无法或不愿承受高昂算力成本而被拒之门外。基于 Python、Flask 与 WTForms 的完整实战落地方案，成功帮助开发者将每天数十条垃圾信息直接降至近乎为零，实现极佳的用户体验与出色的防刷效果双赢。
-
----
-
-## 核心概要
-
-&gt; ## Summary
-
-在本文中，作者分享了一套量身定制且对用户极度友好的解决方案，无需依赖任何侵入式的第三方验证码 (CAPTCHA) 服务，就能彻底击溃 Web 表单上无休止的垃圾机器人攻击。该技术巧妙借鉴了常见于加密货币与反垃圾邮件协议中的“工作量证明 (Proof-of-Work, PoW)”理念，将计算负担转移给客户端浏览器，仅在表单提交时引入一段用户几乎感知不到的微小计算延迟（1 到 2 秒）。整套方案借助 Python、Flask、WTForms 和 JavaScript 实现，成功将博客评论区原本每天数十条的垃圾轰炸直接压缩至近乎为零。
-
-&gt; In this article, the author shares a custom, user-friendly solution to combat relentless spam bot attacks on web forms without relying on intrusive third-party services like CAPTCHAs. Inspired by the "proof-of-work" concept (commonly used in cryptocurrency and anti-spam protocols), the technique shifts the burden to the client's browser, requiring a negligible computation delay (1–2 seconds) upon form submission. Implemented using Python, Flask, WTForms, and JavaScript, this approach successfully reduced blog comment spam from dozens of daily messages to nearly zero.
-
----
-
-## 1. 工作量证明方案简介
-
-&gt; ## 1. Introduction to Proof-of-Work Solutions
-
-工作量证明机制最早在 20 世纪 90 年代被提出，初衷正是为了对抗垃圾邮件。虽然它后来因被 Bitcoin 引入挖矿而声名远扬，但如今这项经典技术已经在现代安全项目中强势回归，例如 Cloudflare Turnstile 等防机器人服务便深度融合了该理念。
-
-&gt; Proof-of-work schemes were originally devised in the 1990s to fight email spam. While infamously co-opted by Bitcoin for mining, they have made a strong comeback for deterring bots in modern projects like Cloudflare Turnstile.
-
-与传统的验证码不同，工作量证明挑战完全在后台由代码静默完成，根本不需要用户辨认红绿灯或旋转图片：
-
-&gt; Unlike CAPTCHAs, proof-of-work challenges are solved entirely through code behind the scenes:
-
-* 服务端下发一道程序化挑战谜题；
-* 客户端浏览器在极短的时间内（零点几秒至一两秒）自动完成求解；
-* 服务端以极低的计算开销快速核验求解结果的有效性。
-
-&gt; * The server issues a programmatic challenge.
-&gt; * The client's browser solves it in a fraction of a second.
-&gt; * The server verifies the solution with minimal computational effort.
-
-对于普通的 Web 表单而言，我们只需要在前端挂载一个轻量级 JavaScript 求解器，拦截表单的 `submit` 提交事件，并将算出的答案作为一个隐藏字段追加到表单中。这直接给恶意发帖者来了个猝不及防的沉重打击——因为绝大多数自动化发帖脚本根本不会运行完整且开启 JavaScript 的真实浏览器环境，更别提为每一次批量请求浪费宝贵的 CPU 算力去硬解密码学谜题了。
-
-&gt; For web forms, a JavaScript solver hooks into the form's `submit` event, appending the solution as a hidden field. This throws a curveball at spammers, as most automated scripts do not use real browsers with JavaScript enabled—let alone want to waste CPU cycles solving cryptographic puzzles.
-
----
-
-## 2. 深入理解工作量证明的运作原理
-
-&gt; ## 2. Understanding How Proof-of-Work Works
-
-这项任务的核心思想十分简单直接：寻找一个特定字符串，使得它在经过类似 SHA-512 这类密码学哈希函数计算后，输出的哈希值满足某些严苛特征（例如以预先设定数量的十六进制零开头）。
-
-&gt; The typical task involves finding a string that, when hashed with a cryptographic function like SHA-512, yields a hash with specific properties (such as starting with a predetermined number of hexadecimal zeros).
-
-举个例子，我们来看一道 **难度 1 (Level 1)** 的挑战：寻找一个以 `"abcde"` 为前缀的字符串，使其 SHA-512 哈希值以单个字符 `0`（即 4 个全零比特位）开头。
-
-&gt; For example, consider a **Level 1** challenge: find a string starting with prefix `"abcde"` that produces a SHA-512 hash beginning with a single `0` (four zero bits).
-
-我们在 Python 交互式环境中动手测试一下：
-
-&gt; Testing this in Python:
-
-```python
-&gt;&gt;&gt; from hashlib import sha512
-&gt;&gt;&gt; sha512(b'abcde1').hexdigest()
-'97b0befcc466c532a0358720f9a0175efbf6c5fcdf158ac0cbdc391bbe1114e2062d086676252c696fe0b03be7bd4264333ef4dc9c1097770df04bc163504425'
-&gt;&gt;&gt; sha512(b'abcde2').hexdigest()
-'53688a316d4c852717a231e3d2e90b9f1d6e53018bea4120ec6b03b4c4689391685cd053c9731b7a95de910932cca3314c48977fafc3175e81bb7f045252ef06'
-...
-&gt;&gt;&gt; sha512(b'abcde12').hexdigest()
-'0ec5048e9afafa5cd2ceb272d47f05caaa239ab6bac6e475683642b5d9cdda3aca389a88dadaa5d5b1636e111998232950bf2bf0e1ad01ed31eba5c54928139c'
-```
-
-在这个实验中，计算机尝试了 12 次才算出了一个以 `0` 开头的哈希值。因此，数字 `12` 就是一个有效的求解答案。如果进一步增加前导零的要求数量（例如难度 2、难度 3 等），计算难度将呈现指数级飙升，从而让试图并发批量发帖的垃圾机器人寸步难行。
-
-&gt; Here, 12 attempts were required to find a hash starting with `0`. Thus, `12` is a valid solution. By increasing the required leading zeros (Level 2, Level 3, etc.), the computational difficulty increases exponentially, deterring automated spam bots.
-
----
-
-## 3. 客户端 JavaScript 求解实现
-
-&gt; ## 3. JavaScript Implementation
-
-为了在用户提交表单时让浏览器在后台静默完成运算，我们可以直接使用所有现代浏览器均原生内置的 `SubtleCrypto` API：
-
-&gt; To execute this process in the browser during form submission, we use the native `SubtleCrypto` API available in all modern browsers:
-
-```javascript
-async function sha512(message) {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(message);
-  const hash = await window.crypto.subtle.digest("SHA-512", data);
-  return new Uint8Array(hash).toHex();
-}
-
-async function solve(challenge, level) {
-  let hash;
-  let solution = 0;
-  do {
-    hash = await sha512(challenge + ++solution);
-  } while(hash.substr(0, level) !== "0".repeat(level));
-  return solution;
-}
-```
-
-你可以直接在浏览器的开发者工具控制台 (Console) 中粘贴运行上述代码进行测试：
-
-&gt; You can test this directly in your browser's developer console:
-
-```javascript
-&gt;&gt; await solve('abcde', 1);
-12
-&gt;&gt; await solve('abcde', 2);
-212
-&gt;&gt; await solve('abcde', 3);
-10932
-&gt;&gt; await solve('abcde', 4);
-264673 
-```
-
----
-
-## 4. 服务端 Python 校验实现
-
-&gt; ## 4. Python Implementation
-
-在后端，我们可以将答案校验逻辑以及前端 JavaScript 求解器模板的组装封装进一个清爽优雅的 Python 类中：
-
-&gt; On the back end, we can encapsulate the validation and JavaScript template delivery inside a clean Python class:
-
-```python
-import hashlib
-
-class ProofOfWork:
-    def __init__(self, level):
-        self.level = level
-
-    def validate_solution(self, challenge, solution):
-        return hashlib.sha512(
-            (challenge + solution).encode()
-        ).hexdigest().startswith('0' * self.level)
-
-    @staticmethod
-    def get_js_solver():
-        return '''
-            async function sha512(message) {
-              const encoder = new TextEncoder();
-              const data = encoder.encode(message);
-              const hash = await window.crypto.subtle.digest("SHA-512", data);
-              return new Uint8Array(hash).toHex();
-            }
-            async function solve(challenge, level) {
-              let hash;
-              let solution = 0;
-              do {
-                hash = await sha512(challenge + ++solution);
-              } while(hash.substr(0, level) !== "0".repeat(level));
-              return solution;
-            }
-        '''
-```
-
----
-
-## 5. Flask 与 WTForms 深度集成
-
-&gt; ## 5. Flask and WTForms Integration</description>
     </item>
   </channel>
 </rss>
