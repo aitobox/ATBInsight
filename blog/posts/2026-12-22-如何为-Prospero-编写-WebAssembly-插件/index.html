@@ -1,0 +1,874 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI Insight Pipeline & Tech Blog">
+      
+      
+        <meta name="author" content="艾特创思">
+      
+      
+        <link rel="canonical" href="https://insight.aitobox.com/blog/posts/2026-12-22-%E5%A6%82%E4%BD%95%E4%B8%BA-Prospero-%E7%BC%96%E5%86%99-WebAssembly-%E6%8F%92%E4%BB%B6/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.53">
+    
+    
+      
+        <title>如何为 Prospero 编写 WebAssembly 插件 - ATBInsight</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../assets/stylesheets/modern/main.20815dad.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/modern/palette.dfe2e883.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-label="导航栏"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#prospero-webassembly" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <!-- Copied from mkdocs-material version 9.7.7 -->
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../.." title="ATBInsight" class="md-header__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="导航栏">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ATBInsight
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              如何为 Prospero 编写 WebAssembly 插件
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <!-- BEGIN CUSTOM (Custom Links) -->
+    <div class="md-header__custom-links" style="display: flex; gap: 1rem; margin: 0 1rem; align-items: center; white-space: nowrap;">
+      <a href="https://insight.aitobox.com/tags/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Tags</a>
+      <a href="https://insight.aitobox.com/archive/" style="color: inherit; font-size: 0.8rem; font-weight: 700;">Timeline</a>
+      <a href="https://newsweekly.aitobox.com" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">AIToBox周报</a>
+      <a href="https://stats.sender.net/forms/e9rM7P/view" target="_blank" style="color: inherit; font-size: 0.8rem; font-weight: 700;">邮箱订阅</a>
+    </div>
+    <!-- END CUSTOM -->
+
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到暗黑模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换到暗黑模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="切换到浅色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换到浅色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="查找">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="查找">
+  <button type="button" class="md-search__button">
+    查找
+  </button>
+</div>
+      
+    
+    <!-- BEGIN CUSTOM (RSS Feed) -->
+    <a id="rss-feed-link" href="../../../rss.xml" class="md-header__button md-icon" title="RSS 订阅">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.02c8.83 0 16 7.17 16 16h-3.38c0-6.97-5.65-12.62-12.62-12.62V4.02M4 9.84c5.61 0 10.16 4.55 10.16 10.16H10.8c0-3.75-3.05-6.8-6.8-6.8V9.84Z"/></svg>
+    </a>
+    <!-- END CUSTOM -->
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="ATBInsight" class="md-nav__button md-logo" aria-label="ATBInsight" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    ATBInsight
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  首页
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  产品发布
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%B7%A5%E5%85%B7%E6%95%99%E7%A8%8B/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  工具教程
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E7%A0%94%E7%A9%B6%E8%A7%A3%E8%AF%BB/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  研究解读
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%95%86%E4%B8%9A%E5%8A%A8%E6%80%81/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  商业动态
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/arXiv%E8%AE%BA%E6%96%87/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arXiv论文
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../category/%E5%85%B6%E4%BB%96/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  其他
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+<h1 id="prospero-webassembly">如何为 Prospero 编写 WebAssembly 插件</h1>
+<blockquote>
+<h1 id="how-to-write-a-webassembly-plugin-for-prospero">How to Write a WebAssembly Plugin for Prospero</h1>
+</blockquote>
+<h3 id="_1">文章背景与核心概要</h3>
+<p>开源 AI 智能体 (AI Agent) 工作台 <a href="https://github.com/skeeto/prospero">Prospero</a> 近期迎来了一项重要升级：正式推出基于 <strong>WebAssembly 3.0</strong> 的全新插件系统。依托自研的 Wasm 运行时 <a href="https://github.com/skeeto/swashm">Swashm</a>，开发者不再受限于单一的嵌入式脚本语言，可以使用 C、C++、Rust、Go、Java、C#、Lua 甚至 MoonBit 等几乎任何熟悉的语言来开发扩展并打包常用三方库。本文将带你一步步拆解 Prospero 插件的四大核心设计——防卡死的“燃料”配额机制、WASI 反应器 (WASI Reactor) 入口、二进制内嵌元数据清单 (Manifest) 以及线性内存与 JSON 指针交互，并通过一个完整的掷骰子工具 <code>roll_dice</code> 示例，演示如何在 C++、Go、MoonBit 和 Lua 中快速构建并编译交付插件。</p>
+<hr />
+<h2 id="_2">摘要</h2>
+<blockquote>
+<h2 id="summary">Summary</h2>
+</blockquote>
+<p>自首次发布以来，<a href="https://github.com/skeeto/prospero">Prospero</a> 已经历了显著的迭代演进，陆续集成了沙箱隔离 (Sandboxing)、图表与 LaTeX 渲染、文件浏览器、无服务器推理 (Serverless Inference)、终端、语音控制以及智能体原生 PDF 阅读等功能。为了让用户能够无缝扩展这套运行框架 (Harness)，Prospero 推出了一套全新的插件系统，可以直接运行支持异常处理、64 位内存以及垃圾回收 (Garbage Collection) 等特性的 <strong>WebAssembly 3.0 模块</strong>。在自研 Wasm 运行时 <a href="https://github.com/skeeto/swashm">Swashm</a> 的驱动下，开发者几乎可以使用任何编程语言来编写插件——涵盖 C、C++、Rust、Go、Java、C#、Lua 以及 <a href="https://www.moonbitlang.com/">MoonBit</a> 等。</p>
+<blockquote>
+<p>Since its initial release, <a href="https://github.com/skeeto/prospero">Prospero</a> has evolved significantly, incorporating features like sandboxing, chart and LaTeX rendering, a file viewer, serverless inference, a terminal, voice control, and native agent PDF reading. To allow users to extend the harness seamlessly, Prospero features a new plugin system running <strong>WebAssembly 3.0 modules</strong> (including exceptions, 64-bit memory, and garbage collection). Powered by a custom Wasm runtime called <a href="https://github.com/skeeto/swashm">Swashm</a>, users can write plugins in virtually any language—including C, C++, Rust, Go, Java, C#, Lua, and <a href="https://www.moonbitlang.com/">MoonBit</a>.</p>
+</blockquote>
+<hr />
+<h2 id="webassembly">为什么选择 WebAssembly？</h2>
+<blockquote>
+<h2 id="why-webassembly">Why WebAssembly?</h2>
+</blockquote>
+<p>虽然人们在考虑嵌入式扩展方案时常常会想到 Lua 这类轻量级语言，但面对复杂的插件需求 (例如提供基于 Protobuf 的对话补全接口)，往往需要依赖各种复杂工具或功能库，而简单的扩展语言很难胜任这些工作。WebAssembly 彻底化解了这一两难困境：无论插件用什么语言实现，用户都可以随心所欲地将自己偏好的各类工具和函数库打包进插件中。</p>
+<blockquote>
+<p>While languages like Lua are often considered for embedding, complex plugins (such as those providing protobuf-backed chat completion endpoints) often demand utilities or libraries ill-suited for simpler extension languages. WebAssembly completely solves this dilemma: users can bundle whichever libraries and utilities they prefer, regardless of the implementation language.</p>
+</blockquote>
+<hr />
+<h2 id="_3">插件核心概念</h2>
+<blockquote>
+<h2 id="core-plugin-concepts">Core Plugin Concepts</h2>
+</blockquote>
+<h3 id="1">1. 燃料配额与安全性</h3>
+<blockquote>
+<h3 id="1-fuel-and-safety">1. Fuel and Safety</h3>
+</blockquote>
+<p>插件的运行受到 <strong>燃料</strong> (Fuel) 机制的严格管控——也就是预先为插件分配可执行指令的上限配额，一旦耗尽便会立即中止执行。这一设计能有效防止死循环或失控进程把 Prospero 拖入假死状态。如果某个插件被强制终止、替换，或是其配置发生变更，系统会自动且以极低的开销将其销毁并重新初始化。</p>
+<blockquote>
+<p>Plugins are strictly regulated by <strong>fuel</strong>—a limited allocation of instructions they are allowed to execute before aborting. This prevents infinite loops or runaway processes from hanging Prospero. If a plugin is terminated, replaced, or its settings change, it is automatically and cheaply destroyed and re-initialized.</p>
+</blockquote>
+<h3 id="2-wasi">2. WASI 反应器模式</h3>
+<blockquote>
+<h3 id="2-wasi-reactors">2. WASI Reactors</h3>
+</blockquote>
+<p>Prospero 加载的是以 <strong>reactor</strong> (即 WASI 的库形式) 形态构建的 WebAssembly 系统接口 (WebAssembly System Interface, WASI) 模块，它使用 <code>_initialize</code> 作为入口点，而不是传统命令行程序的 <code>_start</code>。独立运行模块 (Freestanding Module) 同样完全兼容，因为它们本质上就是 WASI 反应器的一个子集。</p>
+<blockquote>
+<p>Prospero loads WebAssembly System Interface (WASI) modules built in the <strong>reactor</strong> form (the library form of WASI), using <code>_initialize</code> rather than the <code>_start</code> command entry point. Freestanding modules work equally well since they are a subset of WASI reactors.</p>
+</blockquote>
+<h3 id="3">3. 插件元数据 (清单)</h3>
+<blockquote>
+<h3 id="3-plugin-metadata-manifest">3. Plugin Metadata (Manifest)</h3>
+</blockquote>
+<p>Prospero 并没有用额外的外部容器来包裹 <code>.wasm</code> 文件，而是将元数据直接嵌入到 Wasm 二进制文件内部——具体存放在一个名为 <code>prospero</code> 的自定义段 (Custom Section) 中，内容为一个 JSON 对象。例如：</p>
+<blockquote>
+<p>Rather than wrapping the <code>.wasm</code> file in an external container, metadata is embedded directly inside the Wasm binary within a custom section named <code>prospero</code> containing a JSON object. For example:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;color-wheel&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;version&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1.0&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;A plugin for dealing with colors.&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;tool_calls&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;read&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;shell&quot;</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">&quot;settings&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">&quot;favorite_color&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;string&quot;</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;The user&#39;s preferred color.&quot;</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">&quot;tools&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;color_spray&quot;</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">&quot;readonly&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Apply the user&#39;s favorite color.&quot;</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">&quot;parameters&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">&quot;brightness&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;integer&quot;</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;How bright should the color be 1–10?&quot;</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">      </span><span class="p">},</span>
+<span class="w">      </span><span class="nt">&quot;required&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">        </span><span class="s2">&quot;brightness&quot;</span>
+<span class="w">      </span><span class="p">]</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><em>注：由于大多数工具链 (Toolchain) 原生并不支持写入自定义段，Prospero 代码仓库中提供了一个名为 <code>addmanifest.py</code> 的辅助脚本来帮忙处理这一步。</em></p>
+<blockquote>
+<p><em>(Note: Because most toolchains lack native support for custom sections, the Prospero repository includes an <code>addmanifest.py</code> utility to assist with this.)</em></p>
+</blockquote>
+<h3 id="4">4. 初始化、清理与接口交互</h3>
+<blockquote>
+<h3 id="4-setup-teardown-and-interfacing">4. Setup, Teardown, and Interfacing</h3>
+</blockquote>
+<p>插件可以按需导出可选的初始化和清理销毁函数：</p>
+<blockquote>
+<p>Plugins can export optional initialization and teardown functions:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="kt">int</span><span class="w">  </span><span class="nf">prospero_init</span><span class="p">(</span><span class="kt">int</span><span class="p">);</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">prospero_fini</span><span class="p">();</span>
+</code></pre></div>
+<p>由于字符串数据必须存放在线性内存 (Linear Memory) 中，输入字节需要通过宿主通信函数 (Host Communication Function) 来传递，这些函数通常定义在 <a href="https://github.com/skeeto/prospero/blob/master/plugins/prospero.h"><code>prospero.h</code></a> 中。例如，读取输入的代码写起来是这样的：</p>
+<blockquote>
+<p>Because string data must reside within linear memory, input bytes are passed via host communication functions, typically defined in <a href="https://github.com/skeeto/prospero/blob/master/plugins/prospero.h"><code>prospero.h</code></a>. For example, input handling looks like this:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="nf">prospero_init</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">len</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">buf</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">malloc</span><span class="p">(</span><span class="n">len</span><span class="p">);</span>
+<span class="w">    </span><span class="n">prospero_input</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">len</span><span class="p">);</span>
+<span class="w">    </span><span class="c1">// ... process input ...</span>
+<span class="w">    </span><span class="n">free</span><span class="p">(</span><span class="n">buf</span><span class="p">);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w">  </span><span class="c1">// ok</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>此外，Prospero 还自带了一个基于 JSON 指针 (JSON Pointer) 的内置 JSON 解析器，让你无需额外打包第三方解析库就能轻松提取字段值：</p>
+<blockquote>
+<p>Furthermore, Prospero supplies a built-in JSON parser utilizing JSON Pointers, allowing you to extract values without bundling a standalone parser:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="kt">int</span><span class="w"> </span><span class="nf">prospero_init</span><span class="p">(</span><span class="kt">int</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">char</span><span class="w"> </span><span class="n">key</span><span class="p">[]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;/config/favorite_color&quot;</span><span class="p">;</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">len</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">prospero_json_text</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">-1</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">key</span><span class="p">)</span><span class="mi">-1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="w">    </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">color</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">malloc</span><span class="p">(</span><span class="n">len</span><span class="p">);</span>
+<span class="w">    </span><span class="n">prospero_json_text</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">-1</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">key</span><span class="p">)</span><span class="mi">-1</span><span class="p">,</span><span class="w"> </span><span class="n">color</span><span class="p">,</span><span class="w"> </span><span class="n">len</span><span class="p">);</span>
+<span class="w">    </span><span class="c1">// ...</span>
+<span class="p">}</span>
+</code></pre></div>
+<hr />
+<h2 id="roll_dice">实战示例：构建 <code>roll_dice</code> 插件</h2>
+<blockquote>
+<h2 id="building-a-sample-plugin-roll_dice">Building a Sample Plugin: <code>roll_dice</code></h2>
+</blockquote>
+<p>为了让 AI 智能体具备稳定可控的随机数生成能力，我们可以动手打造一个名为 <code>roll_dice</code> 的掷骰子工具插件。</p>
+<blockquote>
+<p>To give AI agents the ability to generate random numbers predictably, we can create a <code>roll_dice</code> tool plugin.</p>
+</blockquote>
+<h3 id="1-c-wasi">1. C++ 实现方案 (WASI 反应器模式)</h3>
+<blockquote>
+<h3 id="1-the-c-implementation-wasi-reactor">1. The C++ Implementation (WASI Reactor)</h3>
+</blockquote>
+<p>首先，编写插件清单文件 (<code>dice.json</code>)：</p>
+<blockquote>
+<p>First, write the manifest (<code>dice.json</code>):</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;dice&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;version&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1.0&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Dice roller for agents&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;tools&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;roll_dice&quot;</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">&quot;readonly&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Generate a random dice roll&quot;</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">&quot;parameters&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;object&quot;</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">&quot;properties&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">&quot;count&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;integer&quot;</span><span class="p">,</span>
+<span class="w">            </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;The number of dice to roll&quot;</span>
+<span class="w">          </span><span class="p">},</span>
+<span class="w">          </span><span class="nt">&quot;sides&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;integer&quot;</span><span class="p">,</span>
+<span class="w">            </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;The number of sides on the dice&quot;</span>
+<span class="w">          </span><span class="p">},</span>
+<span class="w">          </span><span class="nt">&quot;addend&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">&quot;type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;integer&quot;</span><span class="p">,</span>
+<span class="w">            </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Added to the result&quot;</span>
+<span class="w">          </span><span class="p">}</span>
+<span class="w">        </span><span class="p">},</span>
+<span class="w">        </span><span class="nt">&quot;required&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">          </span><span class="s2">&quot;sides&quot;</span>
+<span class="w">        </span><span class="p">]</span>
+<span class="w">      </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>接下来，实现具体的 C++ 插件逻辑：</p>
+<blockquote>
+<p>Next, implement the C++ plugin logic:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;prospero.h&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;charconv&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;string_view&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;cstdint&gt;</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;climits&gt;</span>
+
+<span class="n">prospero_manifest</span><span class="p">(</span><span class="s">&quot;dice.json&quot;</span><span class="p">);</span>
+
+<span class="k">static</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="kt">uint64_t</span><span class="w"> </span><span class="n">state</span><span class="p">;</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">prospero_init</span><span class="p">(</span><span class="kt">int</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="n">prospero_random</span><span class="p">(</span><span class="o">&amp;</span><span class="n">state</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">state</span><span class="p">));</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="k">static</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">getarg</span><span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">string_view</span><span class="w"> </span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">def</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">char</span><span class="w"> </span><span class="n">buf</span><span class="p">[</span><span class="mi">64</span><span class="p">];</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">len</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">prospero_json_raw</span><span class="p">(</span>
+<span class="w">        </span><span class="nb">nullptr</span><span class="p">,</span><span class="w"> </span><span class="mi">-1</span><span class="p">,</span>
+<span class="w">        </span><span class="p">(</span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="p">)</span><span class="n">p</span><span class="p">.</span><span class="n">data</span><span class="p">(),</span><span class="w"> </span><span class="kt">int</span><span class="p">(</span><span class="n">p</span><span class="p">.</span><span class="n">size</span><span class="p">()),</span>
+<span class="w">        </span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="p">(</span><span class="k">sizeof</span><span class="p">(</span><span class="n">buf</span><span class="p">))</span>
+<span class="w">    </span><span class="p">);</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">len</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">std</span><span class="o">::</span><span class="n">from_chars</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">buf</span><span class="o">+</span><span class="n">len</span><span class="p">,</span><span class="w"> </span><span class="n">def</span><span class="p">);</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">def</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span><span class="w"> </span><span class="nf">prospero_tool</span><span class="p">(</span><span class="kt">int</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="n">getarg</span><span class="p">(</span><span class="s">&quot;/input/count&quot;</span><span class="p">,</span><span class="w">  </span><span class="mi">1</span><span class="p">);</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">sides</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="n">getarg</span><span class="p">(</span><span class="s">&quot;/input/sides&quot;</span><span class="p">,</span><span class="w">  </span><span class="mi">6</span><span class="p">);</span>
+<span class="w">    </span><span class="kt">int</span><span class="w"> </span><span class="n">addend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">getarg</span><span class="p">(</span><span class="s">&quot;/input/addend&quot;</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">);</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">count</span><span class="o">&lt;</span><span class="mi">0</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">sides</span><span class="o">&lt;</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w">  </span><span class="c1">// invalid</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="p">(;</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="n">count</span><span class="o">--</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">state</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">state</span><span class="o">*</span><span class="mh">0x3243f6a8885a308d</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<span class="w">        </span><span class="kt">int</span><span class="w"> </span><span class="n">roll</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">((</span><span class="n">state</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">32</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">sides</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="mi">32</span><span class="p">;</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">addend</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">INT_MAX</span><span class="o">-</span><span class="n">roll</span><span class="mi">-1</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w">  </span><span class="c1">// overflow</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="n">addend</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">roll</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kt">char</span><span class="w"> </span><span class="n">buf</span><span class="p">[</span><span class="mi">64</span><span class="p">];</span>
+<span class="w">    </span><span class="k">auto</span><span class="w"> </span><span class="n">r</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">to_chars</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">buf</span><span class="o">+</span><span class="k">sizeof</span><span class="p">(</span><span class="n">buf</span><span class="p">),</span><span class="w"> </span><span class="n">addend</span><span class="p">);</span>
+<span class="w">    </span><span class="n">prospero_reply_body</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">ptr</span><span class="o">-</span><span class="n">buf</span><span class="p">);</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w">  </span><span class="c1">// ok</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>使用支持 WASI 的工具链将其编译为 <code>.wasm</code> 文件：</p>
+<blockquote>
+<p>Compile it using a WASI-equipped toolchain:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code>$<span class="w"> </span>cc<span class="w"> </span>--target<span class="o">=</span>wasm32-wasip1<span class="w"> </span>-mexec-model<span class="o">=</span>reactor<span class="w"> </span>-o<span class="w"> </span>dice.wasm<span class="w"> </span>dice.cc
+</code></pre></div>
+<hr />
+<h3 id="_4">其他语言实现方案</h3>
+<blockquote>
+<h3 id="alternative-implementations">Alternative Implementations</h3>
+</blockquote>
+<h4 id="go">使用 Go 语言</h4>
+<blockquote>
+<h4 id="in-go">In Go</h4>
+</blockquote>
+<p>Go 同样可以用来构建 WASI 反应器模块 (不过由于标准 Go 语言的运行时开销较大，通常建议使用 <a href="https://tinygo.org/">TinyGo</a> 以获得体积更小、速度更快的模块)：</p>
+<blockquote>
+<p>Go can also build WASI reactors (though using <a href="https://tinygo.org/">TinyGo</a> is recommended for smaller and faster modules due to the heavy runtime overhead of standard Go):</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="c1">//go:wasmimport prospero json_raw</span>
+<span class="kd">func</span><span class="w"> </span><span class="nx">prospero_json_raw</span><span class="p">(</span><span class="nx">unsafe</span><span class="p">.</span><span class="nx">Pointer</span><span class="p">,</span><span class="w"> </span><span class="kt">int32</span><span class="p">,</span><span class="w"> </span><span class="nx">unsafe</span><span class="p">.</span><span class="nx">Pointer</span><span class="p">,</span><span class="w"> </span><span class="kt">int32</span><span class="p">,</span><span class="w"> </span><span class="nx">unsafe</span><span class="p">.</span><span class="nx">Pointer</span><span class="p">,</span><span class="w"> </span><span class="kt">int32</span><span class="p">)</span><span class="w"> </span><span class="kt">int32</span>
+
+<span class="c1">//go:wasmimport prospero reply_body</span>
+<span class="kd">func</span><span class="w"> </span><span class="nx">prospero_reply_body</span><span class="p">(</span><span class="nx">unsafe</span><span class="p">.</span><span class="nx">Pointer</span><span class="p">,</span><span class="w"> </span><span class="kt">int32</span><span class="p">)</span><span class="w"> </span><span class="kt">int32</span>
+
+<span class="kd">func</span><span class="w"> </span><span class="nx">main</span><span class="p">()</span><span class="w"> </span><span class="p">{}</span>
+
+<span class="c1">// ... tool definitions and argument helpers ...</span>
+</code></pre></div>
+<h4 id="moonbit">使用 MoonBit 语言</h4>
+<blockquote>
+<h4 id="in-moonbit">In MoonBit</h4>
+</blockquote>
+<p>MoonBit 提供了一种十分优雅的方式，可以直接发挥 WebAssembly 垃圾回收特性的威力：</p>
+<blockquote>
+<p>MoonBit provides a clean way to exercise WebAssembly garbage collection:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code>#unsafe_skip_stub_check
+#borrow(path, dst)
+fn json_raw(
+  doc : Int32,
+  len : Int32,
+  path : Bytes,
+  pathlen : Int32,
+  dst : FixedArray[Byte],
+  cap : Int32,
+) -&gt; Int32 = &quot;prospero&quot; &quot;json_raw&quot;
+
+#unsafe_skip_stub_check
+#borrow(src)
+fn reply_body(src : Bytes, len : Int32) -&gt; Int32 = &quot;prospero&quot; &quot;reply_body&quot;
+
+#export_name(&quot;prospero_tool&quot;)
+pub fn tool(_ : Int32) -&gt; Int32 {
+  // ... implementation ...
+}
+</code></pre></div>
+<h4 id="lua">使用 Lua 语言</h4>
+<blockquote>
+<h4 id="in-lua">In Lua</h4>
+</blockquote>
+<p>你也可以直接把 Lua 的标准 C 语言实现编译成 Wasm，再将 Lua 脚本与轻量级的 Prospero 胶水代码 (Glue Code) 打包在一起：</p>
+<blockquote>
+<p>You can compile the standard C implementation of Lua into Wasm, embedding a Lua script alongside lightweight Prospero glue code:</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code><span class="cp">#define l_signalT int</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&quot;src/lapi.c&quot;</span>
+<span class="c1">// ... remaining Lua unity build files ...</span>
+<span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;prospero.h&gt;</span>
+
+<span class="n">prospero_manifest</span><span class="p">(</span><span class="s">&quot;dice.json&quot;</span><span class="p">);</span>
+<span class="c1">// ... setup and lua bindings ...</span>
+</code></pre></div>
+<hr />
+<h2 id="_5">总结</h2>
+<blockquote>
+<h2 id="conclusion">Conclusion</h2>
+</blockquote>
+<p>虽然手动编写插件本身就已经相当简单，但 Prospero 这套架构真正独具匠心的地方，在于它专为 <strong>让 AI 智能体自己编写插件</strong> 做了深度优化。AI 智能体只需参考 <code>prospero.h</code> 头文件，就能独立构思并实现所需逻辑、完成编译，最终直接交付一个干净利落的 <code>.wasm</code> 文件，随时无缝接入运行框架中。</p>
+<blockquote>
+<p>While writing plugins manually is straightforward, Prospero's architecture is uniquely optimized for <strong>AI agents to write their own plugins</strong>. An agent can reference <code>prospero.h</code>, build the requested logic, compile it, and deliver a clean <code>.wasm</code> file ready to be integrated into the harness.</p>
+</blockquote>
+
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">WebAssembly</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">Prospero</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">WASI</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">AI 智能体</span>
+      
+    
+      
+      
+      
+      
+        <span class="md-tag">插件开发</span>
+      
+    
+  </nav>
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      AIToBox.com - New discoveries in AI start here
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../..","features":["navigation.instant","navigation.tracking","navigation.top","search.suggest","search.highlight"],"search":"../../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.69c251d7.min.js"></script>
+      
+    
+  </body>
+</html>
