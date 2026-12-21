@@ -4,6 +4,10 @@
 
 ## 2026-12
 
+- **2026-12-22**: [优质 Pull Request 都去哪儿了：本地大模型实测与 AI 时代的开源维护危机](blog/posts/2026-12-22-优质-Pull-Request-都去哪儿了-本地大模型实测与-AI-时代的开源维护危机.md)
+- **2026-12-22**: [如何为 Prospero 编写 WebAssembly 插件](blog/posts/2026-12-22-如何为-Prospero-编写-WebAssembly-插件.md)
+- **2026-12-22**: [图解 curl 2026 年度回顾](blog/posts/2026-12-22-图解-curl-2026-年度回顾.md)
+- **2026-12-22**: [yubikey-agent 现已支持后量子 SSH 密钥](blog/posts/2026-12-22-yubikey-agent 现已支持后量子 SSH 密钥.md)
 - **2026-12-18**: [SmolSwarm：通过自我蒸馏学会协作](blog/posts/2026-12-18-SmolSwarm-通过自我蒸馏学会协作.md)
 - **2026-12-18**: [全新 LiteRT 加速器加持：桌面端极速运行 Gemma 4](blog/posts/2026-12-18-全新-LiteRT-加速器加持-桌面端极速运行-Gemma-4.md)
 - **2026-12-18**: [谎言、弥天大谎与 AI 基准测试](blog/posts/2026-12-18-谎言-弥天大谎与-AI-基准测试.md)

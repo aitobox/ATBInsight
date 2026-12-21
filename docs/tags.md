@@ -283,6 +283,7 @@ title: 标签浏览
 - [你的智能体记忆能找回答案吗？Hugging Face 推出 recall-eval](blog/posts/2026-12-10-你的智能体记忆能找回答案吗-Hugging-Face-推出-recall-eval.md)
 - [动态奇异机编程：用推理模型实时驱动堆破坏漏洞利用](blog/posts/2026-12-16-动态奇异机编程-用推理模型实时驱动堆破坏漏洞利用.md)
 - [重塑 Claude Code 最佳实践](blog/posts/2026-12-17-重塑-Claude-Code-最佳实践.md)
+- [如何为 Prospero 编写 WebAssembly 插件](blog/posts/2026-12-22-如何为-Prospero-编写-WebAssembly-插件.md)
 
 ## AI 智能体安全
 
@@ -428,6 +429,7 @@ title: 标签浏览
 - [将间接提示词注入重新构想为测试时搜索问题](blog/posts/2026-09-08-将间接提示词注入重新构想为测试时搜索问题.md)
 - [AI编程助手在安装前会进行安全检查吗？针对研究软件供应链中信任信号的预注册需求侧审计](blog/posts/2026-09-10-AI编程助手在安装前会进行安全检查吗？针对研究软件供应链中信任信号的预注册需求侧审计.md)
 - [无盒漏洞分析：仅凭元数据检测 MCP 服务器的间接提示词注入漏洞](blog/posts/2026-09-13-无盒漏洞分析-仅凭元数据检测-MCP-服务器的间接提示词注入漏洞.md)
+- [图解 curl 2026 年度回顾](blog/posts/2026-12-22-图解-curl-2026-年度回顾.md)
 
 ## AI安全与评估
 
@@ -4360,6 +4362,10 @@ title: 标签浏览
 
 - [ProofLoom：基于证明义务驱动的随机优化理论形式化构建系统](blog/posts/2026-09-30-ProofLoom-基于证明义务驱动的随机优化理论形式化构建系统.md)
 
+## Prospero
+
+- [如何为 Prospero 编写 WebAssembly 插件](blog/posts/2026-12-22-如何为-Prospero-编写-WebAssembly-插件.md)
+
 ## Pufibara
 
 - [超越可执行模型：用于物理系统建模的 Pufibara 智能体框架与 Modelica 智能体工作流基准](blog/posts/2026-08-27-超越可执行模型：用于物理系统建模的 Pufibara 智能体框架与 Modelica 智能体工作流基准.md)
@@ -5042,6 +5048,7 @@ title: 标签浏览
 - [Systemd 启动缓慢之谜：一次排查经历](blog/posts/2026-08-20-Systemd 启动缓慢之谜：一次排查经历.md)
 - [使用 PAM 阻止 SSH 登录（至少在 Linux 上）](blog/posts/2026-09-02-使用 PAM 阻止 SSH 登录（至少在 Linux 上）.md)
 - [我早已拥有 OpenSSH：不用交互式终端的十种硬核玩法](blog/posts/2026-12-15-我早已拥有-OpenSSH-不用交互式终端的十种硬核玩法.md)
+- [yubikey-agent 现已支持后量子 SSH 密钥](blog/posts/2026-12-22-yubikey-agent 现已支持后量子 SSH 密钥.md)
 
 ## SSI
 
@@ -5907,6 +5914,10 @@ title: 标签浏览
 
 - [基于Volve油田的基础井况异常检测：构建标签、基线模型与双头模型](blog/posts/2026-08-07-基于Volve油田的基础井况异常检测：构建标签、基线模型与双头模型.md)
 
+## WASI
+
+- [如何为 Prospero 编写 WebAssembly 插件](blog/posts/2026-12-22-如何为-Prospero-编写-WebAssembly-插件.md)
+
 ## WGS84
 
 - [地球的形状：大地测量学史](blog/posts/2026-08-24-地球的形状：大地测量学史.md)
@@ -5933,6 +5944,7 @@ title: 标签浏览
 - [Zeta-Lite：面向智能体记忆的并发、可分支浏览器内 SQL 数据库](blog/posts/2026-09-04-Zeta-Lite：面向智能体记忆的并发、可分支浏览器内 SQL 数据库.md)
 - [耗时一年：WebAssembly 终于登陆 Anubis](blog/posts/2026-09-08-耗时一年：WebAssembly 终于登陆 Anubis.md)
 - [Laserweb：在浏览器中直接解码与播放 4K UHD 蓝光光盘](blog/posts/2026-11-30-Laserweb-在浏览器中直接解码与播放-4K-UHD-蓝光光盘.md)
+- [如何为 Prospero 编写 WebAssembly 插件](blog/posts/2026-12-22-如何为-Prospero-编写-WebAssembly-插件.md)
 
 ## WebCodecs
 
@@ -6012,6 +6024,10 @@ title: 标签浏览
 ## YAML
 
 - [不要让模型直接写 YAML：基于大模型字段变更的确定性、最小差异 GitOps 修复方案](blog/posts/2026-09-03-不要让模型直接写 YAML：基于大模型字段变更的确定性、最小差异 GitOps 修复方案.md)
+
+## YubiKey
+
+- [yubikey-agent 现已支持后量子 SSH 密钥](blog/posts/2026-12-22-yubikey-agent 现已支持后量子 SSH 密钥.md)
 
 ## Z.ai
 
@@ -6114,6 +6130,10 @@ title: 标签浏览
 ## cuDNN
 
 - [深入探秘 NVIDIA cuDNN Graph API：基于 Frontend 的算子融合、自动调优与计划复用](blog/posts/2026-09-17-深入探秘-NVIDIA-cuDNN-Graph-API-基于-Frontend-的算子融合-自动调优与执行计划复用.md)
+
+## curl
+
+- [图解 curl 2026 年度回顾](blog/posts/2026-12-22-图解-curl-2026-年度回顾.md)
 
 ## debian
 
@@ -6321,6 +6341,10 @@ title: 标签浏览
 ## visitation measure
 
 - [规划即推理的双平坦几何](blog/posts/2026-09-05-规划即推理的双平坦几何.md)
+
+## yubikey-agent
+
+- [yubikey-agent 现已支持后量子 SSH 密钥](blog/posts/2026-12-22-yubikey-agent 现已支持后量子 SSH 密钥.md)
 
 ## zk-SNARK
 
@@ -10099,6 +10123,10 @@ title: 标签浏览
 - [PTQ4SNN：面向脉冲神经网络的膜电位感知后训练量化技术](blog/posts/2026-08-11-PTQ4SNN：面向脉冲神经网络的膜电位感知后训练量化技术.md)
 - [从单向扫描到边界缝合：交错式跨块后训练量化](blog/posts/2026-08-12-从单向扫描到边界缝合：交错式跨块后训练量化.md)
 
+## 后量子密码
+
+- [yubikey-agent 现已支持后量子 SSH 密钥](blog/posts/2026-12-22-yubikey-agent 现已支持后量子 SSH 密钥.md)
+
 ## 后门攻击
 
 - [绕过 Krum：联邦学习中的感知选择性后门攻击](blog/posts/2026-08-11-绕过 Krum：联邦学习中的感知选择性后门攻击.md)
@@ -12477,6 +12505,7 @@ title: 标签浏览
 - [腾讯开源 DFly2：共享目标稀疏 KV Cache 的创新投机解码技术](blog/posts/2026-11-28-腾讯开源-DFly2-投机解码框架.md)
 - [廉价 Altera USB Blaster 山寨版终极追查：它们的 CPLD 比特流究竟从何而来？](blog/posts/2026-12-08-廉价-Altera-USB-Blaster-山寨版终极追查-它们的-CPLD-比特流究竟从何而来.md)
 - [NVIDIA 发布 Kumo-Labs TLP 模型：为大语言模型引入表格上下文学习能力](blog/posts/2026-12-16-NVIDIA-发布-Kumo-Labs-TLP-模型-为大语言模型引入表格上下文学习能力.md)
+- [优质 Pull Request 都去哪儿了：本地大模型实测与 AI 时代的开源维护危机](blog/posts/2026-12-22-优质-Pull-Request-都去哪儿了-本地大模型实测与-AI-时代的开源维护危机.md)
 
 ## 大语言模型代理
 
@@ -14079,9 +14108,14 @@ title: 标签浏览
 - [介绍 Dashboard Touch：打造你自己的 Touch ID 替代方案](blog/posts/2026-08-22-介绍 Dashboard Touch：打造你自己的 Touch ID 替代方案.md)
 - [OpenNMC：昂贵 APC 管理卡的开源替代方案](blog/posts/2026-09-09-OpenNMC：昂贵 APC 管理卡的开源替代方案.md)
 
+## 开源维护
+
+- [优质 Pull Request 都去哪儿了：本地大模型实测与 AI 时代的开源维护危机](blog/posts/2026-12-22-优质-Pull-Request-都去哪儿了-本地大模型实测与-AI-时代的开源维护危机.md)
+
 ## 开源软件
 
 - [SSAKG 2.0：用于结构化关联序列记忆与基于上下文检索的开源软件包](blog/posts/2026-09-04-SSAKG 2.0：用于结构化关联序列记忆与基于上下文检索的开源软件包.md)
+- [图解 curl 2026 年度回顾](blog/posts/2026-12-22-图解-curl-2026-年度回顾.md)
 
 ## 开源项目
 
@@ -14858,6 +14892,7 @@ title: 标签浏览
 - [在 Transformers.js 中体验提议中的跨域存储 API](blog/posts/2026-08-07-在 Transformers.js 中体验提议中的跨域存储 API.md)
 - [tokenizers v1.0.0 正式发布：提速高达 50 倍、高精度对齐且随处可部署](blog/posts/2026-12-17-tokenizers-v1.0.0-正式发布-提速高达-50-倍-高精度对齐且随处可部署.md)
 - [Varnish 7.0 升级指南：PCRE2 迁移、内存调优与开发者接口变更](blog/posts/2026-12-17-Varnish-7.0-升级指南-PCRE2-迁移-内存调优与开发者接口变更.md)
+- [图解 curl 2026 年度回顾](blog/posts/2026-12-22-图解-curl-2026-年度回顾.md)
 
 ## 性能分析
 
@@ -15887,6 +15922,7 @@ title: 标签浏览
 ## 插件开发
 
 - [如何在 Chrome 扩展程序中使用 Transformers.js](blog/posts/2026-08-07-如何在 Chrome 扩展程序中使用 Transformers.js.md)
+- [如何为 Prospero 编写 WebAssembly 插件](blog/posts/2026-12-22-如何为-Prospero-编写-WebAssembly-插件.md)
 
 ## 搜索与推荐
 
@@ -17522,6 +17558,7 @@ title: 标签浏览
 ## 本地部署
 
 - [从零构建一个AI文本检测器：涵盖数据集构建、模型训练、本地部署与RLVR](blog/posts/2026-08-16-从零构建一个AI文本检测器：涵盖数据集构建、模型训练、本地部署与RLVR.md)
+- [优质 Pull Request 都去哪儿了：本地大模型实测与 AI 时代的开源维护危机](blog/posts/2026-12-22-优质-Pull-Request-都去哪儿了-本地大模型实测与-AI-时代的开源维护危机.md)
 
 ## 机制可解释性
 
@@ -19244,6 +19281,7 @@ title: 标签浏览
 - [REAL-Q：基于动态梯度下降的端到端大语言模型量化](blog/posts/2026-09-13-REAL-Q-基于动态梯度下降的端到端大语言模型量化.md)
 - [突破 1.58 比特极限：三值大语言模型的极致压缩与加速](blog/posts/2026-09-18-突破-1.58-比特极限-三值大语言模型的极致压缩与加速.md)
 - [让门控做决定：面向大模型量化条件记忆的按需查表精度优化](blog/posts/2026-10-29-Let-the-Gate-Decide-基于门控精度的量化条件记忆优化.md)
+- [优质 Pull Request 都去哪儿了：本地大模型实测与 AI 时代的开源维护危机](blog/posts/2026-12-22-优质-Pull-Request-都去哪儿了-本地大模型实测与-AI-时代的开源维护危机.md)
 
 ## 模型错进化
 
@@ -20330,6 +20368,10 @@ title: 标签浏览
 ## 漏洞注入
 
 - [使用大语言模型在智能合约中进行自动化漏洞注入](blog/posts/2026-09-04-使用大语言模型在智能合约中进行自动化漏洞注入.md)
+
+## 漏洞管理
+
+- [图解 curl 2026 年度回顾](blog/posts/2026-12-22-图解-curl-2026-年度回顾.md)
 
 ## 漏洞评估
 
@@ -21705,6 +21747,10 @@ title: 标签浏览
 - [视觉-语言-动作模型的比特翻转攻击：动作解码架构决定漏洞脆弱性](blog/posts/2026-08-19-视觉-语言-动作模型的比特翻转攻击：动作解码架构决定漏洞脆弱性.md)
 - [Eclypsium 最新研究：受损计算硬件可在运行时篡改 AI 模型输出](blog/posts/2026-10-30-Eclypsium-最新研究-受损硬件可在运行时篡改-AI-模型权重.md)
 
+## 硬件安全密钥
+
+- [yubikey-agent 现已支持后量子 SSH 密钥](blog/posts/2026-12-22-yubikey-agent 现已支持后量子 SSH 密钥.md)
+
 ## 硬件开发
 
 - [自主芯片设计中的智能体编排](blog/posts/2026-08-18-自主芯片设计中的智能体编排.md)
@@ -21798,6 +21844,7 @@ title: 标签浏览
 ## 硬件黑客
 
 - [潜在的力量：AI时代黑客技术的趋同与独立思考的反思](blog/posts/2026-09-06-潜在的力量：AI时代黑客技术的趋同与独立思考的反思.md)
+- [优质 Pull Request 都去哪儿了：本地大模型实测与 AI 时代的开源维护危机](blog/posts/2026-12-22-优质-Pull-Request-都去哪儿了-本地大模型实测与-AI-时代的开源维护危机.md)
 
 ## 硬约束
 
