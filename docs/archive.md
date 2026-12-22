@@ -4,6 +4,11 @@
 
 ## 2026-12
 
+- **2026-12-23**: [从推理算力中持续学习](blog/posts/2026-12-23-从推理算力中持续学习.md)
+- **2026-12-23**: [Bloom：面向智能体开发的实验性设计语言](blog/posts/2026-12-23-Bloom-面向智能体开发的实验性设计语言.md)
+- **2026-12-23**: [混合 MoE 模型的分离式推理：基于 SGLang-TorchTPU 在 Ironwood TPU 上扩展 GLM-5.3-Flash](blog/posts/2026-12-23-混合-MoE-模型的分离式推理-基于-SGLang-TorchTPU-在-Ironwood-TPU-上扩展-GLM-5.3-Flash.md)
+- **2026-12-23**: [致所有 TLA+ 模型检测器开发者的挑战](blog/posts/2026-12-23-致所有-TLA+-模型检测器开发者的挑战.md)
+- **2026-12-23**: [OSS Scanner：早期成果与新功能更新](blog/posts/2026-12-23-OSS-Scanner-早期成果与新功能更新.md)
 - **2026-12-22**: [优质 Pull Request 都去哪儿了：本地大模型实测与 AI 时代的开源维护危机](blog/posts/2026-12-22-优质-Pull-Request-都去哪儿了-本地大模型实测与-AI-时代的开源维护危机.md)
 - **2026-12-22**: [如何为 Prospero 编写 WebAssembly 插件](blog/posts/2026-12-22-如何为-Prospero-编写-WebAssembly-插件.md)
 - **2026-12-22**: [图解 curl 2026 年度回顾](blog/posts/2026-12-22-图解-curl-2026-年度回顾.md)

@@ -304,6 +304,7 @@ title: 标签浏览
 - [使用 Claude Fable 5 一次性成功构建浣熊抢劫 3D 游戏](blog/posts/2026-08-06-使用 Claude Fable 5 一次性成功构建浣熊抢劫 3D 游戏.md)
 - [让 AI 智能体编写超越现有SOTA性能的 Rust 极限代码：迭代压测实战指南](blog/posts/2026-09-22-让-AI-智能体编写超越现有SOTA性能的-Rust-极限代码-迭代压测实战指南.md)
 - [Claude Code 团队如何进行代码审查：应对 AI 生成代码爆发式增长](blog/posts/2026-10-17-Claude-Code-团队如何进行代码审查.md)
+- [致所有 TLA+ 模型检测器开发者的挑战](blog/posts/2026-12-23-致所有-TLA+-模型检测器开发者的挑战.md)
 
 ## AI 编译器
 
@@ -430,6 +431,7 @@ title: 标签浏览
 - [AI编程助手在安装前会进行安全检查吗？针对研究软件供应链中信任信号的预注册需求侧审计](blog/posts/2026-09-10-AI编程助手在安装前会进行安全检查吗？针对研究软件供应链中信任信号的预注册需求侧审计.md)
 - [无盒漏洞分析：仅凭元数据检测 MCP 服务器的间接提示词注入漏洞](blog/posts/2026-09-13-无盒漏洞分析-仅凭元数据检测-MCP-服务器的间接提示词注入漏洞.md)
 - [图解 curl 2026 年度回顾](blog/posts/2026-12-22-图解-curl-2026-年度回顾.md)
+- [OSS Scanner：早期成果与新功能更新](blog/posts/2026-12-23-OSS-Scanner-早期成果与新功能更新.md)
 
 ## AI安全与评估
 
@@ -879,6 +881,7 @@ title: 标签浏览
 - [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
 - [多智能体治理的政治经济学](blog/posts/2026-12-10-多智能体治理的政治经济学.md)
 - [Anthropic AI 智能体规模化实证研究：团队扩展如何加速研发与科学探索](blog/posts/2026-12-16-Anthropic-AI-智能体规模化实证研究-团队扩展如何加速研发与科学探索.md)
+- [OSS Scanner：早期成果与新功能更新](blog/posts/2026-12-23-OSS-Scanner-早期成果与新功能更新.md)
 
 ## Anthropic Labs
 
@@ -1090,6 +1093,10 @@ title: 标签浏览
 ## Blackwell
 
 - [AI 充当编译器：无需 Triton 编译器即可将 Triton 算子直译为 PTX 代码](blog/posts/2026-10-01-AI-充当编译器-无需-Triton-编译器即可将-Triton-算子直译为-PTX-代码.md)
+
+## Bloom
+
+- [Bloom：面向智能体开发的实验性设计语言](blog/posts/2026-12-23-Bloom-面向智能体开发的实验性设计语言.md)
 
 ## BlueLM
 
@@ -2057,6 +2064,7 @@ title: 标签浏览
 
 - [GLM-5.3-Flash 对比 Qwen3.8-Flash-Next：两家中国 AI 实验室如何独立收敛于相同的模型架构](blog/posts/2026-08-30-GLM-5.3-Flash 对比 Qwen3.8-Flash-Next：两家中国 AI 实验室如何独立收敛于相同的模型架构.md)
 - [Z.ai 详解基于 10 万张国产芯片的 GLM-5.3-Flash 推理系统架构构建](blog/posts/2026-09-18-Z-ai-详解基于-10-万张国产芯片的-GLM-5-3-Flash-推理系统架构构建.md)
+- [混合 MoE 模型的分离式推理：基于 SGLang-TorchTPU 在 Ironwood TPU 上扩展 GLM-5.3-Flash](blog/posts/2026-12-23-混合-MoE-模型的分离式推理-基于-SGLang-TorchTPU-在-Ironwood-TPU-上扩展-GLM-5.3-Flash.md)
 
 ## GLU
 
@@ -2713,6 +2721,10 @@ title: 标签浏览
 
 - [Google TPU7x Ironwood 八千卡规模训练 DeepSeek-V3 基准实测](blog/posts/2026-12-01-Google-TPU7x-Ironwood-八千卡规模训练-DeepSeek-V3-基准实测.md)
 - [在 Ironwood (TPU v7x) 上用 JAX 与 XLA 优化 Splash Attention](blog/posts/2026-12-09-在-Ironwood-TPU-v7x-上用-JAX-与-XLA-优化-Splash-Attention.md)
+
+## Ironwood TPU
+
+- [混合 MoE 模型的分离式推理：基于 SGLang-TorchTPU 在 Ironwood TPU 上扩展 GLM-5.3-Flash](blog/posts/2026-12-23-混合-MoE-模型的分离式推理-基于-SGLang-TorchTPU-在-Ironwood-TPU-上扩展-GLM-5.3-Flash.md)
 
 ## Isabelle/HOL
 
@@ -3617,6 +3629,7 @@ title: 标签浏览
 - [SpecFit 破局 MoE 离线推理：草稿 Token 成本差异化与子模优化加速](blog/posts/2026-10-15-SpecFit-破局-MoE-离线推理-草稿-Token-成本差异化与子模优化加速.md)
 - [百度发布 ERNIE 5.5 Flash Base：拥有 2800 亿参数与 140 亿激活参数的 MoE 基座模型](blog/posts/2026-11-07-百度发布-ERNIE-5.5-Flash-Base-拥有-2800亿参数的-MoE-基座模型.md)
 - [Google TPU7x Ironwood 八千卡规模训练 DeepSeek-V3 基准实测](blog/posts/2026-12-01-Google-TPU7x-Ironwood-八千卡规模训练-DeepSeek-V3-基准实测.md)
+- [混合 MoE 模型的分离式推理：基于 SGLang-TorchTPU 在 Ironwood TPU 上扩展 GLM-5.3-Flash](blog/posts/2026-12-23-混合-MoE-模型的分离式推理-基于-SGLang-TorchTPU-在-Ironwood-TPU-上扩展-GLM-5.3-Flash.md)
 
 ## MoE 算子
 
@@ -3948,6 +3961,10 @@ title: 标签浏览
 ## OSReward
 
 - [OSReward：建立跨平台电脑操作智能体奖励模型的标准化评估体系](blog/posts/2026-08-07-OSReward：建立跨平台电脑操作智能体奖励模型的标准化评估体系.md)
+
+## OSS Scanner
+
+- [OSS Scanner：早期成果与新功能更新](blog/posts/2026-12-23-OSS-Scanner-早期成果与新功能更新.md)
 
 ## OWL 2 DL
 
@@ -4920,6 +4937,10 @@ title: 标签浏览
 - [Cloudflare 披露 GLM-5.3 漏洞：多租户 KV 缓存暴露导致 155 条会话泄露](blog/posts/2026-10-28-Cloudflare-披露-GLM-5.3-漏洞-多租户-KV-缓存暴露导致-155-条会话泄露.md)
 - [FlashMap：普林斯顿与 Polymathic AI 联合发布连续流草稿模型，实现 6.14 倍无损解码加速](blog/posts/2026-10-29-FlashMap-普林斯顿与-Polymathic-AI-发布连续流草稿模型加速-LLM-解码.md)
 
+## SGLang-TorchTPU
+
+- [混合 MoE 模型的分离式推理：基于 SGLang-TorchTPU 在 Ironwood TPU 上扩展 GLM-5.3-Flash](blog/posts/2026-12-23-混合-MoE-模型的分离式推理-基于-SGLang-TorchTPU-在-Ironwood-TPU-上扩展-GLM-5.3-Flash.md)
+
 ## SHACL
 
 - [从样例中学习形状：递归 SHACL 中形状学习的基础](blog/posts/2026-08-07-从样例中学习形状：递归 SHACL 中形状学习的基础.md)
@@ -5382,6 +5403,11 @@ title: 标签浏览
 ## TLA+
 
 - [TLA+ 到底能验证什么，又无法验证什么？从并发系统设计到 AI 编码的形式化边界](blog/posts/2026-10-01-TLA+-到底能验证什么-又无法验证什么-从并发系统设计到-AI-编码的形式化边界.md)
+- [致所有 TLA+ 模型检测器开发者的挑战](blog/posts/2026-12-23-致所有-TLA+-模型检测器开发者的挑战.md)
+
+## TLC
+
+- [致所有 TLA+ 模型检测器开发者的挑战](blog/posts/2026-12-23-致所有-TLA+-模型检测器开发者的挑战.md)
 
 ## TLS/SSL
 
@@ -5945,6 +5971,7 @@ title: 标签浏览
 - [耗时一年：WebAssembly 终于登陆 Anubis](blog/posts/2026-09-08-耗时一年：WebAssembly 终于登陆 Anubis.md)
 - [Laserweb：在浏览器中直接解码与播放 4K UHD 蓝光光盘](blog/posts/2026-11-30-Laserweb-在浏览器中直接解码与播放-4K-UHD-蓝光光盘.md)
 - [如何为 Prospero 编写 WebAssembly 插件](blog/posts/2026-12-22-如何为-Prospero-编写-WebAssembly-插件.md)
+- [Bloom：面向智能体开发的实验性设计语言](blog/posts/2026-12-23-Bloom-面向智能体开发的实验性设计语言.md)
 
 ## WebCodecs
 
@@ -8948,6 +8975,10 @@ title: 标签浏览
 ## 分析存储
 
 - [Supabase 推出支持 Iceberg 的分析存储桶（Analytics Buckets）](blog/posts/2026-08-13-Supabase 推出支持 Iceberg 的分析存储桶（Analytics Buckets）.md)
+
+## 分离式推理
+
+- [混合 MoE 模型的分离式推理：基于 SGLang-TorchTPU 在 Ironwood TPU 上扩展 GLM-5.3-Flash](blog/posts/2026-12-23-混合-MoE-模型的分离式推理-基于-SGLang-TorchTPU-在-Ironwood-TPU-上扩展-GLM-5.3-Flash.md)
 
 ## 分离式架构
 
@@ -12506,6 +12537,7 @@ title: 标签浏览
 - [廉价 Altera USB Blaster 山寨版终极追查：它们的 CPLD 比特流究竟从何而来？](blog/posts/2026-12-08-廉价-Altera-USB-Blaster-山寨版终极追查-它们的-CPLD-比特流究竟从何而来.md)
 - [NVIDIA 发布 Kumo-Labs TLP 模型：为大语言模型引入表格上下文学习能力](blog/posts/2026-12-16-NVIDIA-发布-Kumo-Labs-TLP-模型-为大语言模型引入表格上下文学习能力.md)
 - [优质 Pull Request 都去哪儿了：本地大模型实测与 AI 时代的开源维护危机](blog/posts/2026-12-22-优质-Pull-Request-都去哪儿了-本地大模型实测与-AI-时代的开源维护危机.md)
+- [从推理算力中持续学习](blog/posts/2026-12-23-从推理算力中持续学习.md)
 
 ## 大语言模型代理
 
@@ -14038,6 +14070,7 @@ title: 标签浏览
 ## 开源安全
 
 - [关键开源包中 AI 披露的过去一年](blog/posts/2026-08-06-关键开源包中AI披露的过去一年.md)
+- [OSS Scanner：早期成果与新功能更新](blog/posts/2026-12-23-OSS-Scanner-早期成果与新功能更新.md)
 
 ## 开源工具
 
@@ -14541,6 +14574,10 @@ title: 标签浏览
 
 - [BenchShield：基于形式化模型的 LLM 智能体评测奖励完整性防护层](blog/posts/2026-09-13-BenchShield-基于形式化模型的LLM智能体评测奖励完整性防护层.md)
 
+## 形式化规约
+
+- [Bloom：面向智能体开发的实验性设计语言](blog/posts/2026-12-23-Bloom-面向智能体开发的实验性设计语言.md)
+
 ## 形式化计算
 
 - [极小布尔表达式求解记：如何用对称性与定向搜索征服组合爆炸](blog/posts/2026-11-06-极小布尔表达式求解记-如何用对称性与定向搜索征服组合爆炸.md)
@@ -14616,6 +14653,7 @@ title: 标签浏览
 - [结合 Gemini 与约束求解器捕捉模糊测试错漏的 Go 代码缺陷](blog/posts/2026-11-14-结合-Gemini-与约束求解器捕捉模糊测试错漏的-Go-代码缺陷.md)
 - [在编程语言中实现全自动形式化证明](blog/posts/2026-11-17-在编程语言中实现全自动形式化证明.md)
 - [正确软件 II：究竟哪里出了问题](blog/posts/2026-12-10-正确软件-II-究竟哪里出了问题.md)
+- [致所有 TLA+ 模型检测器开发者的挑战](blog/posts/2026-12-23-致所有-TLA+-模型检测器开发者的挑战.md)
 
 ## 形式语言学
 
@@ -15433,6 +15471,7 @@ title: 标签浏览
 - [为什么微调会加剧幻觉以及如何解决](blog/posts/2026-09-03-为什么微调会加剧幻觉以及如何解决.md)
 - [当合成数据带来负面效应：大模型智能体技能检索中的灾难性遗忘研究](blog/posts/2026-09-13-当合成数据带来负面效应-大模型智能体技能检索中的灾难性遗忘研究.md)
 - [智能体记忆与做梦：通过离线整理让 AI 实现跨会话长期进化](blog/posts/2026-11-10-智能体记忆与做梦-通过离线整理让-AI-实现跨会话长期进化.md)
+- [从推理算力中持续学习](blog/posts/2026-12-23-从推理算力中持续学习.md)
 
 ## 持续改进
 
@@ -15693,6 +15732,10 @@ title: 标签浏览
 ## 推理瓶颈
 
 - [思维链何时有效、何时失效：大模型推理中串行深度瓶颈的实证研究](blog/posts/2026-08-14-思维链何时有效、何时失效：大模型推理中串行深度瓶颈的实证研究.md)
+
+## 推理算力
+
+- [从推理算力中持续学习](blog/posts/2026-12-23-从推理算力中持续学习.md)
 
 ## 推理系统
 
@@ -17188,6 +17231,10 @@ title: 标签浏览
 ## 智能体建模
 
 - [人工共情：迈向无监督智能体检测与策略重构的框架](blog/posts/2026-08-26-人工共情：迈向无监督智能体检测与策略重构的框架.md)
+
+## 智能体开发
+
+- [Bloom：面向智能体开发的实验性设计语言](blog/posts/2026-12-23-Bloom-面向智能体开发的实验性设计语言.md)
 
 ## 智能体归纳
 
@@ -19055,6 +19102,10 @@ title: 标签浏览
 - [联邦学习中破坏模型置信度的温度缩放攻击](blog/posts/2026-09-05-联邦学习中破坏模型置信度的温度缩放攻击.md)
 - [诺基亚开源 AnyJev：零训练让任何开源大模型转变为精准校准的结构化决策模型](blog/posts/2026-09-24-诺基亚开源-AnyJev-零训练让任何开源大模型转变为精准校准的结构化决策模型.md)
 
+## 模型检测
+
+- [致所有 TLA+ 模型检测器开发者的挑战](blog/posts/2026-12-23-致所有-TLA+-模型检测器开发者的挑战.md)
+
 ## 模型欺骗
 
 - [自发欺骗与受指令欺骗中的不对称性](blog/posts/2026-09-03-自发欺骗与受指令欺骗中的不对称性.md)
@@ -20328,6 +20379,7 @@ title: 标签浏览
 ## 漏洞修复
 
 - [自动化安全补丁向后移植基准测试：我们距离成熟还有多远？](blog/posts/2026-08-20-自动化安全补丁向后移植基准测试：我们距离成熟还有多远？.md)
+- [OSS Scanner：早期成果与新功能更新](blog/posts/2026-12-23-OSS-Scanner-早期成果与新功能更新.md)
 
 ## 漏洞关联
 
@@ -23836,6 +23888,10 @@ title: 标签浏览
 
 - [重思推理模型的置信度：CALIBER 让 AI 学会准确评估自身不确定性](blog/posts/2026-10-21-重思推理模型的置信度-CALIBER-让-AI-学会准确评估自身不确定性.md)
 
+## 群体服务
+
+- [从推理算力中持续学习](blog/posts/2026-12-23-从推理算力中持续学习.md)
+
 ## 群体极化
 
 - [GraphWake：基于大模型智能体社区中记忆介导的极化级联效应引发群体极化](blog/posts/2026-08-20-GraphWake：基于大模型智能体社区中记忆介导的极化级联效应引发群体极化.md)
@@ -25965,6 +26021,10 @@ title: 标签浏览
 
 - [Wazobia Eval：尼日利亚皮钦语情感理解、讽刺检测与文化推理基准](blog/posts/2026-08-26-Wazobia Eval：尼日利亚皮钦语情感理解、讽刺检测与文化推理基准.md)
 
+## 设计语言
+
+- [Bloom：面向智能体开发的实验性设计语言](blog/posts/2026-12-23-Bloom-面向智能体开发的实验性设计语言.md)
+
 ## 访问层级模型
 
 - [分层大模型防御作为集成体系：访问层级、推理成本与防御层之间经测量的失效相关性](blog/posts/2026-09-01-分层大模型防御作为集成体系：访问层级、推理成本与防御层之间经测量的失效相关性.md)
@@ -27501,6 +27561,7 @@ title: 标签浏览
 ## 进化策略
 
 - [解构 EGGROLL：大规模低秩进化策略的理论理解与改进](blog/posts/2026-09-13-解构-EGGROLL-大规模低秩进化策略的理论理解与改进.md)
+- [从推理算力中持续学习](blog/posts/2026-12-23-从推理算力中持续学习.md)
 
 ## 进化算法
 
