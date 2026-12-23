@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- **2026-12-24**: [大语言模型推理经济学全景概览](blog/posts/2026-12-24-大语言模型推理经济学全景概览.md)
 - **2026-12-23**: [从推理算力中持续学习](blog/posts/2026-12-23-从推理算力中持续学习.md)
 - **2026-12-23**: [Bloom：面向智能体开发的实验性设计语言](blog/posts/2026-12-23-Bloom-面向智能体开发的实验性设计语言.md)
 - **2026-12-23**: [混合 MoE 模型的分离式推理：基于 SGLang-TorchTPU 在 Ironwood TPU 上扩展 GLM-5.3-Flash](blog/posts/2026-12-23-混合-MoE-模型的分离式推理-基于-SGLang-TorchTPU-在-Ironwood-TPU-上扩展-GLM-5.3-Flash.md)
