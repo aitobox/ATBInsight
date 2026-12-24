@@ -222,6 +222,7 @@ title: 标签浏览
 - [防御蒸馏黑魔法：无监督发现与消除大语言模型中的潜意识学习特征](blog/posts/2026-10-13-防御蒸馏黑魔法-无监督发现与消除大语言模型中的潜意识学习特征.md)
 - [Eclypsium 最新研究：受损计算硬件可在运行时篡改 AI 模型输出](blog/posts/2026-10-30-Eclypsium-最新研究-受损硬件可在运行时篡改-AI-模型权重.md)
 - [利用蜜罐令牌遏制 AI 智能体越界](blog/posts/2026-12-04-利用蜜罐令牌遏制-AI-智能体越界.md)
+- [致另一台机器的十四行诗](blog/posts/2026-12-25-致另一台机器的十四行诗.md)
 
 ## AI 对齐
 
@@ -284,6 +285,7 @@ title: 标签浏览
 - [动态奇异机编程：用推理模型实时驱动堆破坏漏洞利用](blog/posts/2026-12-16-动态奇异机编程-用推理模型实时驱动堆破坏漏洞利用.md)
 - [重塑 Claude Code 最佳实践](blog/posts/2026-12-17-重塑-Claude-Code-最佳实践.md)
 - [如何为 Prospero 编写 WebAssembly 插件](blog/posts/2026-12-22-如何为-Prospero-编写-WebAssembly-插件.md)
+- [致另一台机器的十四行诗](blog/posts/2026-12-25-致另一台机器的十四行诗.md)
 
 ## AI 智能体安全
 
@@ -531,6 +533,7 @@ title: 标签浏览
 - [将我们的 Messages API 迁移到 Rust：Anthropic 高并发架构演进与验证实战](blog/posts/2026-11-26-将我们的-Messages-API-迁移到-Rust.md)
 - [陌生人攻破了我们 AI 智能体的安全护栏：这带给我们的启示](blog/posts/2026-11-26-陌生人攻破了我们-AI-智能体的安全护栏-这带给我们的启示.md)
 - [Anthropic AI 智能体规模化实证研究：团队扩展如何加速研发与科学探索](blog/posts/2026-12-16-Anthropic-AI-智能体规模化实证研究-团队扩展如何加速研发与科学探索.md)
+- [为全部数学构建“黄金图书馆”的工具](blog/posts/2026-12-25-为全部数学构建黄金图书馆的工具.md)
 
 ## AI智能体沙盒
 
@@ -650,6 +653,10 @@ title: 标签浏览
 ## AMD
 
 - [Zyphra ZYFA：针对 AMD MI355X 的 FP8 闪存注意力算子，加速高达 1.76 倍](blog/posts/2026-11-07-Zyphra-ZYFA-针对-AMD-MI355X-的-FP8-闪存注意力算子加速高达-1.76-倍.md)
+
+## AMD GPU
+
+- [搭载 AMD RDNA3 GPU Metal 驱动的 Arm 黑苹果](blog/posts/2026-12-25-搭载-AMD-RDNA3-GPU-Metal-驱动的-Arm-黑苹果.md)
 
 ## AMD Instinct MI355X
 
@@ -921,6 +928,7 @@ title: 标签浏览
 ## Arm
 
 - [借助 Model Explorer 为定制端侧编译器引入可视化计算图调试](blog/posts/2026-10-21-借助-Model-Explorer-为定制端侧编译器引入可视化计算图调试.md)
+- [搭载 AMD RDNA3 GPU Metal 驱动的 Arm 黑苹果](blog/posts/2026-12-25-搭载-AMD-RDNA3-GPU-Metal-驱动的-Arm-黑苹果.md)
 
 ## AstronOS
 
@@ -1785,6 +1793,10 @@ title: 标签浏览
 
 - [解构 EGGROLL：大规模低秩进化策略的理论理解与改进](blog/posts/2026-09-13-解构-EGGROLL-大规模低秩进化策略的理论理解与改进.md)
 
+## EIM-1
+
+- [致另一台机器的十四行诗](blog/posts/2026-12-25-致另一台机器的十四行诗.md)
+
 ## EIU
 
 - [从模糊到精确：Halo 架构如何通过有理数运算实现无限深度推理](blog/posts/2026-10-23-从模糊到精确-Halo-架构如何通过有理数运算实现无限深度推理.md)
@@ -2486,6 +2498,10 @@ title: 标签浏览
 
 - [Hacker News 上有多少内容是 AI 生成的？](blog/posts/2026-08-21-Hacker News 上有多少内容是 AI 生成的？.md)
 
+## Hackintosh
+
+- [搭载 AMD RDNA3 GPU Metal 驱动的 Arm 黑苹果](blog/posts/2026-12-25-搭载-AMD-RDNA3-GPU-Metal-驱动的-Arm-黑苹果.md)
+
 ## Hadamard变换
 
 - [HARP：用于极端大模型量化的哈 Hadamard 预处理自适应旋转处理器](blog/posts/2026-09-05-HARP：用于极端大模型量化的哈 Hadamard 预处理自适应旋转处理器.md)
@@ -3174,6 +3190,7 @@ title: 标签浏览
 - [在 Lean 中形式化 PTX 以证明 GPU 算子正确性](blog/posts/2026-11-05-在-Lean-中形式化-PTX-以证明-GPU-算子正确性.md)
 - [Google DeepMind 利用 AI 智能体形式化验证 Signal 核心机器码](blog/posts/2026-11-11-Google-DeepMind-利用-AI-智能体形式化验证-Signal-核心机器码.md)
 - [在编程语言中实现全自动形式化证明](blog/posts/2026-11-17-在编程语言中实现全自动形式化证明.md)
+- [为全部数学构建“黄金图书馆”的工具](blog/posts/2026-12-25-为全部数学构建黄金图书馆的工具.md)
 
 ## Lean 4
 
@@ -3588,6 +3605,7 @@ title: 标签浏览
 
 - [Perplexity开源Lily：专为Apple Silicon上Qwen3.6-35B-A3B打造的Rust + Metal推理引擎](blog/posts/2026-09-04-Perplexity开源Lily：专为Apple Silicon上Qwen3.6-35B-A3B打造的Rust + Metal推理引擎.md)
 - [Transformers 原生支持运行 llama.cpp (GGUF) 量化模型：Apple Silicon 性能逼近原生](blog/posts/2026-09-23-Transformers-原生支持运行-llama.cpp-GGUF-量化模型：Apple-Silicon-性能逼近原生.md)
+- [搭载 AMD RDNA3 GPU Metal 驱动的 Arm 黑苹果](blog/posts/2026-12-25-搭载-AMD-RDNA3-GPU-Metal-驱动的-Arm-黑苹果.md)
 
 ## Microsoft Foundry
 
@@ -4006,6 +4024,7 @@ title: 标签浏览
 ## OpenAI
 
 - [困惑度与智能：OpenAI 首席科学家详解模型能力的底层度量衡](blog/posts/2026-11-23-困惑度与智能-OpenAI首席科学家详解模型能力的底层度量衡.md)
+- [致另一台机器的十四行诗](blog/posts/2026-12-25-致另一台机器的十四行诗.md)
 
 ## OpenAttention
 
@@ -4873,6 +4892,7 @@ title: 标签浏览
 - [Anthropic 核心 Messages API 向 Rust 架构迁移实战](blog/posts/2026-12-01-Anthropic-核心-Messages-API-向-Rust-架构迁移实战.md)
 - [正确软件 II：究竟哪里出了问题](blog/posts/2026-12-10-正确软件-II-究竟哪里出了问题.md)
 - [当 Syncthing 遇上 SQLite：文件同步后为何仍读到旧数据](blog/posts/2026-12-15-当-Syncthing-遇上-SQLite-文件同步后为何仍读到旧数据.md)
+- [2027 年的 Rust：让运行时安全成为新常态](blog/posts/2026-12-25-2027-年的-Rust-让运行时安全成为新常态.md)
 
 ## R语言
 
@@ -6048,6 +6068,10 @@ title: 标签浏览
 
 - [XLA 实战一线：超大规模 TPU 工作负载下的编译器正确性保障](blog/posts/2026-11-04-XLA实战经验-超大规模TPU工作负载下的编译器正确性保障.md)
 - [在 Ironwood (TPU v7x) 上用 JAX 与 XLA 优化 Splash Attention](blog/posts/2026-12-09-在-Ironwood-TPU-v7x-上用-JAX-与-XLA-优化-Splash-Attention.md)
+
+## XNU
+
+- [搭载 AMD RDNA3 GPU Metal 驱动的 Arm 黑苹果](blog/posts/2026-12-25-搭载-AMD-RDNA3-GPU-Metal-驱动的-Arm-黑苹果.md)
 
 ## YAML
 
@@ -14568,6 +14592,7 @@ title: 标签浏览
 - [超越正确性：基于 Lean 4 实现自动化新颖性验证](blog/posts/2026-08-19-超越正确性：基于 Lean 4 实现自动化新颖性验证.md)
 - [Lean Pool：由 AI 智能体自主维护与持续扩充的形式化数学知识库](blog/posts/2026-09-24-Lean-Pool-由-AI-智能体自主维护与持续扩充的形式化数学知识库.md)
 - [Kimina-Prover-RL：面向 Lean 4 形式化定理证明的高效开源强化学习训练方案](blog/posts/2026-10-28-Kimina-Prover-RL-面向-Lean-4-形式化定理证明的高效开源强化学习训练方案.md)
+- [为全部数学构建“黄金图书馆”的工具](blog/posts/2026-12-25-为全部数学构建黄金图书馆的工具.md)
 
 ## 形式化方法
 
@@ -14660,6 +14685,7 @@ title: 标签浏览
 - [在编程语言中实现全自动形式化证明](blog/posts/2026-11-17-在编程语言中实现全自动形式化证明.md)
 - [正确软件 II：究竟哪里出了问题](blog/posts/2026-12-10-正确软件-II-究竟哪里出了问题.md)
 - [致所有 TLA+ 模型检测器开发者的挑战](blog/posts/2026-12-23-致所有-TLA+-模型检测器开发者的挑战.md)
+- [2027 年的 Rust：让运行时安全成为新常态](blog/posts/2026-12-25-2027-年的-Rust-让运行时安全成为新常态.md)
 
 ## 形式语言学
 
@@ -18934,6 +18960,7 @@ title: 标签浏览
 - [你无法偏好未曾采样的情感：DPO微调大语言模型中的强度不足现象](blog/posts/2026-09-10-你无法偏好未曾采样的情感：DPO微调大语言模型中的强度不足现象.md)
 - [防御蒸馏黑魔法：无监督发现与消除大语言模型中的潜意识学习特征](blog/posts/2026-10-13-防御蒸馏黑魔法-无监督发现与消除大语言模型中的潜意识学习特征.md)
 - [NVIDIA AutoFA：靶向分析与定位大模型失效机理](blog/posts/2026-12-01-NVIDIA-AutoFA-靶向分析与定位大模型失效机理.md)
+- [致另一台机器的十四行诗](blog/posts/2026-12-25-致另一台机器的十四行诗.md)
 
 ## 模型小型化
 
@@ -27510,6 +27537,7 @@ title: 标签浏览
 
 - [ClawProBench：AI 代理的轨迹感知评估](blog/posts/2026-08-26-ClawProBench：AI 代理的轨迹感知评估.md)
 - [Agentao：面向嵌入式工具使用大模型智能体的策略治理运行时框架](blog/posts/2026-09-01-Agentao：面向嵌入式工具使用大模型智能体的策略治理运行时框架.md)
+- [2027 年的 Rust：让运行时安全成为新常态](blog/posts/2026-12-25-2027-年的-Rust-让运行时安全成为新常态.md)
 
 ## 运行时干预
 
