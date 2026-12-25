@@ -205,6 +205,10 @@ title: 标签浏览
 - [CosmosAlign：适配世界基础模型以实现生成式交通视频预测](blog/posts/2026-08-12-CosmosAlign：适配世界基础模型以实现生成式交通视频预测.md)
 - [UniTraffic-Agent：2026年AI城市挑战赛赛道3的统一交通视频推理与双重跨领域评估](blog/posts/2026-08-16-UniTraffic-Agent：2026年AI城市挑战赛赛道3的统一交通视频推理与双重跨领域评估.md)
 
+## AI Coding Agent
+
+- [用氛围编程打造的 Go 语言 WiFi 认证客户端让我成功连上网了](blog/posts/2026-12-26-用氛围编程打造的-Go-语言-WiFi-认证客户端让我成功连上网了.md)
+
 ## AI Models
 
 - [Hugging Face 模型现已登陆 Foundry Managed Compute](blog/posts/2026-08-07-Hugging Face 模型现已登陆 Foundry Managed Compute.md)
@@ -2372,6 +2376,7 @@ title: 标签浏览
 - [Lovable 构建实时服务以集中化数据权限架构](blog/posts/2026-11-10-Lovable-构建实时服务以集中化数据权限架构.md)
 - [结合 Gemini 与约束求解器捕捉模糊测试错漏的 Go 代码缺陷](blog/posts/2026-11-14-结合-Gemini-与约束求解器捕捉模糊测试错漏的-Go-代码缺陷.md)
 - [TinyGo 降临节特辑：深入解析 //go:inline 函数内联机制](blog/posts/2026-12-08-TinyGo-降临节特辑-深入解析-go-inline-函数内联机制.md)
+- [用氛围编程打造的 Go 语言 WiFi 认证客户端让我成功连上网了](blog/posts/2026-12-26-用氛围编程打造的-Go-语言-WiFi-认证客户端让我成功连上网了.md)
 
 ## Google
 
@@ -3872,6 +3877,10 @@ title: 标签浏览
 ## Netflix
 
 - [大尺度推荐解释中“大模型即裁判”的生命周期管理](blog/posts/2026-08-25-大尺度推荐解释中“大模型即裁判”的生命周期管理.md)
+
+## Network Security
+
+- [用氛围编程打造的 Go 语言 WiFi 认证客户端让我成功连上网了](blog/posts/2026-12-26-用氛围编程打造的-Go-语言-WiFi-认证客户端让我成功连上网了.md)
 
 ## NeurIPS
 
@@ -6038,6 +6047,10 @@ title: 标签浏览
 
 - [Cactus Whistle 实战指南：16.9MB 轻量语音模型如何在 CPU 上硬刚 Whisper Base](blog/posts/2026-10-23-Cactus-Whistle-实战指南-16.9MB-轻量语音模型如何在-CPU-上硬刚-Whisper-Base.md)
 
+## WiFi
+
+- [用氛围编程打造的 Go 语言 WiFi 认证客户端让我成功连上网了](blog/posts/2026-12-26-用氛围编程打造的-Go-语言-WiFi-认证客户端让我成功连上网了.md)
+
 ## Will Wright
 
 - [Maxis 的生平与时代，第三部分：《模拟人生》](blog/posts/2026-08-09-Maxis 的生平与时代，第三部分：《模拟人生》.md)
@@ -6211,6 +6224,10 @@ title: 标签浏览
 ## ggml
 
 - [llama.cpp v1.0.0 正式发布：为本地 AI 生态奠定坚实基石](blog/posts/2026-11-14-llama-cpp-v1-0-0-正式发布-为本地-AI-生态奠定坚实基石.md)
+
+## gokrazy
+
+- [用氛围编程打造的 Go 语言 WiFi 认证客户端让我成功连上网了](blog/posts/2026-12-26-用氛围编程打造的-Go-语言-WiFi-认证客户端让我成功连上网了.md)
 
 ## golang
 
