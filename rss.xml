@@ -5,6 +5,77 @@
     <link>https://insight.aitobox.com/</link>
     <description>AI Insight Pipeline &amp; Tech Blog</description>
     <item>
+      <title>用氛围编程打造的 Go 语言 WiFi 认证客户端让我成功连上网了</title>
+      <link>https://insight.aitobox.com/blog/posts/2026-12-26/用氛围编程打造的-Go-语言-WiFi-认证客户端让我成功连上网了/</link>
+      <guid>https://insight.aitobox.com/blog/posts/2026-12-26/用氛围编程打造的-Go-语言-WiFi-认证客户端让我成功连上网了/</guid>
+      <pubDate>Sat, 26 Dec 2026 00:00:00 GMT</pubDate>
+      <description>对于纯 Go 语言驱动的 Raspberry Pi 设备固件平台 **gokrazy** 来说，无线网络一直是个老大难问题：Linux 的 WiFi 协议栈通常离不开复杂的 C 语言用户空间组件 `wpa_supplicant`。当一次常规的 Raspberry Pi 内核升级彻底“砍掉”了原本依赖的固件层替代方案后，作者决定不再被动修补，而是请出多款 AI 编程智能体 (AI coding agent) 并搭建了一套真机硬件测试实验室，从零实现了一个极简、内存安全的原生 Go 语言 WiFi 认证客户端——**`vibe-supplicant`**。它不仅完整支持 WPA2/WPA3、企业级认证与多节点漫游，还能有效抵御 KRACK 等经典无线安全攻击。这个项目生动地证明了：当 AI 智能体与扎实的自动化测试及真实硬件验证环路结合时，就连传统上极度复杂的底层网络协议栈，也能用现代内存安全语言重新塑造。
+
+---
+
+## 摘要
+
+&gt; ## Summary
+
+多年来，WiFi 支持一直是 **gokrazy**——一个面向 Raspberry Pi 等单板计算机 (single-board computer) 的 Linux 平台——所面临的一块硬骨头。由于 gokrazy 整个用户空间 (userspace) 完全依赖 Go 语言构建，要与 Linux 的 WiFi 协议栈打交道，传统上就必须引入 `wpa_supplicant` 这类复杂的 C 语言用户空间软件。
+
+&gt; For years, WiFi support on **gokrazy**—a Linux-based Go appliance platform for single-board computers like the Raspberry Pi—was a significant hurdle. Because gokrazy relies entirely on Go, interacting with the Linux WiFi stack traditionally required complex C-based userspace software like `wpa_supplicant`.
+
+在一次 Raspberry Pi 内核更新破坏了此前依赖固件内置认证客户端的权宜之计后，作者决定借助编程智能体 (coding agent，包括 Claude 和 Gemini) 以及一套实体硬件测试实验室，打造出 **`vibe-supplicant`**：一个极简、内存安全、原生使用 Go 语言编写的无线认证客户端 (wireless supplicant)。该项目全面支持从 WPA2/WPA3 到企业级网络以及漫游在内的各类特性，充分展示了 AI 编程智能体与严谨的自动化测试相结合，如何让复杂的网络协议栈在内存安全语言中变得高度可塑。
+
+&gt; After a Raspberry Pi kernel update broke the temporary firmware-provided supplicant workaround, the author decided to use coding agents (Claude and Gemini) along with a physical test lab to build **`vibe-supplicant`**: a minimal, memory-safe, native Go WiFi supplicant. Supporting everything from WPA2/WPA3 to enterprise networks and roaming, this project demonstrates how AI coding agents and rigorous automated testing can make complex networking stacks entirely malleable in memory-safe languages.
+
+---
+
+## 目录
+
+&gt; ## Contents
+
+- [gokrazy 的 WiFi 发展史](#gokrazy-的-wifi-发展史)
+  - [先是有线以太网，随后支持开放 WiFi (2020 年 5 月起)](#先是有线以太网随后支持开放-wifi-2020-年-5-月起)
+  - [2022–2026 年时期：固件自带的认证客户端](#20222026-年时期固件自带的认证客户端)
+  - [2026 年 Raspberry Pi 内核更新导致的失效](#2026-年-raspberry-pi-内核更新导致的失效)
+- [gokrazy/vibe-supplicant](#gokrazyvibe-supplicant)
+- [WiFi 测试实验室](#wifi-测试实验室)
+- [开发过程与最终成果](#开发过程与最终成果)
+- [它真的能用吗？安全吗？](#它真的能用吗安全吗)
+- [项目成本](#项目成本)
+- [后续维护](#后续维护)
+- [上手试用](#上手试用)
+- [总结](#总结)
+
+&gt; - [gokrazy WiFi History](#gokrazy-wifi-history)
+&gt;   - [Ethernet, then open WiFi (starting May 2020)](#ethernet-then-open-wifi-starting-may-2020)
+&gt;   - [The 2022–2026 era: Firmware-provided supplicant](#the-20222026-era-firmware-provided-supplicant)
+&gt;   - [The 2026 Raspberry Pi kernel breakage](#the-2026-raspberry-pi-kernel-breakage)
+&gt; - [gokrazy/vibe-supplicant](#gokrazyvibe-supplicant)
+&gt; - [The WiFi Test Lab](#the-wifi-test-lab)
+&gt; - [The Process and Result](#the-process-and-result)
+&gt; - [Does It Work? Is It Safe?](#does-it-work-is-it-safe)
+&gt; - [Project Cost](#project-cost)
+&gt; - [Maintenance](#maintenance)
+&gt; - [Trying It Out](#trying-it-out)
+&gt; - [Conclusion](#conclusion)
+
+---
+
+## gokrazy 的 WiFi 发展史
+
+&gt; ## gokrazy WiFi History
+
+`gokrazy` 是我为 Raspberry Pi 及其他计算设备 (普通 PC、云虚拟机、各类单板计算机等) 打造的基于 Linux 的 [Go 设备平台](https://gokrazy.org/)。在这个平台上，我部署运行了多个自研项目：比如驱动我家 [25 Gbit/s 光纤入户连接](https://michael.stapelberg.ch/posts/2022-04-23-fiber7-25gbit-upgrade/) 的 [router7](https://router7.org/)、用于将日常纸质信件电子化归档的 [scan2drive](https://github.com/stapelberg/scan2drive)，以及基于 MQTT 协议用 Go 事件循环协调智能家居设备的 [regelwerk](https://michael.stapelberg.ch/posts/2021-01-10-mqtt-introduction/)。
+
+&gt; `gokrazy` is my Linux-based [Go appliance platform](https://gokrazy.org/) for the Raspberry Pi and other computers (PCs, Cloud VMs, other single-board computers, etc.). On top of this platform, I run projects like [router7](https://router7.org/), which runs my [25 Gbit/s FTTH connection](https://michael.stapelberg.ch/posts/2022-04-23-fiber7-25gbit-upgrade/), [scan2drive](https://github.com/stapelberg/scan2drive) to digitize incoming paper mail, and [regelwerk](https://michael.stapelberg.ch/posts/2021-01-10-mqtt-introduction/) to orchestrate smart home automation devices using Go loops on top of MQTT.
+
+长期以来，WiFi 支持一直是 gokrazy 的一块短板。因为除了 Linux 内核本身之外，系统上的所有软件均由 Go 语言编写，这就导致任何依赖 C 语言软件才能跑通的 Linux 协议栈部分都无法使用。
+
+&gt; For a long time, WiFi support was a gap on gokrazy because all software (except for the Linux kernel itself) is written in Go, rendering parts of the Linux stack requiring C software unusable.
+
+2017 年 3 月我刚启动这个项目时，就觉得如果不借助 C 语言软件，加密 WiFi 根本无从谈起：Linux 的 WiFi 协议栈必须在用户空间运行一个[“无线认证客户端”](https://en.wikipedia.org/wiki/Supplicant_(computer))，专门负责处理加密密钥交换中那些极其棘手的细节。当时我看了一圈 `iwd` 和 `wpa_supplicant` 等现有开源实现后，直接[得出结论：无线认证客户端实在太复杂了](https://github.com/gokrazy/gokrazy/issues/13)，根本不可能用 Go 从头重写一遍。
+
+&gt; When I started the project back in March 2017, I figured encrypted WiFi support was impossible without C software: the Linux WiFi stack requires a [“wireless supplicant”](https://en.wikipedia.org/wiki/Supplicant_(computer)) in userspace to implement the gnarly bits of cryptographic key exchange. At the time, existing open-source supplicants like `iwd` or `wpa_supplicant` led me to [conclude that supplicants are too complex](https://github.com/gokrazy/gokrazy/issues/13) to re-implement from scratch in Go.</description>
+    </item>
+    <item>
       <title>致另一台机器的十四行诗</title>
       <link>https://insight.aitobox.com/blog/posts/2026-12-25/致另一台机器的十四行诗/</link>
       <guid>https://insight.aitobox.com/blog/posts/2026-12-25/致另一台机器的十四行诗/</guid>
@@ -6312,108 +6383,6 @@ nft delete rule inet filter output handle 46
 &gt; However, traditional honeytokens have two main limitations:
 &gt; 1. They **only detect** rather than stop an attack.
 &gt; 2. They rely on the attacker actually choosing to use the discovered tokens.</description>
-    </item>
-    <item>
-      <title>GradScaler 内爆之谜：被过滤的 NaN 梯度如何变成 NaN 权重</title>
-      <link>https://insight.aitobox.com/blog/posts/2026-12-05/GradScaler-内爆之谜-被过滤的-NaN-梯度如何变成-NaN-权重/</link>
-      <guid>https://insight.aitobox.com/blog/posts/2026-12-05/GradScaler-内爆之谜-被过滤的-NaN-梯度如何变成-NaN-权重/</guid>
-      <pubDate>Sat, 05 Dec 2026 00:00:00 GMT</pubDate>
-      <description>在深度学习中，自动混合精度 (Automatic Mixed Precision, AMP) 技术通过使用半精度浮点数 FP16 来大幅加速模型训练并降低显存占用，而 PyTorch 中的 `GradScaler` 正是为此保驾护航的关键组件——它负责缩放梯度以防数值下溢，并在出现 `NaN` 或无穷大梯度时果断跳过更新。然而，本文作者在训练权重绑定模型时却遭遇了一个令人费解的“反直觉”崩溃：明明有 `GradScaler` 拦截异常梯度，模型权重却依然在一夜之间全部变成了 `NaN`。通过深入剖析源码与追踪训练日志，作者揭开了隐藏在浮点数下溢背后的致命连锁反应：当训练持续不稳定时，缩放因子会一路缩水至零；一旦某个幸运的训练步意外算出了正常的有限损失，`GradScaler` 就会在还原梯度时执行“除以零”操作，硬生生造出 `NaN` 更新并瞬间污染全部模型权重。尽管这种崩溃只发生在模型早已严重发散的绝境之中，但它生动揭示了混合精度训练底层机制中一个极易被忽视的边界陷阱。
-
----
-
-*深入探究 PyTorch 的自动混合精度机制、隐藏在 `GradScaler` 中的边界漏洞，以及逐渐归零的梯度缩放因子如何将原本正常的有限更新变成一场灾难。*
-
-&gt; *An investigative look into PyTorch's Automatic Mixed Precision (AMP), a hidden edge-case in `GradScaler`, and how dying gradient scales can turn finite updates into a disaster.*
-
----
-
-## 核心摘要
-
-&gt; ## Executive Summary
-
-在使用 PyTorch 的自动混合精度 (Automatic Mixed Precision, AMP) 工具训练一个权重绑定模型 (weight-tied model) 时，作者遇到了一个意想不到的异常现象：尽管大家普遍认为 `GradScaler` 专门负责过滤掉非有限梯度 (non-finite gradients)，但模型权重却突然全部变成了 `NaN` (Not a Number，非数值)。
-
-&gt; While training a weight-tied model using PyTorch's Automatic Mixed Precision (AMP) tools, the author noticed something unexpected: model weights were suddenly becoming `NaN` (Not a Number), despite understanding that `GradScaler` is specifically designed to filter out non-finite gradients.
-
-深入翻阅源码后，一个极其反直觉的失效模式浮出了水面：
-
-&gt; Digging into the source code revealed a counter-intuitive failure mode:
-
-1. 当训练陷入长期不稳定状态时，接连不断出现的 `NaN` 损失会导致 `GradScaler` 反复将缩放因子 ($S$) 减半，直到它发生数值下溢 (underflow) 并彻底归 **零**。
-2. 如果此时训练过程恰巧遇到一个损失值完全正常的训练步，在 $S = 0$ 的状态下，`GradScaler` 会在反缩放 (unscaling) 阶段尝试用梯度除以零。
-3. 这一操作会从原本“健康”的有限梯度中凭空制造出 `NaN` 更新量，瞬间污染并摧毁所有模型权重。
-4. **关键前提：** 虽然从技术原理上看这是浮点数下溢引发的奇特漏洞，但它只会在模型已经出现灾难性发散时才会触发——换句话说，这场训练其实早在一开始就注定失败了。
-
-&gt; 1. When a training run hits prolonged instability, continuous `NaN` losses cause `GradScaler` to repeatedly halve its scaling factor ($S$) until it underflows to **zero**.
-&gt; 2. If the training run ever encounters a step with completely finite losses while $S = 0$, `GradScaler` attempts to divide the gradients by zero during the unscaling phase.
-&gt; 3. This creates `NaN` updates out of thin air from otherwise "good" gradients, instantly corrupting all model weights.
-&gt; 4. **The Catch:** While technically a quirk of floating-point underflow, this only happens when a model is already catastrophically diverging—meaning the training run was likely doomed anyway.
-
----
-
-## 问题所在：有限的更新，无限的崩塌
-
-&gt; ## The Problem: Finite Updates, Infinite Failure
-
-在探索 [logit lens](https://www.lesswrong.com/posts/AcKRB8wDpdaN6v6ru/interpreting-gpt-the-logit-lens) 的研究过程中，作者尝试训练一个权重绑定模型，结果发现这类模型出了名地“娇气”。只要超参数设置稍微偏差一点，损失值就会迅速飙升进无穷大的深渊。然而，当作者检查一次失败训练的最终检查点 (checkpoint) 时，却惊愕地发现**模型权重本身**竟然全都变成了 `NaN`。
-
-&gt; While training a weight-tied model as part of an exploration into the [logit lens](https://www.lesswrong.com/posts/AcKRB8wDpdaN6v6ru/interpreting-gpt-the-logit-lens), these models proved notoriously finicky. Get your hyperparameters slightly wrong, and they quickly head into infinite loss territory. However, inspecting the final checkpoint of a failed run revealed that **the weights themselves** had all become `NaN`.
-
-既然当时已经开启了 AMP，`GradScaler` 按理说应该把所有非有限梯度过滤掉才对。哪怕某一步的损失值算出了 `NaN`，对应的梯度也绝不该被更新到权重上；能够放行通过的理应只有正常的有限梯度。可为什么对有限权重进行有限更新，最终却把权重变成了非有限的 `NaN` 呢？
-
-&gt; Since AMP was active, the `GradScaler` should have filtered out non-finite gradients. Even if the loss yielded a `NaN`, those gradients should never have been applied to the weights; only finite gradients would pass through. How could finite updates to finite weights make them non-finite?
-
-为了追查问题的根源，作者引入了一套自定义日志记录机制，在每一个全局步数 (global step) 自动记录模型中每个具名参数的 L2 范数 (L2 norm)：
-
-&gt; To track down the issue, a custom logging mechanism was introduced to capture the L2 norm for each named parameter in the model at every global step:
-
-```python
-if log_model_norms and rank == 0:
-    with torch.no_grad():
-        norms = {name: p.norm().item() for name, p in model.named_parameters()}
-        with open(run_dir / "model-norms.jsonl", "a") as f:
-            json.dump(
-                {"global_step": global_step, "norms": norms},
-                f
-            )
-            f.write("\n")
-```
-
-持续运行训练直到模型发散，监控曲线揭示出了一条完全出乎意料的轨迹：
-
-&gt; Running the training until divergence revealed an unexpected trajectory:
-
-![模型参数的 L2 范数先是趋于稳定，随后在全局第 17,186 步瞬间全部翻转为 NaN](./images/e09d7b1b8c84.png)
-
-参数范数并没有像通常那样逐渐失控膨胀，而是先增长、随后趋于稳定，紧接着却**在某一个单步内同时全部切换成了 `NaN`** (发生于全局第 17,186 步)。要弄明白这究竟是怎么一回事，我们必须掀开引擎盖，深入 PyTorch 的 `GradScaler` 内部一探究竟。
-
-&gt; Rather than blowing up gradually, the norms grew, stabilized, and then **all switched over to `NaN` simultaneously in a single step** (global step 17,186). To understand how this happened, we have to look under the hood of PyTorch's `GradScaler`.
-
----
-
-## `GradScaler` 是如何工作的
-
-&gt; ## How the `GradScaler` Works
-
-为了高效地使用 PyTorch 的自动混合精度功能，标准的训练步骤通常会利用自动类型转换 (autocasting) 和梯度缩放来进行封装：
-
-&gt; To use PyTorch's Automatic Mixed Precision (AMP) effectively, standard training steps are wrapped using autocasting and scaling:
-
-```python
-scaler = torch.amp.GradScaler()
-
-# Inside the training loop:
-with torch.amp.autocast(device_type=device.type, dtype=torch.float16):
-    logits = model(inputs)
-    loss = torch.nn.functional.cross_entropy(
-        logits.flatten(0, 1), targets.flatten()
-    )
-
-scaler.scale(loss).backward()
-scaler.step(optimizer)
-scaler.update()
-```</description>
     </item>
   </channel>
 </rss>
